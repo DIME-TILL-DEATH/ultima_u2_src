@@ -105,21 +105,15 @@ arm_biquad_casd_df1_inst_f32 eq_instance;
 arm_biquad_casd_df1_inst_f32 preamp_instance;
 float coef_cab[num_tab_cab];
 float state_cab[num_tab_cab + AbstractStage::audioBlockSize  - 1];
-//float coef_amp[num_tab_amp];
-//float state_amp[num_tab_amp + AbstractStage::audioBlockSize  - 1];
 float coeff_eq[eq_stage * 5];
 float stage_eq[eq_stage * 4];
-//float coeff_presen[presen_stage * 5];
-//float stage_presen[presen_stage * 4];
 float coeff_preamp[preamp_stage * 5];
 float stage_preamp[preamp_stage * 4];
 
 void audioProcessInit()
 {
 	arm_fir_init_f32(&cab_inst, num_tab_cab, coef_cab, state_cab, AbstractStage::audioBlockSize );
-//	arm_fir_init_f32(&amp_inst, num_tab_amp, coef_amp, state_amp, AbstractStage::audioBlockSize );
 	arm_biquad_cascade_df1_init_f32(&eq_instance, eq_stage, coeff_eq, stage_eq);
-//	arm_biquad_cascade_df1_init_f32(&presen_instance, presen_stage, coeff_presen, stage_presen);
 	arm_biquad_cascade_df1_init_f32(&preamp_instance, preamp_stage, coeff_preamp, stage_preamp);
 }
 
@@ -261,11 +255,12 @@ void audioProcessBlock()
 				SpectrumBuffsUpdate(c3[i]);
 			}
 
-			if(prog_data[phaz_on] == 1)
-				inp_sampleL[i] = phaser.phaser(inp_sampleL[i]);
-
-			if(prog_data[flan_on] == 1)
-				flanger.flanger(inp_sampleL + i);
+			//  Pre positioning of the phaser and flanger effects, if they are enabled in the program data.
+//			if(prog_data[phaz_on] == 1)
+//				inp_sampleL[i] = phaser.phaser(inp_sampleL[i]);
+//
+//			if(prog_data[flan_on] == 1)
+//				flanger.flanger(inp_sampleL + i);
 		}
 
 		if(prog_data[od_on])
@@ -306,10 +301,6 @@ void audioProcessBlock()
 		if(prog_data[lop_on])
 			for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
 				inp_sampleL[i] = lpFilt.filt(inp_sampleL[i], prog_data[lop_on]);
-
-//		arm_biquad_cascade_df1_f32(&presen_instance, inp_sampleL, AbstractStage::dsp_scratch, AbstractStage::audioBlockSize );
-//		if(prog_data[pr_on] || prog_data[amp_on])
-//			arm_copy_f32(AbstractStage::dsp_scratch, inp_sampleL, AbstractStage::audioBlockSize );
 
 		if(prog_data[phaz_on] == 2)
 			for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
