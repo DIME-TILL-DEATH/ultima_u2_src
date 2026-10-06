@@ -5,6 +5,7 @@
 #include "processing/audio_process.h"
 #include "processing/gatestage.h"
 #include "processing/compressorstage.h"
+#include "processing/powerampstage.h"
 #include "module.h"
 
 static void setParameterValue(TModuleDescriptor& module, uint8_t index, int16_t value)
@@ -177,11 +178,16 @@ static void addPreampVariant(TPreset& preset, uint8_t moduleId, uint8_t instance
 	addModule(preset, preamp);
 }
 
+extern PowerAmpStage amp_stage;
 static void addAmp(TPreset& preset, uint8_t moduleId, const TCabsimConfig& config)
 {
 	TModuleDescriptor amp = makeAmpModule(moduleId, 0, MONO_CHANNEL);
 	applyAmpValues(amp, config);
 	addModule(preset, amp);
+
+	moduleRuntime[moduleId].stage = &amp_stage;
+	moduleRuntime[moduleId].descriptor = &preset.module[moduleId];
+	moduleRuntime[moduleId].dirty = true;
 }
 
 static void addCab(TPreset& preset, uint8_t moduleId, const TCabsimConfig& config)

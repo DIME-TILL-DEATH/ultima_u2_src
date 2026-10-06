@@ -1,4 +1,3 @@
-//gui_task->update();  приведет к обновлению в gui_task_t::code()
 #include <processing/compressorstage.h>
 #include <processing/gatestage.h>
 #include "preset.h"
@@ -15,7 +14,7 @@
 
 #include "processing/audio_process.h"
 
-#include "amp_imp.h"
+//#include "amp_imp.h"
 #include "filt.h"
 #include "FirststFilt.h"
 #include "distor.h"
@@ -80,9 +79,6 @@ float hipas;
 float ear_vol = 1.0f;
 uint8_t par_num = 0;
 uint8_t eq_num;
-//uint8_t key_shift = 0;
-//volatile uint8_t nam_sym_temp;
-//uint8_t num_men_temp;
 int8_t filt_temp = 0;
 int8_t filt_temp_q = 0;
 emb_string str_temp;
@@ -193,9 +189,9 @@ const uint8_t ifs_list[][11] =
 { "CTRL/PRST", "CTRL/TAP " };
 const uint8_t menu_list11[][12] =
 { "Peamp vol", "Amp vol", "Amp Slave", "Reverb vol", "Reverb time" };
-const uint8_t amp_t_list[][11] =
-{ "Default   ", "PP 6L6    ", "PP EL34   ", "SE 6L6    ", "SE EL34   ", "AMT TC-3  ", "California", "British M ", "British L ", "Calif Mod ", "Calif Vint",
-		"PVH PR0RS0", "PVH PR5RS5", "PVH PR8RS7", "PVH PR9RS8" };
+//const uint8_t amp_t_list[][11] =
+//{ "Default   ", "PP 6L6    ", "PP EL34   ", "SE 6L6    ", "SE EL34   ", "AMT TC-3  ", "California", "British M ", "British L ", "Calif Mod ", "Calif Vint",
+//		"PVH PR0RS0", "PVH PR5RS5", "PVH PR8RS7", "PVH PR9RS8" };
 const uint8_t cab_list[][13] =
 { "IR", "Vol/Mix", "WAV Browser" };
 const uint8_t fs_type[][10] =
@@ -230,8 +226,6 @@ const uint8_t rev_type_list[][10] =
 { "Early ref", "Hall     ", "Room     ", "Plate    ", "Spring   ", "Gate     ", "Reverse  " };
 const uint8_t ear_list[][10] =
 { "Early ref", "Volume", "Size" };
-const uint8_t gate_list[][10] =
-{ "N.Gate", "Threshold", "Attack", "Decay" };
 
 const uint8_t filt_typ[][6] =
 { "Off  ", "-6dB", "-12dB", "-18dB" };
@@ -364,74 +358,7 @@ void start_eq_band_edit(void)
 	eq_num = 0;
 	tim4_start(1);
 }
-void set_fir_amp(uint8_t num)
-{
-	int a = num_tab_amp - 1;
-	switch(num)
-	{
-	case 0:
-		coef_amp[a--] = 1.0f;
-		for(int i = 0;i < (num_tab_amp - 1);i++)
-			coef_amp[a--] = 0.0f;
-		break;
-	case 1:
-		for(int i = 0;i < num_tab_amp;i++)
-			coef_amp[a--] = PP_6L6[i];
-		break;
-	case 2:
-		for(int i = 0;i < num_tab_amp;i++)
-			coef_amp[a--] = PP_EL34[i];
-		break;
-	case 3:
-		for(int i = 0;i < num_tab_amp;i++)
-			coef_amp[a--] = SE_6L6[i];
-		break;
-	case 4:
-		for(int i = 0;i < num_tab_amp;i++)
-			coef_amp[a--] = SE_EL34[i];
-		break;
-	case 5:
-		for(int i = 0;i < num_tab_amp;i++)
-			coef_amp[a--] = tc_1[i];
-		break;
-	case 6:
-		for(int i = 0;i < num_tab_amp;i++)
-			coef_amp[a--] = fender[i];
-		break;
-	case 7:
-		for(int i = 0;i < num_tab_amp;i++)
-			coef_amp[a--] = jcm800[i];
-		break;
-	case 8:
-		for(int i = 0;i < num_tab_amp;i++)
-			coef_amp[a--] = lc50[i];
-		break;
-	case 9:
-		for(int i = 0;i < num_tab_amp;i++)
-			coef_amp[a--] = mes_vint[i];
-		break;
-	case 10:
-		for(int i = 0;i < num_tab_amp;i++)
-			coef_amp[a--] = mes_mod[i];
-		break;
-	case 11:
-		for(int i = 0;i < num_tab_amp;i++)
-			coef_amp[a--] = Pr0_Re0_5150[i];
-		break;
-	case 12:
-		for(int i = 0;i < num_tab_amp;i++)
-			coef_amp[a--] = Pr5_Re5_5150[i];
-		break;
-	case 13:
-		for(int i = 0;i < num_tab_amp;i++)
-			coef_amp[a--] = Pr8_Re7_5150[i];
-		break;
-	case 14:
-		for(int i = 0;i < num_tab_amp;i++)
-			coef_amp[a--] = Pr9_Re8_5150[i];
-		break;
-	}
-}
+
 void param_set(void)
 {
 	switch(prog_data[preamp_on])
@@ -492,9 +419,6 @@ void param_set(void)
 	for(uint8_t i = 0;i < 8;i++)
 		flanger.fl_param(i | (prog_data[i + flan_on]) << 8);
 
-	amp_vol = powf(prog_data[a_vol], 2.0f) * (20.0f / powf(127.0f, 2.0f)) + 1.0f;
-	amp_sla = powf(prog_data[amp_slave], 4.0f) * (0.99f / powf(127.0f, 4.0f)) + 0.01f;
-	set_fir_amp(prog_data[a_t]);
 	p_vol = powf(prog_data[pres_lev], 2.0f) * (1.0f / powf(127.0f, 2.0f));
 	for(uint8_t i = 0;i < 5;i++)
 		filt_ini(i, prog_data + fr1, prog_data + q1);
@@ -504,7 +428,7 @@ void param_set(void)
 	lpFilt.SetLPF(lopas);
 	hipas = prog_data[hip] * (980.0f / 255.0f) + 20.0f;
 	hpFilt.SetHPF(hipas);
-	set_shelf(prog_data[presen_vol] * (31.0f / 127.0f));
+
 	cab_volume = powf(prog_data[cab_vol], 2.0f) * (1.0f / powf(127.0f, 2.0f));
 	for(uint8_t i = 0;i < 10;i++)
 		rever_par(i | (prog_data[i + r_vol] << 8));
@@ -819,30 +743,9 @@ void preamp_init(void)
 }
 void amp_init(void)
 {
-	display_task->clear();
-	uint8_t temp;
-	for(uint8_t i = 0;i < 5;i++)
-	{
-		temp = i - 1;
-		display_task->line_5x7(6, i, (char*) amp_list + i * 7, 0);
-		switch(i)
-		{
-		case 0:
-			if(!prog_data[amp_on])
-				display_task->line_5x7(60, i, (char*) "Off", 0);
-			else
-				display_task->line_5x7(60, i, (char*) "On ", 0);
-			break;
-		case 1:
-		case 2:
-		case 3:
-			display_task->par_indic(60, i, prog_data[a_vol + temp]);
-			break;
-		case 4:
-			display_task->line_5x7(60, i, (char*) amp_t_list + prog_data[a_t] * 11, 0);
-			break;
-		}
-	}
+	currentMenu = ModuleMenuFactory::createModuleMenu(currentMenu, &moduleRuntime[5]);
+	currentMenu->show();
+
 	condish = amp_menu;
 	edit_fl = 0;
 	par_num = 0;
@@ -1174,7 +1077,6 @@ void load_imp(void)
 	if(!wave_count)
 	{
 		impulse_flag = 0;
-		//if(condish == start_screen)display_task->line_5x7(0,4,(char*)"No impulse",0);
 		prog_flag = 1;
 		for(uint16_t i = 0;i < 1024;i++)
 			coef_cab[i] = 0.0f;
@@ -1581,7 +1483,7 @@ void controll_run(void)
 				if(prog_data[Amp_volum] || prog_data[Amp_volum_])
 				{
 					uint8_t temp = prog_data[Amp_volum] + (prog_data[Amp_volum_] - prog_data[Amp_volum]) * fs_but;
-					amp_vol = (temp * temp) * 0.001240002480005f + 1.0f;
+//					amp_vol = (temp * temp) * 0.001240002480005f + 1.0f;
 				}
 			}
 			break;
@@ -1591,7 +1493,7 @@ void controll_run(void)
 				if(prog_data[Amp_slave] || prog_data[Amp_slave_])
 				{
 					uint8_t temp = prog_data[Amp_slave] + (prog_data[Amp_slave_] - prog_data[Amp_slave]) * fs_but;
-					amp_sla = (temp * temp * temp * temp) * 3.805575222285667e-9 + 0.01f;
+//					amp_sla = (temp * temp * temp * temp) * 3.805575222285667e-9 + 0.01f;
 				}
 			}
 			break;
@@ -1601,7 +1503,7 @@ void controll_run(void)
 				if(prog_data[Amp_presence] || prog_data[Amp_presence_])
 				{
 					uint8_t temp = prog_data[Amp_presence] + (prog_data[Amp_presence_] - prog_data[Amp_presence]) * fs_but;
-					set_shelf(temp * 0.2440944881889764f);
+//					set_shelf(temp * 31.0f / 127.0f); // set presence params, set dirty= true
 				}
 			}
 			break;
@@ -3284,13 +3186,13 @@ void gui_task_t::code()
 									od_volume = powf(prog_data[od_vol], 2.0f) * (1.0f / powf(127.0f, 2.0f));
 									break;
 								case 3:
-									amp_vol = powf(prog_data[a_vol], 2.0f) * (20.0f / powf(127.0f, 2.0f)) + 1.0f;
+//									amp_vol = powf(prog_data[a_vol], 2.0f) * (20.0f / powf(127.0f, 2.0f)) + 1.0f;
 									break;
 								case 4:
-									amp_sla = powf(prog_data[amp_slave], 4.0f) * (0.99f / powf(127.0f, 4.0f)) + 0.01f;
+//									amp_sla = powf(prog_data[amp_slave], 4.0f) * (0.99f / powf(127.0f, 4.0f)) + 0.01f;
 									break;
 								case 5:
-									set_shelf(prog_data[presen_vol] * (31.0f / 127.0f));
+//									set_shelf(prog_data[presen_vol] * (31.0f / 127.0f));
 									break;
 								}
 							}
@@ -4173,149 +4075,6 @@ void gui_task_t::code()
 			break;
 //-------------------------------------------------------Amp-----------------------------------------
 		case amp_menu:
-			if(!tim4_fl)
-			{
-				if(!edit_fl)
-					display_task->line_5x7(6, par_num, (char*) amp_list + par_num * 7, 2);
-			}
-			else
-			{
-				if(!edit_fl)
-					display_task->line_5x7(6, par_num, (char*) amp_list + par_num * 7, 0);
-			}
-			if(encoder_fl1)
-			{
-				if(encoder_fl == 1)
-				{
-					if(!edit_fl)
-					{
-						if(par_num)
-						{
-							display_task->line_5x7(6, par_num, (char*) amp_list + par_num-- * 7, 0);
-							display_task->line_5x7(6, par_num, (char*) amp_list + par_num * 7, 2);
-							tim4_start(1);
-						}
-					}
-					else
-					{
-						switch(par_num)
-						{
-						case 1:
-							if(prog_data[a_vol])
-							{
-								prog_data[a_vol] = enc_speed_dec(prog_data[a_vol], 0);
-								display_task->par_indic(60, par_num, prog_data[a_vol]);
-								amp_vol = powf(prog_data[a_vol], 2.0f) * (20.0f / powf(127.0f, 2.0f)) + 1.0f;
-							}
-							break;
-						case 2:
-							if(prog_data[presen_vol])
-							{
-								prog_data[presen_vol] = enc_speed_dec(prog_data[presen_vol], 0);
-								display_task->par_indic(60, par_num, prog_data[presen_vol]);
-								set_shelf(prog_data[presen_vol] * (31.0f / 127.0f));
-							}
-							break;
-						case 3:
-							if(prog_data[amp_slave])
-							{
-								prog_data[amp_slave] = enc_speed_dec(prog_data[amp_slave], 0);
-								display_task->par_indic(60, par_num, prog_data[amp_slave]);
-								amp_sla = powf(prog_data[amp_slave], 4.0f) * (0.99f / powf(127.0f, 4.0f)) + 0.01f;
-							}
-							break;
-						case 4:
-							if(prog_data[a_t])
-							{
-								prog_data[a_t]--;
-								set_fir_amp(prog_data[a_t]);
-								display_task->line_5x7(60, par_num, (char*) amp_t_list + prog_data[a_t] * 11, 0);
-							}
-							break;
-						}
-					}
-				}
-				if(encoder_fl == 2)
-				{
-					if(!edit_fl)
-					{
-						if(par_num < 4)
-						{
-							display_task->line_5x7(6, par_num, (char*) amp_list + par_num++ * 7, 0);
-							display_task->line_5x7(6, par_num, (char*) amp_list + par_num * 7, 2);
-							tim4_start(1);
-						}
-					}
-					else
-					{
-						switch(par_num)
-						{
-						case 1:
-							if(prog_data[a_vol] < 127)
-							{
-								prog_data[a_vol] = enc_speed_inc(prog_data[a_vol], 127);
-								display_task->par_indic(60, par_num, prog_data[a_vol]);
-								amp_vol = powf(prog_data[a_vol], 2.0f) * (20.0f / powf(127.0f, 2.0f)) + 1.0f;
-							}
-							break;
-						case 2:
-							if(prog_data[presen_vol] < 127)
-							{
-								prog_data[presen_vol] = enc_speed_inc(prog_data[presen_vol], 127);
-								display_task->par_indic(60, par_num, prog_data[presen_vol]);
-								set_shelf(prog_data[presen_vol] * (31.0f / 127.0f));
-							}
-							break;
-						case 3:
-							if(prog_data[amp_slave] < 127)
-							{
-								prog_data[amp_slave] = enc_speed_inc(prog_data[amp_slave], 127);
-								display_task->par_indic(60, par_num, prog_data[amp_slave]);
-								amp_sla = powf(prog_data[amp_slave], 4.0f) * (0.99f / powf(127.0f, 4.0f)) + 0.01f;
-							}
-							break;
-						case 4:
-							if(prog_data[a_t] < 14)
-							{
-								prog_data[a_t]++;
-								set_fir_amp(prog_data[a_t]);
-								display_task->line_5x7(60, par_num, (char*) amp_t_list + prog_data[a_t] * 11, 0);
-							}
-							break;
-						}
-					}
-				}
-			}
-			if(encoder_but)
-			{
-				if(!par_num)
-				{
-					if(prog_data[amp_on])
-					{
-						prog_data[amp_on]--;
-						display_task->line_5x7(60, par_num, (char*) "Off", 0);
-					}
-					else
-					{
-						prog_data[amp_on]++;
-						display_task->line_5x7(60, par_num, (char*) "On ", 0);
-					}
-				}
-				else
-				{
-					if(edit_fl)
-					{
-						display_task->line_5x7(6, par_num, (char*) amp_list + par_num * 7, 0);
-						edit_fl = 0;
-					}
-					else
-					{
-						display_task->line_5x7(6, par_num, (char*) amp_list + par_num * 7, 2);
-						edit_fl = 1;
-					}
-				}
-				tim4_start(0);
-			}
 			if(edit_but)
 				edit_init(5);
 			clean_fl();
@@ -4837,7 +4596,7 @@ void gui_task_t::code()
 								emb_printf::sprintf(str_temp, "%1", (uint16_t) prog_data[presen_vol]);
 								display_task->line_5x7_clean(80, 5, "   ");
 								display_task->line_5x7(80, 5, (char*) str_temp.c_str(), 0);
-								set_shelf(prog_data[presen_vol] * (31.0f / 127.0f));
+//								set_shelf(prog_data[presen_vol] * (31.0f / 127.0f));
 							}
 							break;
 						}
@@ -4887,7 +4646,7 @@ void gui_task_t::code()
 								emb_printf::sprintf(str_temp, "%1", (uint16_t) prog_data[presen_vol]);
 								display_task->line_5x7_clean(80, 5, "   ");
 								display_task->line_5x7(80, 5, (char*) str_temp.c_str(), 0);
-								set_shelf(prog_data[presen_vol] * (31.0f / 127.0f));
+//								set_shelf(prog_data[presen_vol] * (31.0f / 127.0f));
 							}
 							break;
 						}

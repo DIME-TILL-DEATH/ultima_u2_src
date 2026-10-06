@@ -1,5 +1,3 @@
-#include <processing/compressorstage.h>
-#include <processing/gatestage.h>
 #include "audio_process.h"
 
 #include "init.h"
@@ -16,6 +14,10 @@
 #include "Reverb/reverb.h"
 #include "FirststFilt.h"
 #include "fpv4-sp-d16-instr.h"
+
+#include "processing/compressorstage.h"
+#include "processing/gatestage.h"
+#include "processing/powerampstage.h"
 
 #include "tasks/display_task.h"
 #include "tasks/dsp_task.h"
@@ -35,9 +37,10 @@ TModuleRuntime moduleRuntime[MAX_PRESET_MODULES];
 
 GateStage gate_pres;
 GateStage gate_glob;
-Expander expan;
 CompressorStage compr;
+Expander expan;
 Distor dist;
+PowerAmpStage amp_stage;
 PassFilt hpFilt;
 PassFilt lpFilt;
 Phaser phaser;
@@ -61,8 +64,6 @@ float in_l;
 uint8_t down_fl = 0;
 volatile uint8_t sai_start = 0;
 float pream_vol;
-float amp_vol;
-float amp_sla;
 volatile uint8_t m_vol_fl = 0;
 float p_vol = 1.0;
 float mute_mas = 1.0f;
@@ -98,27 +99,27 @@ uint8_t tuner_use = 0;
 uint8_t gate_fl = 0;
 
 arm_fir_instance_f32 cab_inst;
-arm_fir_instance_f32 amp_inst;
+//arm_fir_instance_f32 amp_inst;
 arm_biquad_casd_df1_inst_f32 eq_instance;
-arm_biquad_casd_df1_inst_f32 presen_instance;
+//arm_biquad_casd_df1_inst_f32 presen_instance;
 arm_biquad_casd_df1_inst_f32 preamp_instance;
 float coef_cab[num_tab_cab];
 float state_cab[num_tab_cab + AbstractStage::audioBlockSize  - 1];
-float coef_amp[num_tab_amp];
-float state_amp[num_tab_amp + AbstractStage::audioBlockSize  - 1];
+//float coef_amp[num_tab_amp];
+//float state_amp[num_tab_amp + AbstractStage::audioBlockSize  - 1];
 float coeff_eq[eq_stage * 5];
 float stage_eq[eq_stage * 4];
-float coeff_presen[presen_stage * 5];
-float stage_presen[presen_stage * 4];
+//float coeff_presen[presen_stage * 5];
+//float stage_presen[presen_stage * 4];
 float coeff_preamp[preamp_stage * 5];
 float stage_preamp[preamp_stage * 4];
 
 void audioProcessInit()
 {
 	arm_fir_init_f32(&cab_inst, num_tab_cab, coef_cab, state_cab, AbstractStage::audioBlockSize );
-	arm_fir_init_f32(&amp_inst, num_tab_amp, coef_amp, state_amp, AbstractStage::audioBlockSize );
+//	arm_fir_init_f32(&amp_inst, num_tab_amp, coef_amp, state_amp, AbstractStage::audioBlockSize );
 	arm_biquad_cascade_df1_init_f32(&eq_instance, eq_stage, coeff_eq, stage_eq);
-	arm_biquad_cascade_df1_init_f32(&presen_instance, presen_stage, coeff_presen, stage_presen);
+//	arm_biquad_cascade_df1_init_f32(&presen_instance, presen_stage, coeff_presen, stage_presen);
 	arm_biquad_cascade_df1_init_f32(&preamp_instance, preamp_stage, coeff_preamp, stage_preamp);
 }
 
@@ -289,18 +290,8 @@ void audioProcessBlock()
 			arm_biquad_cascade_df1_f32(&preamp_instance, AbstractStage::dsp_scratch, inp_sampleL, AbstractStage::audioBlockSize );
 		}
 
-		if(prog_data[amp_on])
-		{
-			for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
-				inp_sampleL[i] = soft_clip_amp(inp_sampleL[i] * amp_vol) * amp_sla;
 
-			if(prog_data[a_t])
-			{
-				arm_fir_f32(&amp_inst, inp_sampleL, AbstractStage::dsp_scratch, AbstractStage::audioBlockSize );
-				for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
-					inp_sampleL[i] = AbstractStage::dsp_scratch[i] * 0.6f;
-			}
-		}
+		amp_stage.process(inp_sampleL, nullptr);
 
 		if(prog_data[hip_on])
 			for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
@@ -316,9 +307,9 @@ void audioProcessBlock()
 			for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
 				inp_sampleL[i] = lpFilt.filt(inp_sampleL[i], prog_data[lop_on]);
 
-		arm_biquad_cascade_df1_f32(&presen_instance, inp_sampleL, AbstractStage::dsp_scratch, AbstractStage::audioBlockSize );
-		if(prog_data[pr_on] || prog_data[amp_on])
-			arm_copy_f32(AbstractStage::dsp_scratch, inp_sampleL, AbstractStage::audioBlockSize );
+//		arm_biquad_cascade_df1_f32(&presen_instance, inp_sampleL, AbstractStage::dsp_scratch, AbstractStage::audioBlockSize );
+//		if(prog_data[pr_on] || prog_data[amp_on])
+//			arm_copy_f32(AbstractStage::dsp_scratch, inp_sampleL, AbstractStage::audioBlockSize );
 
 		if(prog_data[phaz_on] == 2)
 			for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)

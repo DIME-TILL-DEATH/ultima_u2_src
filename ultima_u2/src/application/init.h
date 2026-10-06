@@ -13,9 +13,9 @@
 #define FILT_PI    3.14159265358979323846f
 
 #define num_tab_cab 1024
-#define num_tab_amp 128
+
 #define eq_stage 5
-#define presen_stage 1
+
 #define preamp_stage 6
 #define rev_size  65536
 #define pre_size  31488
@@ -70,10 +70,7 @@ extern uint8_t encoder_but_dub_short;
 extern uint8_t encoder_but_dub_long;
 extern uint8_t edit_but;
 extern uint8_t enc_but_fl;
-extern float coef_amp[];
 extern float pream_vol;
-extern float amp_vol;
-extern float amp_sla;
 extern float p_vol;
 extern float rev_vol;
 extern float mute_mas;
@@ -109,12 +106,6 @@ extern uint32_t tap_temp2;
 extern uint32_t tap_global;
 extern uint8_t eq_num;
 extern uint8_t foot_but_fl;
-//extern uint32_t metronom_start;
-//extern uint8_t metronom_fl;
-//extern uint16_t metronom_counter;
-//extern uint16_t temp_counter;
-//extern uint32_t metronom_int;
-//extern uint8_t metronom_vol;
 extern uint8_t f_sw_sel;
 extern uint8_t tap_ext_fl;
 extern uint8_t int_fsw_a1;
@@ -124,7 +115,6 @@ extern uint8_t ext_fsw_b1;
 extern uint8_t ext_fsw_b2;
 extern uint8_t tuner_use;
 extern uint8_t start_fl;
-//extern float c3[];
 extern volatile uint8_t ind_flag;
 extern float pr_ga;
 
@@ -135,14 +125,14 @@ void SetHPF_d(float fCut);
 void SetLPF_d(float fCut);
 void rever_par(uint32_t val);
 void rev_init(void);
-void Compressor_Change_Preset(int dgui, int npreset);
-void Compressor_init(void);
-void comp_par(uint32_t val);
-void Compressor_Change(int np, int value);
-void comp_par(uint32_t val);
-float compr_out(float efxout);
-float gate_out(float efxout);
-void gate_par(uint32_t val);
+//void Compressor_Change_Preset(int dgui, int npreset);
+//void Compressor_init(void);
+//void comp_par(uint32_t val);
+//void Compressor_Change(int np, int value);
+//void comp_par(uint32_t val);
+//float compr_out(float efxout);
+//float gate_out(float efxout);
+//void gate_par(uint32_t val);
 void path_fold(emb_string &path);
 void para_com(uint8_t num, int8_t val);
 void adc_init(void);
@@ -405,20 +395,6 @@ inline float out_clip(float in)
 		else
 			in = -a;
 	}
-	return in;
-}
-
-inline float soft_clip_amp(float in)
-{
-	float aaa = fabsf(in);
-	if(aaa < 0.1618f)
-		aaa *= 4.294115f;
-	else
-		aaa = 0.81f * ((aaa - 0.11f) / (fabsf(aaa - 0.11f) + 0.033f)) + 0.2f;
-	if(in < 0.0f)
-		in = -aaa;
-	else
-		in = aaa;
 	return in;
 }
 

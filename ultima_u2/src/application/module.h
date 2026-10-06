@@ -26,7 +26,6 @@ enum TModuleType
 
 	// GLOBAL
 	METRONOME_MODULE
-//	GLOBAL_NG_MODULE = -3
 };
 
 enum TModuleChannel

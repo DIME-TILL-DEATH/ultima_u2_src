@@ -1,5 +1,7 @@
 #include "modulemenufactory.h"
 
+#include "processing/powerampstage.h"
+
 AbstractMenu* ModuleMenuFactory::createModuleMenu(AbstractMenu* parent, TModuleRuntime* module)
 {
 	switch (module->descriptor->type)
@@ -9,6 +11,9 @@ AbstractMenu* ModuleMenuFactory::createModuleMenu(AbstractMenu* parent, TModuleR
 			break;
  		case CM_MODULE:
  			return createCompressorMenu(parent, module);
+ 			break;
+ 		case PA_MODULE:
+ 			return createAmpMenu(parent, module);
  			break;
 
  		case METRONOME_MODULE:
@@ -59,6 +64,36 @@ AbstractMenu* ModuleMenuFactory::createCompressorMenu(AbstractMenu* parent, TMod
  	menu->setParams(paramList, paramCount);
 
  	return menu;
+}
+
+AbstractMenu* ModuleMenuFactory::createAmpMenu(AbstractMenu* parent, TModuleRuntime* module)
+{
+	ModuleMenu* menu = new ModuleMenu(parent, MENU_AMP, module);
+
+	BaseParam* paramList[ParamListMenu::maxParamCount];
+	uint8_t paramCount = 0;
+
+	paramList[paramCount] = new StringListParam(&module->descriptor->parameter[PowerAmpStage::ENABLED], {"Off", "On "}, 4);
+	paramList[paramCount]->setUpdatedByClick(true);
+	paramCount++;
+
+	paramList[paramCount] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, &module->descriptor->parameter[PowerAmpStage::MASTER]);
+	paramCount++;
+
+	paramList[paramCount] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, &module->descriptor->parameter[PowerAmpStage::PRESENCE]);
+	paramCount++;
+
+	paramList[paramCount] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, &module->descriptor->parameter[PowerAmpStage::LEVEL]);
+	paramCount++;
+
+	paramList[paramCount] = new StringListParam(&module->descriptor->parameter[PowerAmpStage::TYPE],
+			{"Default   ", "PP 6L6    ", "PP EL34   ", "SE 6L6    ", "SE EL34   ", "AMT TC-3  ",
+			"California", "British M ", "British L ", "Calif Mod ", "Calif Vint",
+			"PVH PR0RS0", "PVH PR5RS5", "PVH PR8RS7", "PVH PR9RS8"} , 10);
+	paramCount++;
+
+	menu->setParams(paramList, paramCount);
+	return menu;
 }
 
 AbstractMenu* ModuleMenuFactory::createMetronomeMenu(AbstractMenu* parent, TModuleRuntime* module)

@@ -53,17 +53,6 @@ TModuleDescriptor makeNoiseGateModule(uint8_t moduleId, uint8_t instanceId, TMod
 	return module;
 }
 
-//TModuleDescriptor makeGlobalNoiseGateModule(uint8_t moduleId, uint8_t instanceId, TModuleChannel channel)
-//{
-//	TModuleDescriptor module = makeEmptyModule(GLOBAL_NG_MODULE, channel, moduleId, instanceId);
-//	initModuleParameters(module);
-//	addParam(module, "Gate", 0, 1);
-//	addParam(module, "Threshold", 0, 127);
-//	addParam(module, "Attack", 0, 127);
-//	addParam(module, "Decay", 0, 127);
-//	return module;
-//}
-
 TModuleDescriptor makeCompressorModule(uint8_t moduleId, uint8_t instanceId, TModuleChannel channel)
 {
 	TModuleDescriptor module = makeEmptyModule(CM_MODULE, channel, moduleId, instanceId);
@@ -100,11 +89,11 @@ TModuleDescriptor makeAmpModule(uint8_t moduleId, uint8_t instanceId, TModuleCha
 {
 	TModuleDescriptor module = makeEmptyModule(PA_MODULE, channel, moduleId, instanceId);
 	initModuleParameters(module);
-	addParam(module, "on", 0, 1);
-	addParam(module, "master", 0, 127);
-	addParam(module, "presence", 0, 127);
-	addParam(module, "level", 0, 127);
-	addParam(module, "type", 0, 14);
+	addParam(module, "PwAmp", 0, 1);
+	addParam(module, "Master", 0, 127);
+	addParam(module, "Presenc", 0, 127);
+	addParam(module, "Level", 0, 127);
+	addParam(module, "Type", 0, 14);
 	return module;
 }
 

@@ -151,16 +151,16 @@ void adc_proc(void)
 				od_volume = (temp1 * temp1);
 			break;
 		case 3:
-			if(temp_lo || temp_hi)
-				amp_vol = (temp1 * temp1) * 20.0f + 1.0f;
+//			if(temp_lo || temp_hi)
+//				amp_vol = (temp1 * temp1) * 20.0f + 1.0f;
 			break;
 		case 4:
-			if(temp_lo || temp_hi)
-				amp_sla = amp_sla = (temp1 * temp1 * temp1 * temp1) * 0.99f + 0.01f;
+//			if(temp_lo || temp_hi)
+//				amp_sla = amp_sla = (temp1 * temp1 * temp1 * temp1) * 0.99f + 0.01f;
 			break;
 		case 5:
-			if(temp_lo || temp_hi)
-				set_shelf(temp1 * 31.0f);
+//			if(temp_lo || temp_hi)
+//				set_shelf(temp1 * 31.0f);  // PA settling presence, set val, module.dirty=true;
 			break;
 		}
 	}

@@ -12,6 +12,7 @@ public:
 private:
 	static AbstractMenu* createGateMenu(AbstractMenu* parent, TModuleRuntime* module);
 	static AbstractMenu* createCompressorMenu(AbstractMenu* parent, TModuleRuntime* module);
+	static AbstractMenu* createAmpMenu(AbstractMenu* parent, TModuleRuntime* module);
 	static AbstractMenu* createMetronomeMenu(AbstractMenu* parent, TModuleRuntime* module);
 };
 
