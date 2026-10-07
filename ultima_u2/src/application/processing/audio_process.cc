@@ -9,10 +9,8 @@
 #include "metronome.h"
 #include "spectrum.h"
 #include "distor.h"
-#include "phaser.h"
-#include "flanger.h"
 #include "Reverb/reverb.h"
-#include "FirststFilt.h"
+#include "firstorderfilters.h"
 #include "fpv4-sp-d16-instr.h"
 
 #include "processing/compressorstage.h"
@@ -43,14 +41,14 @@ CompressorStage compr;
 Expander expan;
 Distor dist;
 PowerAmpStage amp_stage;
-PassFilt hpFilt;
-PassFilt lpFilt;
+PassFilter hpFilt;
+PassFilter lpFilt;
 PhaserStage phaser_stage;
 FlangerStage flanger_stage;
 //Phaser phaser;
 //Flanger flanger;
-extern FirststFilt rev_lp;
-extern FirststFilt rev_hp;
+extern FirstOrderFilter rev_lp;
+extern FirstOrderFilter rev_hp;
 
 uint8_t dma_ht_fl = 0;
 
@@ -292,7 +290,7 @@ void audioProcessBlock()
 
 		if(prog_data[hip_on])
 			for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
-				inp_sampleL[i] = hpFilt.filt(inp_sampleL[i], prog_data[hip_on]);
+				inp_sampleL[i] = hpFilt.filter(inp_sampleL[i], prog_data[hip_on]);
 
 		if(prog_data[eq_po])
 		{
@@ -302,7 +300,7 @@ void audioProcessBlock()
 		}
 		if(prog_data[lop_on])
 			for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
-				inp_sampleL[i] = lpFilt.filt(inp_sampleL[i], prog_data[lop_on]);
+				inp_sampleL[i] = lpFilt.filter(inp_sampleL[i], prog_data[lop_on]);
 
 		flanger_stage.process(inp_sampleL, nullptr);
 		phaser_stage.process(inp_sampleL, nullptr);
@@ -357,7 +355,7 @@ void audioProcessBlock()
 						}
 					}
 					if(!ind_clean)
-						rev_pre_buf[rev_pre_po] = rev_lp.filt(rev_hp.filt(inp_sampleL[i])) + rev_fb * rev_fb_val;
+						rev_pre_buf[rev_pre_po] = rev_lp.filter(rev_hp.filter(inp_sampleL[i])) + rev_fb * rev_fb_val;
 					else
 						rev_pre_buf[rev_pre_po] = 0.0f;
 					rev_fb = rev_pre_buf[(rev_pre_po + rev_pre) % pre_size];

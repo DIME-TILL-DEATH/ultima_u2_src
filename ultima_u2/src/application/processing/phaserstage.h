@@ -2,7 +2,7 @@
 #define _PHASERSTAGE_H_
 
 #include "abstractstage.h"
-#include "FirststFilt.h"
+#include "firstorderfilters.h"
 
 class PhaserStage : public AbstractStage
 {
@@ -26,7 +26,7 @@ public:
 	void updateParams(const TModuleDescriptor* module) override;
 
 private:
-	FirststFilt ph_hpf;
+	FirstOrderFilter hpf;
 
 	static float s_buffer[14];
 

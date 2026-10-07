@@ -1,5 +1,4 @@
-#include "appdefs.h"
-#include "FirststFilt.h"
+#include "processing/firstorderfilters.h"
 #include <vdt/vdt.h>
 
 float dB2rap(float dB);
@@ -67,8 +66,8 @@ private:
 };
 class Clipp
 {
-	PassFilt ClippLPF;
-	PassFilt ClippHPF;
+	PassFilter ClippLPF;
+	PassFilter ClippHPF;
 
 public:
 
@@ -82,8 +81,8 @@ public:
 	inline float assym_clip(float in, uint8_t num)
 	{
 		float temp;
-		in = ClippLPF.filt(in, 1);
-		in = ClippHPF.filt(in, 1);
+		in = ClippLPF.filter(in, 1);
+		in = ClippHPF.filter(in, 1);
 
 		if(in >= 0.0f)
 		{

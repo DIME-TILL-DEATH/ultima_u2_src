@@ -11,16 +11,12 @@
 #include "adc.h"
 
 #include "distor.h"
-#include "phaser.h"
-#include "flanger.h"
 
 #include "processing/audio_process.h"
 #include "processing/gatestage.h"
 
 __attribute__((section(".dtcm_data"))) ad_data_t adc_data[AbstractStage::audioBlockSize * 2];
 __attribute__((section(".dtcm_data"))) da_data_t dac_data[AbstractStage::audioBlockSize  * 2];
-//__attribute__((section(".itcm_data"))) float phas[14];
-//__attribute__((section(".itcm_data"))) float memflan[2048];
 
 const int8_t def_expander[] =
 { -90, 1, 1, 10 };
@@ -85,12 +81,6 @@ const uint8_t exp_init[4] =
 { 100, 0, 5, 10 };
 void init(void)
 {
-
-//	arm_fir_init_f32(&cab_inst, num_tab_cab, coef_cab, state_cab, AUDIO_BLOCK_SIZE);
-//	arm_fir_init_f32(&amp_inst, num_tab_amp, coef_amp, state_amp, AUDIO_BLOCK_SIZE);
-//	arm_biquad_cascade_df1_init_f32(&eq_instance, eq_stage, coeff_eq, stage_eq);
-//	arm_biquad_cascade_df1_init_f32(&presen_instance, presen_stage, coeff_presen, stage_presen);
-//	arm_biquad_cascade_df1_init_f32(&preamp_instance, preamp_stage, coeff_preamp, stage_preamp);
 //-----------------------------------------------config pins SAI1-----------------------
 	gpioe.clock_enable();
 	gpioe.pin2_mode_alternate_function();
@@ -148,16 +138,7 @@ void init(void)
 	gpioe.pin1_pull_no();
 	gpioe.pin1_output_speed_very_high();
 
-//  gpiod.pin4_mode_output();
-//  gpiod.pin4_output_type_pull_push();
-//  gpiod.pin4_pull_no();
-//  gpiod.pin4_output_speed_very_high();
-
 	gpiob.clock_enable();
-//  gpiob.pin7_mode_output();
-//  gpiob.pin7_output_type_pull_push();
-//  gpiob.pin7_pull_no();
-//  gpiob.pin7_output_speed_high();
 //-------------------------------------------------conf pins codec SPI6--------------------------
 	gpiob.pin3_mode_alternate_function();
 	gpiob.pin3_output_type_pull_push();

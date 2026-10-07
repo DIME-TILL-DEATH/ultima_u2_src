@@ -5,8 +5,8 @@
 #include "vdt/vdt.h"
 #include "Reverb/reverb.h"
 
-FirststFilt rev_lp;
-FirststFilt rev_hp;
+FirstOrderFilter rev_lp;
+FirstOrderFilter rev_hp;
 
 float memrev[rev_size];
 float rv_wet = 1.0f;

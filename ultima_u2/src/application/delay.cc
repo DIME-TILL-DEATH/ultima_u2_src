@@ -4,7 +4,7 @@
 #include "fx_sin.h"
 #include "vdt/vdt.h"
 #include "gui.h"
-#include "FirststFilt.h"
+#include "processing/firstorderfilters.h"
 
 extern float del_in_contr;
 int16_t *del_buf = (int16_t*) memrev;
@@ -29,12 +29,12 @@ float delay_outl;
 float delay_outr;
 uint8_t d_on_off = 0;
 
-FirststFilt del_lp1;
-FirststFilt del_lp2;
-FirststFilt del_lp3;
-FirststFilt del_hp1;
-FirststFilt del_hp2;
-FirststFilt del_hp3;
+FirstOrderFilter del_lp1;
+FirstOrderFilter del_lp2;
+FirstOrderFilter del_lp3;
+FirstOrderFilter del_hp1;
+FirstOrderFilter del_hp2;
+FirstOrderFilter del_hp3;
 
 float panL1 = 1.0f;
 float panL2 = 1.0f;
@@ -93,13 +93,13 @@ void del_proc(float *ls, float *rs)
 			del_acc1 = del_rev_acc1;
 		if(hpf_fl)
 		{
-			del_acc_fed = del_hp3.filt(del_acc_fed);
-			del_acc1 = del_hp1.filt(del_acc1);
+			del_acc_fed = del_hp3.filter(del_acc_fed);
+			del_acc1 = del_hp1.filter(del_acc1);
 		}
 		if(lpf_fl)
 		{
-			del_acc_fed = del_lp3.filt(del_acc_fed);
-			del_acc1 = del_lp1.filt(del_acc1);
+			del_acc_fed = del_lp3.filter(del_acc_fed);
+			del_acc1 = del_lp1.filter(del_acc1);
 		}
 //---------------------------------------------------------------------------------------------------------
 		del_accL = del_acc1 * panL1;
@@ -110,9 +110,9 @@ void del_proc(float *ls, float *rs)
 		del_acc2 = del_buf[d_p % del_p1] * (1.0f - fr) + del_buf[(d_p + 1) % del_p1] * fr;
 //------------------------------------------------------------------------------------------------------------
 		if(hpf_fl)
-			del_acc2 = del_hp2.filt(del_acc2);
+			del_acc2 = del_hp2.filter(del_acc2);
 		if(lpf_fl)
-			del_acc2 = del_lp2.filt(del_acc2);
+			del_acc2 = del_lp2.filter(del_acc2);
 		if((!del_p2) || (del_p2 == del_p1))
 			del_acc2 = 0.0f;
 //------------------------------------------------------------------------------------------------------------

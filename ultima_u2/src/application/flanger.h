@@ -1,8 +1,8 @@
 #ifndef SRC_APPLICATION_FLANGER_H_
 #define SRC_APPLICATION_FLANGER_H_
 
+#include <processing/firstorderfilters.h>
 #include "appdefs.h"
-#include "FirststFilt.h"
 #include "fx_sin.h"
 
 //extern float memflan[];
@@ -10,7 +10,7 @@
 class Flanger
 {
 
-	FirststFilt fl_hpf;
+	FirstOrderFilter fl_hpf;
 
 public:
 

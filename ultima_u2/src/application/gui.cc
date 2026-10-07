@@ -1,3 +1,4 @@
+#include <processing/firstorderfilters.h>
 #include "preset.h"
 
 //---------------
@@ -17,10 +18,7 @@
 #include "u2_system.h"
 
 #include "filt.h"
-#include "FirststFilt.h"
 #include "distor.h"
-#include "phaser.h"
-#include "flanger.h"
 #include "fs_browser.h"
 
 #include "gui/modulemenufactory.h"
@@ -33,16 +31,14 @@ AbstractMenu *mainMenu = nullptr;
 
 
 extern Distor dist;
-extern PassFilt hpFilt;
-extern PassFilt lpFilt;
-
+extern PassFilter hpFilt;
+extern PassFilter lpFilt;
 
 gui_task_t *gui_task;
 
 __attribute__((section(".dtcm_data"))) uint8_t impulse_buf[4096];
 __attribute__((section(".itcm_data"))) uint8_t prog_data[256];
 __attribute__((section(".itcm_data"))) uint8_t prog_data_t[256];
-//__attribute__((section(".itcm_data"))) uint8_t sw_temp[SWtempCount];
 
 uint8_t sys_data[64];
 

@@ -28,7 +28,7 @@ void PhaserStage::process(float* sampleL, float* sampleR)
 	{
 		float in_ph = sampleL[i];
 
-		in_ph = ph_hpf.filt(in_ph);
+		in_ph = hpf.filter(in_ph);
 
 		m_phase += m_rate;
 		if(m_phase >= 1.0f)

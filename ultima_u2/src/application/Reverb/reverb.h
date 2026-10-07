@@ -2,12 +2,12 @@
 #define REVERB__H_
 
 #include "appdefs.h"
-#include "FirststFilt.h"
+#include "processing/firstorderfilters.h"
 
 #define FILT_PI    3.14159265358979323846f
 
-extern FirststFilt rev_lp;
-extern FirststFilt rev_hp;
+extern FirstOrderFilter rev_lp;
+extern FirstOrderFilter rev_hp;
 
 extern float memrev[];
 extern float* rev_pre_buf;
