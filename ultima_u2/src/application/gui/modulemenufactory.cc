@@ -116,10 +116,9 @@ AbstractMenu* ModuleMenuFactory::createPhaserMenu(AbstractMenu* parent, TModuleR
 	paramList[paramCount++] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, &module->descriptor->parameter[PhaserStage::CENTER]);
 	paramList[paramCount++] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, &module->descriptor->parameter[PhaserStage::FEEDBACK]);
 
-	paramList[paramCount] = new BaseParam(BaseParam::GUI_PARAMETER_NUM, &module->descriptor->parameter[PhaserStage::STAGES]);
+	paramList[paramCount] = new StringListParam(&module->descriptor->parameter[PhaserStage::STAGES], {"4", "6", "8"}, 1);
 	paramList[paramCount]->setUpdatedByClick(true);
-	paramList[paramCount]->setScaling(2, 4);
-	paramList[paramCount]->setBounds(0, 4);
+	paramList[paramCount]->setDisplayPosition(74);
 	paramCount++;
 
 	paramList[paramCount++] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, &module->descriptor->parameter[PhaserStage::HPF]);

@@ -229,13 +229,6 @@ const uint8_t filt_typ[][6] =
 const uint8_t pr_filt_menu[][10] =
 { "LPF1_frec", "LPF1_fac ", "HPF1_frec", "HPF1_fac ", "LPF2_frec", "LPF2_fac ", "HPF2_frec", "HPF2_fac " };
 
-//const uint8_t phas_list[][7] =
-//{ "Phaser", "Mix", "Rate", "Center", "Width", "FDBK", "Stage", "HPF" };
-//const uint8_t phas_stag_list[][3] =
-//{ "4 ", "6 ", "8" };
-//const uint8_t phas_stag_type[4] =
-//{ 3, 5, 7 };
-
 const uint8_t fl_list[][8] =
 { "Flanger", "Mix", "LFO", "Rate", "Width", "Delay", "FDBK", "HPF", "Poz" };
 const uint8_t fl_t[][9] =
@@ -3416,90 +3409,6 @@ void gui_task_t::code()
 			break;
 //--------------------------------------------------------Phazer-----------------------------------------------
 		case phaz_edit:
-//			if(!tim4_fl)
-//			{
-//				if(!edit_fl)
-//					display_task->line_5x7(0, par_num, (char*) phas_list + par_num * 7, 2);
-//			}
-//			else
-//			{
-//				if(!edit_fl)
-//					display_task->line_5x7(0, par_num, (char*) phas_list + par_num * 7, 0);
-//			}
-//			if(encoder_fl1)
-//			{
-//				if(encoder_fl == 1)
-//				{
-//					if(!edit_fl)
-//					{
-//						if(par_num)
-//						{
-//							display_task->line_5x7(0, par_num, (char*) phas_list + par_num-- * 7, 0);
-//						}
-//					}
-//					else
-//					{
-//						eq_num = prog_data[phaz_on + par_num];
-//						if(eq_num)
-//							eq_num = enc_speed_dec(eq_num, 0);
-//						if(!par_num)
-//							display_task->mix_indic(62, par_num, eq_num, 0);
-//						else
-//							display_task->par_indic(62, par_num, eq_num);
-//						prog_data[phaz_on + par_num] = eq_num;
-//						phaser.phaser_par(par_num | eq_num << 8);
-//					}
-//				}
-//				if(encoder_fl == 2)
-//				{
-//					if(!edit_fl)
-//					{
-//						if(par_num < 7)
-//						{
-//							display_task->line_5x7(0, par_num, (char*) phas_list + par_num++ * 7, 0);
-//						}
-//					}
-//					else
-//					{
-//						eq_num = prog_data[phaz_on + par_num];
-//						if(eq_num < 127)
-//							eq_num = enc_speed_inc(eq_num, 127);
-//						if(!par_num)
-//							display_task->mix_indic(62, par_num, eq_num, 0);
-//						else
-//							display_task->par_indic(62, par_num, eq_num);
-//						prog_data[phaz_on + par_num] = eq_num;
-//						phaser.phaser_par(par_num | eq_num << 8);
-//					}
-//				}
-//				tim4_start(1);
-//			}
-//			if(encoder_but)
-//			{
-//				switch(par_num)
-//				{
-//				case 0:
-//					prog_data[phaz_on]++;
-//					prog_data[phaz_on] %= 3;
-//					display_task->line_5x7(62, par_num, (char*) off_on_list + prog_data[phaz_on] * 5, 0);
-//					break;
-//				case 6:
-//					prog_data[ph_stag]++;
-//					prog_data[ph_stag] %= 3;
-//					display_task->line_5x7(74, par_num, (char*) phas_stag_list + prog_data[ph_stag] * 3, 0);
-//					phaser.phaser_par(par_num | prog_data[ph_stag] << 8);
-//					break;
-//				default:
-//					if(!edit_fl)
-//					{
-//						edit_fl = 1;
-//						display_task->line_5x7(0, par_num, (char*) phas_list + par_num * 7, 2);
-//					}
-//					else
-//						edit_fl = 0;
-//				}
-//				tim4_start(0);
-//			}
 			if(edit_but)
 				edit_init(2);
 			clean_fl();

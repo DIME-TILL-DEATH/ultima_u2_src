@@ -3,12 +3,14 @@
 #include "init.h"
 #include "math.h"
 
+float PhaserStage::s_buffer[14] __attribute__((section(".itcm_data")));
+
 PhaserStage::PhaserStage()
 {
 	for(uint8_t i = 0; i < 14; ++i)
-		m_buffer[i] = 0.0f;
+		s_buffer[i] = 0.0f;
+
 	m_phase = 0.0f;
-	m_prev = 0.0f;
 	m_mix = 0.25f;
 	m_rate = 0.0001f;
 	m_width = 0.7f;
@@ -24,69 +26,41 @@ void PhaserStage::process(float* sampleL, float* sampleR)
 
 	for(uint8_t i = 0; i < audioBlockSize; ++i)
 	{
-		float in = sampleL[i];
-		float hp = in;
+		float in_ph = sampleL[i];
 
-		// Filter object
-//		if(m_hpf > 0.0f)
-//		{
-//			float omega = 2.0f * kPi * m_hpf / AbstractStage::fs;
-//			float alpha = fast_sinf(omega) / (2.0f * 0.7071f);
-//			float b0 =  (1.0f + fast_cosf(omega)) * 0.5f;
-//			float b1 = -(1.0f + fast_cosf(omega));
-//			float b2 =  (1.0f + fast_cosf(omega)) * 0.5f;
-//			float a1 = -2.0f * fast_cosf(omega);
-//			float a2 = 1.0f - 2.0f * alpha;
-//			float out = b0 * hp + b1 * m_buffer[0] + b2 * m_buffer[1] - a1 * m_buffer[2] - a2 * m_buffer[3];
-//			m_buffer[1] = m_buffer[0];
-//			m_buffer[0] = hp;
-//			m_buffer[3] = m_buffer[2];
-//			m_buffer[2] = out;
-//			hp = out;
-//		}
+		in_ph = ph_hpf.filt(in_ph);
 
 		m_phase += m_rate;
 		if(m_phase >= 1.0f)
 			m_phase = 0.0f;
 
-		float phase = (m_phase < 0.5f) ? 2.0f * m_phase * m_width : 2.0f * (1.0f - m_phase) * m_width;
+		float actual_phase;
+		if(m_phase < 0.5f)
+			actual_phase = 2.0f * m_phase * m_width;
+		else
+			actual_phase = 2.0f * (1.0f - m_phase) * m_width;
 
-		float mod = m_center - (phase * phase * 0.99f);
-		if(mod > 0.99f) mod = 0.99f;
-		if(mod < 0.0f) mod = 0.0f;
+		float phaser_mod = actual_phase * (0.99f / 1.0f);
+		phaser_mod = m_center - (phaser_mod * phaser_mod);
+		if(phaser_mod > 0.99f)
+			phaser_mod = 0.99f;
+		if(phaser_mod < 0.0f)
+			phaser_mod = 0.0f;
 
-		// A serial phaser with 7 all-pass stages is only stable while each
-		// stage coefficient stays safely below 1.0. With wide modulation and a
-		// high center value, k approaches 1 and the cascade becomes self-oscillating.
-		// Keep the effect audible without allowing the state feedback to explode.
-		const float maxAllpassCoeff = 0.75f;
-		if(mod > maxAllpassCoeff)
-			mod = maxAllpassCoeff;
+		s_buffer[13] = in_ph + m_accum * m_feedback;
+		s_buffer[11] = s_buffer[13] * -phaser_mod + s_buffer[12];
+		s_buffer[12] = s_buffer[11] * phaser_mod + s_buffer[13];
 
-		const float maxFeedback = 0.75f;
-		float feedback = m_feedback;
-		if(feedback > maxFeedback)
-			feedback = maxFeedback;
-		if(feedback < -maxFeedback)
-			feedback = -maxFeedback;
-
-		m_buffer[13] = hp + m_prev * feedback;
-		m_buffer[11] = m_buffer[13] * -mod + m_buffer[12];
-		m_buffer[12] = m_buffer[11] * mod + m_buffer[13];
-
-		for(int stage = 0; stage < m_stages; ++stage)
+		for(int i = 0;i < m_stages;i++)
 		{
-			m_buffer[13] = m_buffer[11];
-			float stageIn = m_buffer[stage];
-			float stageOut = m_buffer[13] * -mod + stageIn;
-			m_prev = m_buffer[11] = stageOut;
-			m_buffer[stage] = stageOut * mod + m_buffer[13];
+			s_buffer[13] = s_buffer[11];
+			m_accum = s_buffer[11] = s_buffer[13] * -phaser_mod + s_buffer[i];
+			s_buffer[i] = s_buffer[11] * phaser_mod + s_buffer[13];
 		}
 
-		sampleL[i] = in + m_buffer[11] * m_mix;
+		sampleL[i] += s_buffer[11] * m_mix;
 
-		if(sampleR != nullptr)
-			sampleR[i] = sampleL[i] + m_buffer[11] * m_mix;
+		if(sampleR != nullptr) sampleR[i] += s_buffer[11] * m_mix;
 	}
 }
 
@@ -101,13 +75,8 @@ void PhaserStage::updateParams(const TModuleDescriptor* module)
 	m_width = module->parameter[WIDTH].value * (1.0f / 127.0f);
 	m_feedback = sqrt_f32_main(module->parameter[FEEDBACK].value) * (0.9f / sqrt_f32_main(127.0f));
 
-	const uint8_t phas_stag_type[4] = { 3, 5, 7 };
+	const uint8_t phas_stag_type[3] = { 3, 5, 7 };
 	m_stages = phas_stag_type[module->parameter[STAGES].value];
 
 	m_hpf = module->parameter[HPF].value * (980.0f / 127.0f) + 20.0f;
-
-	for(uint8_t i = 0; i < 14; ++i)
-		m_buffer[i] = 0.0f;
-	m_prev = 0.0f;
-	m_phase = 0.0f;
 }

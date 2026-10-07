@@ -1,5 +1,5 @@
-#ifndef SRC_APPLICATION_FIRSTSTFILT_H_
-#define SRC_APPLICATION_FIRSTSTFILT_H_
+#ifndef _FIRSTSTFILT_H_
+#define _FIRSTSTFILT_H_
 
 #include "appdefs.h"
 
@@ -90,4 +90,4 @@ private:
 
 };
 
-#endif /* SRC_APPLICATION_FIRSTSTFILT_H_ */
+#endif /* _FIRSTSTFILT_H_ */

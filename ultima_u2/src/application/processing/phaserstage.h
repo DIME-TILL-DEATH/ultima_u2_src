@@ -2,6 +2,7 @@
 #define _PHASERSTAGE_H_
 
 #include "abstractstage.h"
+#include "FirststFilt.h"
 
 class PhaserStage : public AbstractStage
 {
@@ -25,6 +26,10 @@ public:
 	void updateParams(const TModuleDescriptor* module) override;
 
 private:
+	FirststFilt ph_hpf;
+
+	static float s_buffer[14];
+
 	float m_mix{0.25f};
 	float m_rate{0.0001f};
 	float m_width{0.7f};
@@ -32,9 +37,9 @@ private:
 	float m_feedback{0.0f};
 	float m_hpf{20.0f};
 	uint8_t m_stages{3};
+
 	float m_phase{0.0f};
-	float m_buffer[14]{0.0f};
-	float m_prev{0.0f};
+	float m_accum{0.0f};
 };
 
 #endif /* _PHASERSTAGE_H_ */

@@ -26,6 +26,7 @@ public:
 
 private:
 	static float s_buffer[2048];
+
 	float m_mix{0.5f};
 	float m_rate{0.0001f};
 	float m_width{512.0f};
