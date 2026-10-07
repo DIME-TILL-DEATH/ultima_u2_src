@@ -1,3 +1,4 @@
+#include <u2_system.h>
 #include "cc_task.h"
 #include "init.h"
 

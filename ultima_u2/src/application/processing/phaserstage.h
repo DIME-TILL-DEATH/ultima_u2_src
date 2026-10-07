@@ -1,0 +1,40 @@
+#ifndef _PHASERSTAGE_H_
+#define _PHASERSTAGE_H_
+
+#include "abstractstage.h"
+
+class PhaserStage : public AbstractStage
+{
+public:
+	PhaserStage();
+	~PhaserStage() {};
+
+	enum Parameters
+	{
+		ENABLED = 0,
+		MIX,
+		RATE,
+		WIDTH,
+		CENTER,
+		FEEDBACK,
+		STAGES,
+		HPF
+	};
+
+	void process(float* sampleL, float* sampleR) override;
+	void updateParams(const TModuleDescriptor* module) override;
+
+private:
+	float m_mix{0.25f};
+	float m_rate{0.0001f};
+	float m_width{0.7f};
+	float m_center{0.98f};
+	float m_feedback{0.0f};
+	float m_hpf{20.0f};
+	uint8_t m_stages{3};
+	float m_phase{0.0f};
+	float m_buffer[14]{0.0f};
+	float m_prev{0.0f};
+};
+
+#endif /* _PHASERSTAGE_H_ */

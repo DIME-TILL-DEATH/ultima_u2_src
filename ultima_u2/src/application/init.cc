@@ -1,3 +1,4 @@
+#include <u2_system.h>
 #include "init.h"
 
 #include "tasks/usb_task.h"
@@ -9,7 +10,6 @@
 #include "arm_math.h"
 #include "adc.h"
 
-
 #include "distor.h"
 #include "phaser.h"
 #include "flanger.h"
@@ -19,8 +19,8 @@
 
 __attribute__((section(".dtcm_data"))) ad_data_t adc_data[AbstractStage::audioBlockSize * 2];
 __attribute__((section(".dtcm_data"))) da_data_t dac_data[AbstractStage::audioBlockSize  * 2];
-__attribute__((section(".itcm_data"))) float phas[14];
-__attribute__((section(".itcm_data"))) float memflan[2048];
+//__attribute__((section(".itcm_data"))) float phas[14];
+//__attribute__((section(".itcm_data"))) float memflan[2048];
 
 const int8_t def_expander[] =
 { -90, 1, 1, 10 };
@@ -47,22 +47,6 @@ uint8_t ext_fsw_a2 = 0;
 uint8_t ext_fsw_b1 = 0;
 uint8_t ext_fsw_b2 = 0;
 uint8_t start_fl = 0;
-
-//arm_fir_instance_f32 cab_inst;
-//arm_fir_instance_f32 amp_inst;
-//arm_biquad_casd_df1_inst_f32 eq_instance;
-//arm_biquad_casd_df1_inst_f32 presen_instance;
-//arm_biquad_casd_df1_inst_f32 preamp_instance;
-//float coef_cab[num_tab_cab];
-//float state_cab[num_tab_cab + AUDIO_BLOCK_SIZE - 1];
-//float coef_amp[num_tab_amp];
-//float state_amp[num_tab_amp + AUDIO_BLOCK_SIZE - 1];
-//float coeff_eq[eq_stage * 5];
-//float stage_eq[eq_stage * 4];
-//float coeff_presen[presen_stage * 5];
-//float stage_presen[presen_stage * 4];
-//float coeff_preamp[preamp_stage * 5];
-//float stage_preamp[preamp_stage * 4];
 
 void init_ext_fs(void)
 {

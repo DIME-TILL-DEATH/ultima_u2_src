@@ -122,14 +122,6 @@ void BaseParam::decreaseParam()
 void BaseParam::setData()
 {
 	if(!m_descriptor) return;
-
-//	if(m_descriptor->setterHandler)
-//	{
-//		int32_t data = 0;
-//		memcpy(&data, m_descriptor->ptr, m_byteSize);
-//		m_descriptor->setterHandler(data);
-//		return;
-//	}
 }
 
 void BaseParam::printParam(uint8_t yDisplayPosition)
@@ -140,14 +132,13 @@ void BaseParam::printParam(uint8_t yDisplayPosition)
 		return;
 	}
 
-	// переделать на IndicatorType
 	switch(m_type)
 	{
 		case BaseParam::GUI_PARAMETER_LEVEL:
 			display_task->par_indic(m_xDisplayPosition, yDisplayPosition, m_descriptor->value + m_offset);
 			break;
 		case BaseParam::GUI_PARAMETER_MIX:
-//			DisplayTask->ParamIndMix(m_xDisplayPosition, yDisplayPosition, *(uint8_t*)(m_descriptor->ptr) + m_offset);
+			display_task->mix_indic(m_xDisplayPosition, yDisplayPosition, m_descriptor->value + m_offset, 0);
 			break;
 		case BaseParam::GUI_PARAMETER_PAN:
 //			if(m_inverse) DisplayTask->ParamIndPan(m_xDisplayPosition, yDisplayPosition, m_maxValue - *(uint8_t*)(m_descriptor->ptr) + m_offset);

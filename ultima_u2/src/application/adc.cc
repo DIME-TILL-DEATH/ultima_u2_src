@@ -1,14 +1,9 @@
-/*
- * adc.cc
- *
- *  Created on: 7 января 2019 г.
- *      Author: klen
- */
-
+#include <u2_system.h>
 #include "adc.h"
 #include "gui.h"
 #include "init.h"
 #include "filt.h"
+
 
 float maschtab = 1.0f / 127.0f;
 

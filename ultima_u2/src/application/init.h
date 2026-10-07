@@ -125,14 +125,7 @@ void SetHPF_d(float fCut);
 void SetLPF_d(float fCut);
 void rever_par(uint32_t val);
 void rev_init(void);
-//void Compressor_Change_Preset(int dgui, int npreset);
-//void Compressor_init(void);
-//void comp_par(uint32_t val);
-//void Compressor_Change(int np, int value);
-//void comp_par(uint32_t val);
-//float compr_out(float efxout);
-//float gate_out(float efxout);
-//void gate_par(uint32_t val);
+
 void path_fold(emb_string &path);
 void para_com(uint8_t num, int8_t val);
 void adc_init(void);

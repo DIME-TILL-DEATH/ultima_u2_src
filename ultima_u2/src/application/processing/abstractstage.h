@@ -20,6 +20,8 @@ public:
 protected:
 	bool m_enabled{false};
 
+	static constexpr float kPi = 3.14159265358979323846f;
+
 	float in_dc_old{0};
 	float out_dc_old{0};
 };

@@ -6,6 +6,9 @@
 #include "processing/gatestage.h"
 #include "processing/compressorstage.h"
 #include "processing/powerampstage.h"
+#include "processing/phaserstage.h"
+#include "processing/flangerstage.h"
+
 #include "module.h"
 
 static void setParameterValue(TModuleDescriptor& module, uint8_t index, int16_t value)
@@ -124,12 +127,12 @@ static void applyPhaserValues(TModuleDescriptor& module, const TCabsimConfig& co
 	setParameterValue(module, 0, config.phaz_on ? 1 : 0);
 	setParameterValue(module, 1, config.ph_mix);
 	setParameterValue(module, 2, config.ph_rate);
-	setParameterValue(module, 3, config.ph_cent);
-	setParameterValue(module, 4, config.ph_width);
+	setParameterValue(module, 3, config.ph_width);
+	setParameterValue(module, 4, config.ph_cent);
 	setParameterValue(module, 5, config.ph_fb);
 	setParameterValue(module, 6, config.ph_stag);
 	setParameterValue(module, 7, config.ph_hpf);
-	setParameterValue(module, 8, config.ph_poz);
+//	setParameterValue(module, 8, config.ph_poz);
 }
 
 static void applyFlangerValues(TModuleDescriptor& module, const TCabsimConfig& config)
@@ -142,7 +145,7 @@ static void applyFlangerValues(TModuleDescriptor& module, const TCabsimConfig& c
 	setParameterValue(module, 5, config.fl_del);
 	setParameterValue(module, 6, config.fl_fb);
 	setParameterValue(module, 7, config.fl_hpf);
-	setParameterValue(module, 8, config.fl_poz);
+//	setParameterValue(module, 8, config.fl_poz);
 }
 
 static void addModule(TPreset& preset, const TModuleDescriptor& module)
@@ -242,18 +245,28 @@ static void addDelay(TPreset& preset, uint8_t moduleId, const TCabsimConfig& con
 	addModule(preset, del);
 }
 
+extern PhaserStage phaser_stage;
 static void addPhaser(TPreset& preset, uint8_t moduleId, const TCabsimConfig& config)
 {
 	TModuleDescriptor phase = makePhaserModule(moduleId, 0, MONO_CHANNEL);
 	applyPhaserValues(phase, config);
 	addModule(preset, phase);
+
+	moduleRuntime[moduleId].stage = &phaser_stage;
+	moduleRuntime[moduleId].descriptor = &preset.module[moduleId];
+	moduleRuntime[moduleId].dirty = true;
 }
 
+extern FlangerStage flanger_stage;
 static void addFlanger(TPreset& preset, uint8_t moduleId, const TCabsimConfig& config)
 {
 	TModuleDescriptor fl = makeFlangerModule(moduleId, 0, MONO_CHANNEL);
 	applyFlangerValues(fl, config);
 	addModule(preset, fl);
+
+	moduleRuntime[moduleId].stage = &flanger_stage;
+	moduleRuntime[moduleId].descriptor = &preset.module[moduleId];
+	moduleRuntime[moduleId].dirty = true;
 }
 
 TPreset makePresetFromCabsimConfig(const TCabsimConfig& config)

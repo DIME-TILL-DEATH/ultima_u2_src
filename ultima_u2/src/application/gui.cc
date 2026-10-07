@@ -1,5 +1,3 @@
-#include <processing/compressorstage.h>
-#include <processing/gatestage.h>
 #include "preset.h"
 
 //---------------
@@ -13,8 +11,11 @@
 #include "math.h"
 
 #include "processing/audio_process.h"
+#include "processing/compressorstage.h"
+#include "processing/gatestage.h"
 
-//#include "amp_imp.h"
+#include "u2_system.h"
+
 #include "filt.h"
 #include "FirststFilt.h"
 #include "distor.h"
@@ -30,27 +31,24 @@
 
 AbstractMenu *mainMenu = nullptr;
 
-extern GateStage gate_pres;
-extern GateStage gate_glob;
-extern CompressorStage compr;
+
 extern Distor dist;
 extern PassFilt hpFilt;
 extern PassFilt lpFilt;
-extern Phaser phaser;
-extern Flanger flanger;
+
 
 gui_task_t *gui_task;
 
 __attribute__((section(".dtcm_data"))) uint8_t impulse_buf[4096];
 __attribute__((section(".itcm_data"))) uint8_t prog_data[256];
 __attribute__((section(".itcm_data"))) uint8_t prog_data_t[256];
-__attribute__((section(".itcm_data"))) uint8_t sw_temp[SWtempCount];
+//__attribute__((section(".itcm_data"))) uint8_t sw_temp[SWtempCount];
 
 uint8_t sys_data[64];
 
 int8_t preset_com[7] = { -40, 8, 0, 0, 0, 0, 0 };
 
-system_file_t system_file;
+
 
 uint8_t right_ind_fl;
 uint8_t left_ind_fl;
@@ -189,9 +187,7 @@ const uint8_t ifs_list[][11] =
 { "CTRL/PRST", "CTRL/TAP " };
 const uint8_t menu_list11[][12] =
 { "Peamp vol", "Amp vol", "Amp Slave", "Reverb vol", "Reverb time" };
-//const uint8_t amp_t_list[][11] =
-//{ "Default   ", "PP 6L6    ", "PP EL34   ", "SE 6L6    ", "SE EL34   ", "AMT TC-3  ", "California", "British M ", "British L ", "Calif Mod ", "Calif Vint",
-//		"PVH PR0RS0", "PVH PR5RS5", "PVH PR8RS7", "PVH PR9RS8" };
+
 const uint8_t cab_list[][13] =
 { "IR", "Vol/Mix", "WAV Browser" };
 const uint8_t fs_type[][10] =
@@ -233,12 +229,12 @@ const uint8_t filt_typ[][6] =
 const uint8_t pr_filt_menu[][10] =
 { "LPF1_frec", "LPF1_fac ", "HPF1_frec", "HPF1_fac ", "LPF2_frec", "LPF2_fac ", "HPF2_frec", "HPF2_fac " };
 
-const uint8_t phas_list[][7] =
-{ "Phaser", "Mix", "Rate", "Center", "Width", "FDBK", "Stage", "HPF" };
-const uint8_t phas_stag_list[][3] =
-{ "4 ", "6 ", "8" };
-const uint8_t phas_stag_type[4] =
-{ 3, 5, 7 };
+//const uint8_t phas_list[][7] =
+//{ "Phaser", "Mix", "Rate", "Center", "Width", "FDBK", "Stage", "HPF" };
+//const uint8_t phas_stag_list[][3] =
+//{ "4 ", "6 ", "8" };
+//const uint8_t phas_stag_type[4] =
+//{ 3, 5, 7 };
 
 const uint8_t fl_list[][8] =
 { "Flanger", "Mix", "LFO", "Rate", "Width", "Delay", "FDBK", "HPF", "Poz" };
@@ -414,11 +410,6 @@ void param_set(void)
 		break;
 	}
 
-	for(uint8_t i = 0;i < 8;i++)
-		phaser.phaser_par(i | (prog_data[i + phaz_on]) << 8);
-	for(uint8_t i = 0;i < 8;i++)
-		flanger.fl_param(i | (prog_data[i + flan_on]) << 8);
-
 	p_vol = powf(prog_data[pres_lev], 2.0f) * (1.0f / powf(127.0f, 2.0f));
 	for(uint8_t i = 0;i < 5;i++)
 		filt_ini(i, prog_data + fr1, prog_data + q1);
@@ -578,6 +569,8 @@ void tun_init(void)
 	display_task->TunInit();
 	prog_data_t[1] = prog_data[compr_on];
 	prog_data[compr_on] = 1;
+
+	extern CompressorStage compr;
 	compr.comp_par(1 | 50 << 8);
 	compr.comp_par(2 | 30 << 8);
 	p_vol = 0.0f;
@@ -604,23 +597,26 @@ void gate_init(uint8_t num)
 
 void phaz_init(void)
 {
-	display_task->clear();
-	for(uint8_t i = 0;i < 8;i++)
-	{
-		display_task->line_5x7(0, i, (char*) phas_list + i * 7, 0);
-		switch(i)
-		{
-		case 0:
-			display_task->line_5x7(62, i, (char*) off_on_list + prog_data[phaz_on] * 5, 0);
-			break;
-		case 6:
-			display_task->line_5x7(74, i, (char*) phas_stag_list + prog_data[ph_stag] * 3, 0);
-			break;
-		default:
-			display_task->par_indic(62, i, prog_data[phaz_on + i]);
-			break;
-		}
-	}
+//	display_task->clear();
+//	for(uint8_t i = 0;i < 8;i++)
+//	{
+//		display_task->line_5x7(0, i, (char*) phas_list + i * 7, 0);
+//		switch(i)
+//		{
+//		case 0:
+//			display_task->line_5x7(62, i, (char*) off_on_list + prog_data[phaz_on] * 5, 0);
+//			break;
+//		case 6:
+//			display_task->line_5x7(74, i, (char*) phas_stag_list + prog_data[ph_stag] * 3, 0);
+//			break;
+//		default:
+//			display_task->par_indic(62, i, prog_data[phaz_on + i]);
+//			break;
+//		}
+//	}
+	currentMenu = ModuleMenuFactory::createModuleMenu(currentMenu, &moduleRuntime[2]);
+	currentMenu->show();
+
 	condish = phaz_edit;
 	edit_fl = 0;
 	par_num = 0;
@@ -628,26 +624,28 @@ void phaz_init(void)
 }
 void flan_init(void)
 {
-	display_task->clear();
-	for(uint8_t i = 0;i < 8;i++)
-	{
-		display_task->line_5x7(0, i, (char*) fl_list + i * 8, 0);
-		switch(i)
-		{
-		case 0:
-			display_task->line_5x7(62, i, (char*) off_on_list + prog_data[flan_on] * 5, 0);
-			break;
-		case 1:
-			display_task->mix_indic(62, i, prog_data[fl_mix], 0);
-			break;
-		case 2:
-			display_task->line_5x7(62, i, (char*) fl_t + prog_data[fl_lfo] * 9, 0);
-			break;
-		default:
-			display_task->par_indic(62, i, prog_data[flan_on + i]);
-			break;
-		}
-	}
+//	display_task->clear();
+//	for(uint8_t i = 0;i < 8;i++)
+//	{
+//		display_task->line_5x7(0, i, (char*) fl_list + i * 8, 0);
+//		switch(i)
+//		{
+//		case 0:
+//			display_task->line_5x7(62, i, (char*) off_on_list + prog_data[flan_on] * 5, 0);
+//			break;
+//		case 1:
+//			display_task->mix_indic(62, i, prog_data[fl_mix], 0);
+//			break;
+//		case 2:
+//			display_task->line_5x7(62, i, (char*) fl_t + prog_data[fl_lfo] * 9, 0);
+//			break;
+//		default:
+//			display_task->par_indic(62, i, prog_data[flan_on + i]);
+//			break;
+//		}
+//	}
+	currentMenu = ModuleMenuFactory::createModuleMenu(currentMenu, &moduleRuntime[3]);
+	currentMenu->show();
 	condish = flan_edit;
 	edit_fl = 0;
 	par_num = 0;
@@ -1696,6 +1694,8 @@ void controll_run(void)
 				if(prog_data[Ng_th] || prog_data[Ng_th_])
 				{
 					uint8_t temp = prog_data[Ng_th] + (prog_data[Ng_th_] - prog_data[Ng_th]) * fs_but;
+
+					extern GateStage gate_pres;
 					gate_pres.gate_par(0 | (temp << 8));
 				}
 			}
@@ -1969,6 +1969,8 @@ void controll_run(void)
 				display_task->TunInit();
 				prog_data_t[1] = prog_data[compr_on];
 				prog_data[compr_on] = 1;
+
+				extern CompressorStage compr;
 				compr.comp_par(1 | 50 << 8);
 				compr.comp_par(2 | 30 << 8);
 				p_vol = 0.0f;
@@ -2072,6 +2074,31 @@ void prog_read(void)
 	imya_temp = 1;
 	gui_task->main_screen(1);
 }
+
+
+
+
+//==================================================================================
+//     GUI TASK
+//==================================================================================
+void gui_task_t::ind_exp_on(uint8_t pos)
+{
+	system_file.exp_On_Off = pos;
+	if(condish == system_menu)
+	{
+		if(system_file.f_sw_exp || !pos)
+		{
+			display_task->line_5x7(0, 3, (char*) "             ", 0);
+			display_task->line_5x7(0, 3, (char*) "Exp. OFF     ", 0);
+		}
+		else
+		{
+			if(pos)
+				display_task->line_5x7(0, 3, (char*) "Exp.Calibrate", 0);
+		}
+	}
+}
+
 void gui_task_t::preset_set(void)
 {
 	gpioc.pin13_set();
@@ -2118,9 +2145,9 @@ void gui_task_t::code()
 		prog_old = 1;
 	else
 		prog_old = system_file.preset_old;
-	gate_glob.gate_par(0 | (system_file.gat_thresh << 8));
-	gate_glob.gate_par(1 | (system_file.gat_att << 8));
-	gate_glob.gate_par(2 | (system_file.gat_dec << 8));
+//	gate_glob.gate_par(0 | (system_file.gat_thresh << 8));
+//	gate_glob.gate_par(1 | (system_file.gat_att << 8));
+//	gate_glob.gate_par(2 | (system_file.gat_dec << 8));
 	emb_printf::sprintf(preset_str, "/%2/preset_cab.ult", prog);
 	fs_browser_task->read(preset_str.c_str(), 0, 256, (char*) prog_data);
 	memcpy(prog_data, prog_data + 30, 255 - 30);
@@ -2647,6 +2674,8 @@ void gui_task_t::code()
 					display_task->TunInit();
 					prog_data_t[1] = prog_data[compr_on];
 					prog_data[compr_on] = 1;
+
+					extern CompressorStage compr;
 					compr.comp_par(1 | 50 << 8);
 					compr.comp_par(2 | 30 << 8);
 					p_vol = 0.0f;
@@ -3387,179 +3416,179 @@ void gui_task_t::code()
 			break;
 //--------------------------------------------------------Phazer-----------------------------------------------
 		case phaz_edit:
-			if(!tim4_fl)
-			{
-				if(!edit_fl)
-					display_task->line_5x7(0, par_num, (char*) phas_list + par_num * 7, 2);
-			}
-			else
-			{
-				if(!edit_fl)
-					display_task->line_5x7(0, par_num, (char*) phas_list + par_num * 7, 0);
-			}
-			if(encoder_fl1)
-			{
-				if(encoder_fl == 1)
-				{
-					if(!edit_fl)
-					{
-						if(par_num)
-						{
-							display_task->line_5x7(0, par_num, (char*) phas_list + par_num-- * 7, 0);
-						}
-					}
-					else
-					{
-						eq_num = prog_data[phaz_on + par_num];
-						if(eq_num)
-							eq_num = enc_speed_dec(eq_num, 0);
-						if(!par_num)
-							display_task->mix_indic(62, par_num, eq_num, 0);
-						else
-							display_task->par_indic(62, par_num, eq_num);
-						prog_data[phaz_on + par_num] = eq_num;
-						phaser.phaser_par(par_num | eq_num << 8);
-					}
-				}
-				if(encoder_fl == 2)
-				{
-					if(!edit_fl)
-					{
-						if(par_num < 7)
-						{
-							display_task->line_5x7(0, par_num, (char*) phas_list + par_num++ * 7, 0);
-						}
-					}
-					else
-					{
-						eq_num = prog_data[phaz_on + par_num];
-						if(eq_num < 127)
-							eq_num = enc_speed_inc(eq_num, 127);
-						if(!par_num)
-							display_task->mix_indic(62, par_num, eq_num, 0);
-						else
-							display_task->par_indic(62, par_num, eq_num);
-						prog_data[phaz_on + par_num] = eq_num;
-						phaser.phaser_par(par_num | eq_num << 8);
-					}
-				}
-				tim4_start(1);
-			}
-			if(encoder_but)
-			{
-				switch(par_num)
-				{
-				case 0:
-					prog_data[phaz_on]++;
-					prog_data[phaz_on] %= 3;
-					display_task->line_5x7(62, par_num, (char*) off_on_list + prog_data[phaz_on] * 5, 0);
-					break;
-				case 6:
-					prog_data[ph_stag]++;
-					prog_data[ph_stag] %= 3;
-					display_task->line_5x7(74, par_num, (char*) phas_stag_list + prog_data[ph_stag] * 3, 0);
-					phaser.phaser_par(par_num | prog_data[ph_stag] << 8);
-					break;
-				default:
-					if(!edit_fl)
-					{
-						edit_fl = 1;
-						display_task->line_5x7(0, par_num, (char*) phas_list + par_num * 7, 2);
-					}
-					else
-						edit_fl = 0;
-				}
-				tim4_start(0);
-			}
+//			if(!tim4_fl)
+//			{
+//				if(!edit_fl)
+//					display_task->line_5x7(0, par_num, (char*) phas_list + par_num * 7, 2);
+//			}
+//			else
+//			{
+//				if(!edit_fl)
+//					display_task->line_5x7(0, par_num, (char*) phas_list + par_num * 7, 0);
+//			}
+//			if(encoder_fl1)
+//			{
+//				if(encoder_fl == 1)
+//				{
+//					if(!edit_fl)
+//					{
+//						if(par_num)
+//						{
+//							display_task->line_5x7(0, par_num, (char*) phas_list + par_num-- * 7, 0);
+//						}
+//					}
+//					else
+//					{
+//						eq_num = prog_data[phaz_on + par_num];
+//						if(eq_num)
+//							eq_num = enc_speed_dec(eq_num, 0);
+//						if(!par_num)
+//							display_task->mix_indic(62, par_num, eq_num, 0);
+//						else
+//							display_task->par_indic(62, par_num, eq_num);
+//						prog_data[phaz_on + par_num] = eq_num;
+//						phaser.phaser_par(par_num | eq_num << 8);
+//					}
+//				}
+//				if(encoder_fl == 2)
+//				{
+//					if(!edit_fl)
+//					{
+//						if(par_num < 7)
+//						{
+//							display_task->line_5x7(0, par_num, (char*) phas_list + par_num++ * 7, 0);
+//						}
+//					}
+//					else
+//					{
+//						eq_num = prog_data[phaz_on + par_num];
+//						if(eq_num < 127)
+//							eq_num = enc_speed_inc(eq_num, 127);
+//						if(!par_num)
+//							display_task->mix_indic(62, par_num, eq_num, 0);
+//						else
+//							display_task->par_indic(62, par_num, eq_num);
+//						prog_data[phaz_on + par_num] = eq_num;
+//						phaser.phaser_par(par_num | eq_num << 8);
+//					}
+//				}
+//				tim4_start(1);
+//			}
+//			if(encoder_but)
+//			{
+//				switch(par_num)
+//				{
+//				case 0:
+//					prog_data[phaz_on]++;
+//					prog_data[phaz_on] %= 3;
+//					display_task->line_5x7(62, par_num, (char*) off_on_list + prog_data[phaz_on] * 5, 0);
+//					break;
+//				case 6:
+//					prog_data[ph_stag]++;
+//					prog_data[ph_stag] %= 3;
+//					display_task->line_5x7(74, par_num, (char*) phas_stag_list + prog_data[ph_stag] * 3, 0);
+//					phaser.phaser_par(par_num | prog_data[ph_stag] << 8);
+//					break;
+//				default:
+//					if(!edit_fl)
+//					{
+//						edit_fl = 1;
+//						display_task->line_5x7(0, par_num, (char*) phas_list + par_num * 7, 2);
+//					}
+//					else
+//						edit_fl = 0;
+//				}
+//				tim4_start(0);
+//			}
 			if(edit_but)
 				edit_init(2);
 			clean_fl();
 			break;
 //--------------------------------------------------------Flanger-------------------------
 		case flan_edit:
-			if(!tim4_fl)
-			{
-				if(!edit_fl)
-					display_task->line_5x7(0, par_num, (char*) fl_list + par_num * 8, 2);
-			}
-			else
-			{
-				if(!edit_fl)
-					display_task->line_5x7(0, par_num, (char*) fl_list + par_num * 8, 0);
-			}
-			if(encoder_fl1)
-			{
-				if(encoder_fl == 1)
-				{
-					if(!edit_fl)
-					{
-						if(par_num)
-						{
-							display_task->line_5x7(0, par_num, (char*) fl_list + par_num-- * 8, 0);
-						}
-					}
-					else
-					{
-						eq_num = prog_data[flan_on + par_num];
-						if(eq_num)
-							eq_num = enc_speed_dec(eq_num, 0);
-						if(par_num == 1)
-							display_task->mix_indic(62, par_num, eq_num, 0);
-						else
-							display_task->par_indic(62, par_num, eq_num);
-						prog_data[flan_on + par_num] = eq_num;
-						flanger.fl_param(par_num | eq_num << 8);
-					}
-				}
-				if(encoder_fl == 2)
-				{
-					if(!edit_fl)
-					{
-						if(par_num < 7)
-						{
-							display_task->line_5x7(0, par_num, (char*) fl_list + par_num++ * 8, 0);
-						}
-					}
-					else
-					{
-						eq_num = prog_data[flan_on + par_num];
-						if(eq_num < 127)
-							eq_num = enc_speed_inc(eq_num, 127);
-						if(par_num == 1)
-							display_task->mix_indic(62, par_num, eq_num, 0);
-						else
-							display_task->par_indic(62, par_num, eq_num);
-						prog_data[flan_on + par_num] = eq_num;
-						flanger.fl_param(par_num | eq_num << 8);
-					}
-				}
-				tim4_start(1);
-			}
-			if(encoder_but)
-			{
-				switch(par_num)
-				{
-				case 0:
-					prog_data[flan_on] = ++prog_data[flan_on] % 3;
-					display_task->line_5x7(62, par_num, (char*) off_on_list + prog_data[flan_on] * 5, 0);
-					flanger.fl_param(par_num | prog_data[flan_on] << 8);
-					break;
-				case 2:
-					prog_data[fl_lfo] = ++prog_data[fl_lfo] % 3;
-					display_task->line_5x7(62, par_num, (char*) fl_t + prog_data[fl_lfo] * 9, 0);
-					flanger.fl_param(par_num | prog_data[fl_lfo] << 8);
-					break;
-				default:
-					if(!edit_fl)
-					{
-						edit_fl = 1;
-						display_task->line_5x7(0, par_num, (char*) fl_list + par_num * 8, 2);
-					}
-					else
-						edit_fl = 0;
-					tim4_start(0);
-				}
-			}
+//			if(!tim4_fl)
+//			{
+//				if(!edit_fl)
+//					display_task->line_5x7(0, par_num, (char*) fl_list + par_num * 8, 2);
+//			}
+//			else
+//			{
+//				if(!edit_fl)
+//					display_task->line_5x7(0, par_num, (char*) fl_list + par_num * 8, 0);
+//			}
+//			if(encoder_fl1)
+//			{
+//				if(encoder_fl == 1)
+//				{
+//					if(!edit_fl)
+//					{
+//						if(par_num)
+//						{
+//							display_task->line_5x7(0, par_num, (char*) fl_list + par_num-- * 8, 0);
+//						}
+//					}
+//					else
+//					{
+//						eq_num = prog_data[flan_on + par_num];
+//						if(eq_num)
+//							eq_num = enc_speed_dec(eq_num, 0);
+//						if(par_num == 1)
+//							display_task->mix_indic(62, par_num, eq_num, 0);
+//						else
+//							display_task->par_indic(62, par_num, eq_num);
+//						prog_data[flan_on + par_num] = eq_num;
+//						flanger.fl_param(par_num | eq_num << 8);
+//					}
+//				}
+//				if(encoder_fl == 2)
+//				{
+//					if(!edit_fl)
+//					{
+//						if(par_num < 7)
+//						{
+//							display_task->line_5x7(0, par_num, (char*) fl_list + par_num++ * 8, 0);
+//						}
+//					}
+//					else
+//					{
+//						eq_num = prog_data[flan_on + par_num];
+//						if(eq_num < 127)
+//							eq_num = enc_speed_inc(eq_num, 127);
+//						if(par_num == 1)
+//							display_task->mix_indic(62, par_num, eq_num, 0);
+//						else
+//							display_task->par_indic(62, par_num, eq_num);
+//						prog_data[flan_on + par_num] = eq_num;
+//						flanger.fl_param(par_num | eq_num << 8);
+//					}
+//				}
+//				tim4_start(1);
+//			}
+//			if(encoder_but)
+//			{
+//				switch(par_num)
+//				{
+//				case 0:
+//					prog_data[flan_on] = ++prog_data[flan_on] % 3;
+//					display_task->line_5x7(62, par_num, (char*) off_on_list + prog_data[flan_on] * 5, 0);
+//					flanger.fl_param(par_num | prog_data[flan_on] << 8);
+//					break;
+//				case 2:
+//					prog_data[fl_lfo] = ++prog_data[fl_lfo] % 3;
+//					display_task->line_5x7(62, par_num, (char*) fl_t + prog_data[fl_lfo] * 9, 0);
+//					flanger.fl_param(par_num | prog_data[fl_lfo] << 8);
+//					break;
+//				default:
+//					if(!edit_fl)
+//					{
+//						edit_fl = 1;
+//						display_task->line_5x7(0, par_num, (char*) fl_list + par_num * 8, 2);
+//					}
+//					else
+//						edit_fl = 0;
+//					tim4_start(0);
+//				}
+//			}
 			if(edit_but)
 				edit_init(3);
 			clean_fl();

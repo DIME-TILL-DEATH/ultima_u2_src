@@ -4,7 +4,7 @@
 #include "appdefs.h"
 #include "FirststFilt.h"
 
-extern float phas[];
+//extern float phas[];
 
 class Phaser
 {
@@ -15,52 +15,52 @@ public:
 
 	inline Phaser(void)
 	{
-		for(uint16_t i = 0;i < 14;i++)
-			phas[i] = 0.0f;
+//		for(uint16_t i = 0;i < 14;i++)
+//			phas[i] = 0.0f;
 	}
 	inline float phaser(float in)
 	{
-		float in_ph = in;
-		in_ph = ph_hpf.filt(in_ph);
-		ph_phase1 += phas_rate;
-		if(ph_phase1 >= 1.0f)
-			ph_phase1 = 0.0f;
-		if(ph_phase1 < 0.5f)
-			ph_phas_ = 2.0f * ph_phase1 * phas_wide;
-		else
-			ph_phas_ = 2.0f * (1.0f - ph_phase1) * phas_wide;
-
-		phaser_mod = ph_phas_ * (0.99f / 1.0f);
-		phaser_mod = phas_range - (phaser_mod * phaser_mod);
-		if(phaser_mod > 0.99f)
-			phaser_mod = 0.99f;
-		if(phaser_mod < 0.0f)
-			phaser_mod = 0.0f;
-
-		phas[13] = accu = in_ph + accum_phas * phas_fed;
-		phas[11] = accu * -phaser_mod + phas[12];
-		phas[12] = phas[11] * phaser_mod + phas[13];
-		for(int i = 0;i < phas_type;i++)
-		{
-			phas[13] = phas[11];
-			accum_phas = phas[11] = phas[13] * -phaser_mod + phas[i];
-			phas[i] = phas[11] * phaser_mod + phas[13];
-		}
-		if(ph_on)
-		{
-			if(phaser_vol < 1.0f)
-				phaser_vol += 0.01f;
-			else
-				phaser_vol = 1.0f;
-		}
-		else
-		{
-			if(phaser_vol > 0.0f)
-				phaser_vol -= 0.01f;
-			if(phaser_vol < 0.0f)
-				phaser_vol = 0.0f;
-		}
-		in += phas[11] * ph_wet/* * phaser_vol*/;
+//		float in_ph = in;
+//		in_ph = ph_hpf.filt(in_ph);
+//		ph_phase1 += phas_rate;
+//		if(ph_phase1 >= 1.0f)
+//			ph_phase1 = 0.0f;
+//		if(ph_phase1 < 0.5f)
+//			ph_phas_ = 2.0f * ph_phase1 * phas_wide;
+//		else
+//			ph_phas_ = 2.0f * (1.0f - ph_phase1) * phas_wide;
+//
+//		phaser_mod = ph_phas_ * (0.99f / 1.0f);
+//		phaser_mod = phas_range - (phaser_mod * phaser_mod);
+//		if(phaser_mod > 0.99f)
+//			phaser_mod = 0.99f;
+//		if(phaser_mod < 0.0f)
+//			phaser_mod = 0.0f;
+//
+//		phas[13] = accu = in_ph + accum_phas * phas_fed;
+//		phas[11] = accu * -phaser_mod + phas[12];
+//		phas[12] = phas[11] * phaser_mod + phas[13];
+//		for(int i = 0;i < phas_type;i++)
+//		{
+//			phas[13] = phas[11];
+//			accum_phas = phas[11] = phas[13] * -phaser_mod + phas[i];
+//			phas[i] = phas[11] * phaser_mod + phas[13];
+//		}
+//		if(ph_on)
+//		{
+//			if(phaser_vol < 1.0f)
+//				phaser_vol += 0.01f;
+//			else
+//				phaser_vol = 1.0f;
+//		}
+//		else
+//		{
+//			if(phaser_vol > 0.0f)
+//				phaser_vol -= 0.01f;
+//			if(phaser_vol < 0.0f)
+//				phaser_vol = 0.0f;
+//		}
+//		in += phas[11] * ph_wet/* * phaser_vol*/;
 		return in;
 	}
 	void phaser_par(uint32_t val)

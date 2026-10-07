@@ -301,32 +301,7 @@ enum
 	/*end*/pdCount
 };
 
-enum
-{
-	Phaz_temp, Flan_temp, SWtempCount
-};
 
-struct system_file_t
-{
-	uint8_t preset_num;
-	uint16_t exp_calib_lo;
-	uint16_t exp_calib_hi;
-	uint8_t exp_On_Off;
-	uint8_t fs_inver = 4;
-	uint8_t fs_singl_duble;
-	uint8_t extFS_type;
-	uint8_t preset_old;
-	uint8_t midi_ch;
-	uint8_t gat_on = 0;
-	uint8_t gat_thresh = 0;
-	uint8_t gat_att = 0;
-	uint8_t gat_dec = 10;
-	uint8_t glob_cab = 0;
-	uint8_t f_sw_exp = 1;
-	// сюда дописывать чего угодно и сколько угодно
-};
-
-extern system_file_t system_file;
 
 extern uint8_t encoder_fl1;
 extern uint8_t encoder_but;
@@ -403,23 +378,8 @@ public:
 		gpioa.pin1_set();
 	}
 
-	inline void ind_exp_on(uint8_t pos)
-	{
-		system_file.exp_On_Off = pos;
-		if(condish == system_menu)
-		{
-			if(system_file.f_sw_exp || !pos)
-			{
-				display_task->line_5x7(0, 3, (char*) "             ", 0);
-				display_task->line_5x7(0, 3, (char*) "Exp. OFF     ", 0);
-			}
-			else
-			{
-				if(pos)
-					display_task->line_5x7(0, 3, (char*) "Exp.Calibrate", 0);
-			}
-		}
-	}
+	void ind_exp_on(uint8_t pos);
+
 	inline void gu_del(uint16_t tim)
 	{
 		delay(tim);

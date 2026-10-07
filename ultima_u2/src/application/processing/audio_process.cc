@@ -1,3 +1,4 @@
+#include <u2_system.h>
 #include "audio_process.h"
 
 #include "init.h"
@@ -7,7 +8,6 @@
 #include "vdt/vdt.h"
 #include "metronome.h"
 #include "spectrum.h"
-
 #include "distor.h"
 #include "phaser.h"
 #include "flanger.h"
@@ -18,6 +18,8 @@
 #include "processing/compressorstage.h"
 #include "processing/gatestage.h"
 #include "processing/powerampstage.h"
+#include "processing/phaserstage.h"
+#include "processing/flangerstage.h"
 
 #include "tasks/display_task.h"
 #include "tasks/dsp_task.h"
@@ -43,8 +45,10 @@ Distor dist;
 PowerAmpStage amp_stage;
 PassFilt hpFilt;
 PassFilt lpFilt;
-Phaser phaser;
-Flanger flanger;
+PhaserStage phaser_stage;
+FlangerStage flanger_stage;
+//Phaser phaser;
+//Flanger flanger;
 extern FirststFilt rev_lp;
 extern FirststFilt rev_hp;
 
@@ -99,9 +103,7 @@ uint8_t tuner_use = 0;
 uint8_t gate_fl = 0;
 
 arm_fir_instance_f32 cab_inst;
-//arm_fir_instance_f32 amp_inst;
 arm_biquad_casd_df1_inst_f32 eq_instance;
-//arm_biquad_casd_df1_inst_f32 presen_instance;
 arm_biquad_casd_df1_inst_f32 preamp_instance;
 float coef_cab[num_tab_cab];
 float state_cab[num_tab_cab + AbstractStage::audioBlockSize  - 1];
@@ -302,13 +304,16 @@ void audioProcessBlock()
 			for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
 				inp_sampleL[i] = lpFilt.filt(inp_sampleL[i], prog_data[lop_on]);
 
-		if(prog_data[phaz_on] == 2)
-			for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
-				inp_sampleL[i] = phaser.phaser(inp_sampleL[i]);
+		flanger_stage.process(inp_sampleL, nullptr);
+		phaser_stage.process(inp_sampleL, nullptr);
 
-		if(prog_data[flan_on] == 2)
-			for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
-				flanger.flanger(inp_sampleL + i);
+//		if(prog_data[phaz_on] == 2)
+//			for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
+//				inp_sampleL[i] = phaser.phaser(inp_sampleL[i]);
+//
+//		if(prog_data[flan_on] == 2)
+//			for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
+//				flanger.flanger(inp_sampleL + i);
 
 		if(prog_data[cab_on] && impulse_flag && !system_file.glob_cab)
 		{

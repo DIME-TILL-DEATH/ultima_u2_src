@@ -126,15 +126,14 @@ TModuleDescriptor makePhaserModule(uint8_t moduleId, uint8_t instanceId, TModule
 {
 	TModuleDescriptor module = makeEmptyModule(PH_MODULE, channel, moduleId, instanceId);
 	initModuleParameters(module);
-	addParam(module, "on", 0, 1);
-	addParam(module, "mix", 0, 127);
-	addParam(module, "rate", 0, 127);
-	addParam(module, "width", 0, 127);
-	addParam(module, "center", 0, 127);
-	addParam(module, "feedback", 0, 127);
-	addParam(module, "stages", 0, 2);
-	addParam(module, "hpf", 0, 127);
-	addParam(module, "position", 0, 1);
+	addParam(module, "Phaser", 0, 1);
+	addParam(module, "Mix", 0, 127);
+	addParam(module, "Rate", 0, 127);
+	addParam(module, "Width", 0, 127);
+	addParam(module, "Center", 0, 127);
+	addParam(module, "FDBK", 0, 127);
+	addParam(module, "Stage", 0, 2);
+	addParam(module, "HPF", 0, 127);
 	return module;
 }
 
@@ -142,15 +141,14 @@ TModuleDescriptor makeFlangerModule(uint8_t moduleId, uint8_t instanceId, TModul
 {
 	TModuleDescriptor module = makeEmptyModule(FL_MODULE, channel, moduleId, instanceId);
 	initModuleParameters(module);
-	addParam(module, "on", 0, 1);
-	addParam(module, "mix", 0, 127);
-	addParam(module, "genType", 0, 2);
-	addParam(module, "rate", 0, 127);
-	addParam(module, "width", 0, 127);
-	addParam(module, "delay", 0, 127);
-	addParam(module, "feedback", 0, 127);
-	addParam(module, "hpf", 0, 127);
-	addParam(module, "position", 0, 1);
+	addParam(module, "Flanger", 0, 1);
+	addParam(module, "Mix", 0, 127);
+	addParam(module, "LFO", 0, 2);
+	addParam(module, "Rate", 0, 127);
+	addParam(module, "Width", 0, 127);
+	addParam(module, "Delay", 0, 127);
+	addParam(module, "FDBK", 0, 127);
+	addParam(module, "HPF", 0, 127);
 	return module;
 }
 

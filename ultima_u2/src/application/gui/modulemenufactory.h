@@ -14,6 +14,8 @@ private:
 	static AbstractMenu* createCompressorMenu(AbstractMenu* parent, TModuleRuntime* module);
 	static AbstractMenu* createAmpMenu(AbstractMenu* parent, TModuleRuntime* module);
 	static AbstractMenu* createMetronomeMenu(AbstractMenu* parent, TModuleRuntime* module);
+	static AbstractMenu* createPhaserMenu(AbstractMenu* parent, TModuleRuntime* module);
+	static AbstractMenu* createFlangerMenu(AbstractMenu* parent, TModuleRuntime* module);
 };
 
 #endif /* MODULEMENUFACTORY_H_ */

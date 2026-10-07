@@ -1,6 +1,8 @@
 #include "modulemenufactory.h"
 
 #include "processing/powerampstage.h"
+#include "processing/phaserstage.h"
+#include "processing/flangerstage.h"
 
 AbstractMenu* ModuleMenuFactory::createModuleMenu(AbstractMenu* parent, TModuleRuntime* module)
 {
@@ -14,6 +16,12 @@ AbstractMenu* ModuleMenuFactory::createModuleMenu(AbstractMenu* parent, TModuleR
  			break;
  		case PA_MODULE:
  			return createAmpMenu(parent, module);
+ 			break;
+ 		case PH_MODULE:
+ 			return createPhaserMenu(parent, module);
+ 			break;
+ 		case FL_MODULE:
+ 			return createFlangerMenu(parent, module);
  			break;
 
  		case METRONOME_MODULE:
@@ -77,20 +85,70 @@ AbstractMenu* ModuleMenuFactory::createAmpMenu(AbstractMenu* parent, TModuleRunt
 	paramList[paramCount]->setUpdatedByClick(true);
 	paramCount++;
 
-	paramList[paramCount] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, &module->descriptor->parameter[PowerAmpStage::MASTER]);
-	paramCount++;
+	paramList[paramCount++] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, &module->descriptor->parameter[PowerAmpStage::MASTER]);
+	paramList[paramCount++] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, &module->descriptor->parameter[PowerAmpStage::PRESENCE]);
+	paramList[paramCount++] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, &module->descriptor->parameter[PowerAmpStage::LEVEL]);
 
-	paramList[paramCount] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, &module->descriptor->parameter[PowerAmpStage::PRESENCE]);
-	paramCount++;
-
-	paramList[paramCount] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, &module->descriptor->parameter[PowerAmpStage::LEVEL]);
-	paramCount++;
-
-	paramList[paramCount] = new StringListParam(&module->descriptor->parameter[PowerAmpStage::TYPE],
+	paramList[paramCount++] = new StringListParam(&module->descriptor->parameter[PowerAmpStage::TYPE],
 			{"Default   ", "PP 6L6    ", "PP EL34   ", "SE 6L6    ", "SE EL34   ", "AMT TC-3  ",
 			"California", "British M ", "British L ", "Calif Mod ", "Calif Vint",
 			"PVH PR0RS0", "PVH PR5RS5", "PVH PR8RS7", "PVH PR9RS8"} , 10);
 	paramCount++;
+
+	menu->setParams(paramList, paramCount);
+	return menu;
+}
+
+AbstractMenu* ModuleMenuFactory::createPhaserMenu(AbstractMenu* parent, TModuleRuntime* module)
+{
+	ModuleMenu* menu = new ModuleMenu(parent, MENU_PHASER, module);
+
+	BaseParam* paramList[ParamListMenu::maxParamCount];
+	uint8_t paramCount = 0;
+
+	paramList[paramCount] = new StringListParam(&module->descriptor->parameter[PhaserStage::ENABLED], {"Off", "On "}, 4);
+	paramList[paramCount]->setUpdatedByClick(true);
+	paramCount++;
+
+	paramList[paramCount++] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, &module->descriptor->parameter[PhaserStage::MIX]);
+	paramList[paramCount++] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, &module->descriptor->parameter[PhaserStage::RATE]);
+	paramList[paramCount++] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, &module->descriptor->parameter[PhaserStage::WIDTH]);
+	paramList[paramCount++] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, &module->descriptor->parameter[PhaserStage::CENTER]);
+	paramList[paramCount++] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, &module->descriptor->parameter[PhaserStage::FEEDBACK]);
+
+	paramList[paramCount] = new BaseParam(BaseParam::GUI_PARAMETER_NUM, &module->descriptor->parameter[PhaserStage::STAGES]);
+	paramList[paramCount]->setUpdatedByClick(true);
+	paramList[paramCount]->setScaling(2, 4);
+	paramList[paramCount]->setBounds(0, 4);
+	paramCount++;
+
+	paramList[paramCount++] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, &module->descriptor->parameter[PhaserStage::HPF]);
+	menu->setParams(paramList, paramCount);
+	return menu;
+}
+
+AbstractMenu* ModuleMenuFactory::createFlangerMenu(AbstractMenu* parent, TModuleRuntime* module)
+{
+	ModuleMenu* menu = new ModuleMenu(parent, MENU_FLANGER, module);
+
+	BaseParam* paramList[ParamListMenu::maxParamCount];
+	uint8_t paramCount = 0;
+
+	paramList[paramCount] = new StringListParam(&module->descriptor->parameter[FlangerStage::ENABLED], {"Off", "On "}, 4);
+	paramList[paramCount]->setUpdatedByClick(true);
+	paramCount++;
+
+	paramList[paramCount++] = new BaseParam(BaseParam::GUI_PARAMETER_MIX, &module->descriptor->parameter[FlangerStage::MIX]);
+
+	paramList[paramCount] = new StringListParam(&module->descriptor->parameter[FlangerStage::TYPE], { "Triangle", "Sinus   ", "Sinus X3" }, 9);
+	paramList[paramCount]->setUpdatedByClick(true);
+	paramCount++;
+
+	paramList[paramCount++] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, &module->descriptor->parameter[FlangerStage::RATE]);
+	paramList[paramCount++] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, &module->descriptor->parameter[FlangerStage::WIDTH]);
+	paramList[paramCount++] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, &module->descriptor->parameter[FlangerStage::DELAY]);
+	paramList[paramCount++] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, &module->descriptor->parameter[FlangerStage::FEEDBACK]);
+	paramList[paramCount++] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, &module->descriptor->parameter[FlangerStage::HPF]);
 
 	menu->setParams(paramList, paramCount);
 	return menu;
