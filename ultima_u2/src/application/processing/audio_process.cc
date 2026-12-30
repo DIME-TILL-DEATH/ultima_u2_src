@@ -45,8 +45,7 @@ PassFilter hpFilt;
 PassFilter lpFilt;
 PhaserStage phaser_stage;
 FlangerStage flanger_stage;
-//Phaser phaser;
-//Flanger flanger;
+
 extern FirstOrderFilter rev_lp;
 extern FirstOrderFilter rev_hp;
 
