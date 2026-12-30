@@ -35,3 +35,14 @@ Report version 1:
 ## Next steps
 
 Measure the configurations first. Then add trained model conversion/reference checks (reuse our SHARC project), opt-in mono audio path, full DMA deadline counters. Investigate calibrated INT16 weights / INT32 history and SMLAWB/T, then SMLAD pair packing where dynamic range allows. Do not change clock or mix precision until baseline established.
+
+## Reproduce the synthetic oracle and host C smoke test
+
+From this directory on a PC with Python 3 and a native GCC/Clang:
+
+```sh
+python3 test_nam_bench.py --host-test
+# To regenerate the independent FP64 golden header:
+python3 test_nam_bench.py --regenerate
+```
+The script checks the 19 baked values and compares all 48,000 samples of the native C engine against the independent chronological scalar model. It does not test the ARM assembly, target linker layout or DWT timing. Run separately from the firmware make; no extra target dependencies.

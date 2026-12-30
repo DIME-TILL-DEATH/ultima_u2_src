@@ -40,3 +40,8 @@ NAM_FLAGS = -DU2_NAM_BENCH=$(NAM_BENCH) -DU2_NAM_HISTORY_DTCM=$(NAM_BENCH_HISTOR
 CFLAGS += $(NAM_FLAGS)
 CXXFLAGS += $(NAM_FLAGS)
 nam/nam_a2lite.o: CFLAGS += -O2
+
+# Do not compile the experimental engine at all in normal firmware builds.
+ifeq ($(NAM_BENCH),0)
+EXCLUDE_XSRCS += $(LIB_SRC_DIR)/nam/nam_a2lite.c $(LIB_SRC_DIR)/nam/nam_bench.c
+endif
