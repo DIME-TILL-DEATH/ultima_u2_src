@@ -143,11 +143,51 @@ Selected next optimization baseline: **Scheduled Flash + DTCM**, mean 57845 (int
 
 ## FP32 optimization round 3
 
-Selected Scheduled Flash + DTCM. Pipeline experiment preloads next tap pointer and weight groups using freed FP registers during current tap FMAs, K-1 steady iterations plus final drain, no tap overread. Per-output FMA order unchanged; expected synthetic hash 1064828003 (pipeline-only test checks it explicitly). Next weight groups use VLDMIA with writeback, while the next tap input load remains at the end of the steady iteration. Weight and input loads remain partly serialized; extra instructions and FPU interlocks may offset the gain. Symbolic instruction-dataflow checks for K6 and K15 matched the scheduled accumulator expressions and checked every tap/weight read for bounds. The folded tile's 72 FMA expressions (four frames) matched the mono convolution formula. These are structural checks, not full ARM execution. First-layer folding computes 18 coefficients in double once at bind, then rounds to FP32: W'[k,i]=sum_j W[k,j,i]*R[j]. Mono history reuses existing l0 allocation, original rechannel product retained in residual; original weight format unchanged. First-layer convolution 54 to 18 MAC/sample, saves 576 MAC/block; additional instance storage ~96 B (check report). Fold may change FP32 rounding and output hash. Fold diagnostic stores all 48000 samples in ordinary SRAM (192000 B) and replays original first layer after timing; compare reference_hash=1064828003, compared_samples=48000, reference_max_abs_error<=5e-5, reference_esr<=1e-8 (energy ratio, -80 dB). Phase 7 is untimed reference replay. This extra buffer is diagnostic only; check MAP before flashing, no production RAM claim. Timed boundary unchanged; output store outside timing can affect cache conditions. All three new goals use Flash and 240 MHz, independently selectable. Retired earlier fused-only named goals; source and historical reports preserved. Manual benchmark defaults to scheduled. No target execution or measured speed yet.
+Selected Scheduled Flash + DTCM. Pipeline experiment preloads next tap pointer and weight groups using freed FP registers during current tap FMAs, K-1 steady iterations plus final drain, no tap overread. Per-output FMA order unchanged; expected synthetic hash 1064828003 (pipeline-only test checks it explicitly). Next weight groups use VLDMIA with writeback, while the next tap input load remains at the end of the steady iteration. Weight and input loads remain partly serialized; extra instructions and FPU interlocks may offset the gain. Symbolic instruction-dataflow checks for K6 and K15 matched the scheduled accumulator expressions and checked every tap/weight read for bounds. The folded tile's 72 FMA expressions (four frames) matched the mono convolution formula. These are structural checks, not full ARM execution. First-layer folding computes 18 coefficients in double once at bind, then rounds to FP32: W'[k,i]=sum_j W[k,j,i]*R[j]. Mono history reuses existing l0 allocation, original rechannel product retained in residual; original weight format unchanged. First-layer convolution 54 to 18 MAC/sample, saves 576 MAC/block; additional instance storage ~96 B (check report). Fold may change FP32 rounding and output hash. Fold diagnostic stores all 48000 samples in ordinary SRAM (192000 B) and replays original first layer after timing; compare reference_hash=1064828003, compared_samples=48000, reference_max_abs_error<=5e-5, reference_esr<=1e-8 (energy ratio, -80 dB). Phase 7 is untimed reference replay. This extra buffer is diagnostic only; check MAP before flashing, no production RAM claim. Timed boundary unchanged; output store outside timing can affect cache conditions. All three new goals use Flash and 240 MHz, independently selectable. Retired earlier fused-only named goals; source and historical reports preserved. Manual benchmark defaults to scheduled. At implementation time, target performance was unmeasured; owner hardware results follow.
+
+### Round 3 hardware results (owner reports, 2026-12-30)
+
+Firmware [4b44c7f](https://github.com/DIME-TILL-DEATH/ultima_u2_src/commit/4b44c7f9bca21c1f0a0b64c6a5ffce7c8982a2bf), report v4. All three tests ran successfully on F765 at RCC-reported 240 MHz, B16, Flash code and DTCM data, 3000 timed blocks, nominal budget 80000 cycles/block.
+
+| Target | Min | Max | Total cycles | Mean (integer field) | Over budget | Hash |
+|---|---:|---:|---:|---:|---:|---:|
+| nam_asm_dtcm_fold | 56349 | 58210 | 171043689 | 57014 | 0 | 1064828003 |
+| nam_asm_dtcm_pipe | 61906 | 63745 | 187692575 | 62564 | 0 | 1064828003 |
+| nam_asm_dtcm_pipe_fold | 61000 | 63031 | 185172816 | 61724 | 0 | 1064828003 |
+
+All three: version=4, status=2, phase=6, cpu_hz=240000000, block_frames=16, budget_cycles=80000, asm_enabled=1, history_dtcm=1, fused_enabled=1, scheduled_enabled=1, hot_code_itcm=0, state_bytes=84808, weights_bytes=7488, state_address=536870912, instance_address=536955744, blocks=3000, checked=19, failed=0, nonfinite=0, cycle_overflow=0, peak=0.0858652219, max_abs_error=3.91155481e-08. All ITCM diagnostics zero (not sampled).
+
+| Diagnostic | Fold | Pipe | Pipe + Fold |
+|---|---:|---:|---:|
+| pipelined_enabled | 0 | 1 | 1 |
+| folded_enabled | 1 | 0 | 1 |
+| instance_bytes | 1216 | 1120 | 1216 |
+| weights_address | 536956960 | 536956864 | 536956960 |
+| k6_address | 134221213 | 134220229 | 134221213 |
+| k15_address | 134227777 | 134224941 | 134227945 |
+| head_address | 134220485 | 134219501 | 134220485 |
+| process_address | 134232933 | 134230269 | 134233273 |
+| reference_hash | 1064828003 | 0 | 1064828003 |
+| compared_samples | 48000 | 0 | 48000 |
+| reference_max_abs_error | 0 | 0 (not sampled) | 0 |
+| reference_esr | 0 | 0 (not sampled) | 0 |
+
+| Configuration | Mean cycles/sample | Mean cycle reduction vs scheduled | Peak CPU at 240 MHz | Projected peak CPU at 264 MHz |
+|---|---:|---:|---:|---:|
+| Scheduled Flash (v3) | 3615.37 | reference | 73.64% | 66.95% |
+| Scheduled + Fold | 3563.41 | 1.44% | 72.76% | 66.15% |
+| Scheduled + Pipe | 3910.26 | -8.16% | 79.68% | 72.44% |
+| Scheduled + Pipe + Fold | 3857.77 | -6.70% | 78.79% | 71.63% |
+
+**Recommended next baseline: Scheduled Flash + DTCM + Fold**, mean 57014 (integer report field), observed max 58210, hash 1064828003. Folding saves 703 peak cycles (1.19%) and 1.44% mean cycles vs scheduled. Both folding variants matched all 48000 reference samples exactly in this fixture; trained weights may introduce different FP32 rounding. Instance grew by 96 bytes, original history allocation retained. Diagnostic replay buffer remains 192000 bytes in ordinary SRAM, not required for production. The mono first-layer history could later save 296 bytes if physically resized and the nonfold reference fallback accommodated separately.
+
+Reject the tested cross-tap pipeline schedule for performance: 8.16% more mean cycles and 8.20% more observed maximum cycles than scheduled. Correctness passed. Extra dynamic instructions (K6 290 vs 283, K15 713 vs 688 in the structural instruction-count model) and possible FPU/load interlocks are plausible explanations, not measured cycle attribution. Preserve experimental sources and reports; no build goal or source changes in this measurement-only commit.
+
+At 264 MHz, projected fold peak is 66.15%; need 5410 fewer cycles/block (9.29%) to reach 60%. At 240 MHz need 10210 fewer cycles (17.54%). The folded engine has not yet been measured at 264 MHz. All results remain isolated warm-cache synthetic tests, not production audio timing or WCET.
 
 ## Next steps
 
-Continue with the selected Scheduled Flash + DTCM kernel. Profile hot paths and inspect disassembly; prioritize convolution throughput (larger tiles with register-pressure analysis, fewer load/address instructions) and first-layer folding, then head FIR. Treat folding as an FP32 rounding change and validate against the original. Retain the verified ITCM loader for mixed-workload cache-pressure tests. Keep original numerical baseline. After performance tuning, test trained clean/crunch/high-gain models against an independent NAM reference with the same warmup and inputs; compare full output ESR, max error, weak signals, impulses, transients, silence and ring wraps. Finally perform paced DMA/audio tests, listening A/B with matched levels and latency, memory integration and peripheral clock qualification. Fixed-point deferred while FP32 can meet the target.
+Recommended: continue with Scheduled Flash + DTCM + Fold, pending owner selection. Retire the tested pipeline goals in the next implementation change rather than a separate cleanup commit. Profile hot paths and inspect disassembly before deciding on larger convolution tiles or head FIR improvements. Treat folding as an FP32 rounding change and validate against the original. Retain the verified ITCM loader for mixed-workload cache-pressure tests. Keep original numerical baseline. After performance tuning, test trained clean/crunch/high-gain models against an independent NAM reference with the same warmup and inputs; compare full output ESR, max error, weak signals, impulses, transients, silence and ring wraps. Finally perform paced DMA/audio tests, listening A/B with matched levels and latency, memory integration and peripheral clock qualification. Fixed-point deferred while FP32 can meet the target.
 
 ## Reproduce the synthetic oracle and host C smoke test
 
