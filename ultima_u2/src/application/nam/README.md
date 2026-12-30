@@ -17,12 +17,9 @@ From ultima_u2 (project root) or ultima_u2/src, use the existing SDK/toolchain. 
 
 | Make target | MHz | Kernel | History |
 |---|---:|---|---|
-| nam_asm_dtcm | 240 | ASM | DTCM |
-| nam_asm_sram | 240 | ASM | SRAM |
-| nam_c_dtcm | 240 | C | DTCM |
-| nam_asm_dtcm_264 | 264 | ASM | DTCM |
-| nam_asm_sram_264 | 264 | ASM | SRAM |
-| nam_c_dtcm_264 | 264 | C | DTCM |
+| nam_asm_dtcm | 240 | original ASM (reference) | DTCM |
+| nam_asm_dtcm_fused | 240 | selected fused ASM | DTCM |
+| nam_asm_dtcm_fused_264 | 264 | selected fused ASM | DTCM |
 | nam_normal | 240 | disabled | normal firmware |
 
 Eclipse CDT: all NAM targets are registered in the tracked `ultima_u2/.cproject` (Build Targets under the project root), with the same Gnu Make Builder settings as `./alls`. Pull the branch and refresh the project (F5); if CDT retains its cached target list, close/reopen the project or restart Eclipse. Double-click one target to clean and build. Existing four targets are preserved. `.settings/` remains ignored. For a manually created target, use the exact name from the table as both the displayed name and make goal at the project root. For CLI: `make nam_asm_dtcm`. Use `make nam_normal` to restore the normal build instead of incremental alls after a benchmark. Check the linked MAP before flashing: all .dtcm_data/.dtcm_bss must fit 128 KiB; state/model/instance addresses must be inside 0x20000000..0x2001ffff for the all-DTCM configuration. Do not flash on linker overflow.
@@ -34,9 +31,9 @@ Report version 2 (version 1 field order unchanged; new fields appended):
 - blocks = 3000, checked = 19, failed/nonfinite/cycle_overflow = 0 expected.
 - max_cycles and over_budget: max is observed kernel-only cost including timer overhead; IRQ masked only around individual timed block, restored afterwards. No cache invalidation; not worst-case audio timing.
 - mean_cycles / 16 = mean cycles/sample. For 240 MHz budget=80000 cycles/block; for 264 MHz budget=88000. Aim for <=64000 max to reserve 20%, subject to full audio timing later.
-- Compare three clean builds: ASM+all DTCM, ASM+history SRAM (NAM_BENCH_HISTORY_DTCM=0), C+all DTCM (NAM_BENCH_ASM=0).
+- Compare original ASM and fused ASM with all data in DTCM. The historical SRAM/C tests are preserved below but their dedicated build goals are retired.
 - Default NAM_BENCH=0 restores all original application sources and excludes the benchmark and engine sources. `nam_normal` cleans with the normal source list (and explicitly removes NAM objects) before rebuilding. Check MAP.
-- Baseline code in Flash (I-cache enabled by existing clock profile). ITCM targets relocate only four hot functions; compare separately.
+- Baseline code in Flash (I-cache enabled by existing clock profile). ITCM goals are retired after the failed hardware experiment; active goals keep code in Flash.
 - Synthetic deterministic weights/input and independent float64 Core-order oracle at 19 points, including ring wrap and long history; abs tolerance 5e-5. This is a bring-up smoke test only, not trained-model ESR validation. No real capture packaged. Need a trained-model oracle, linker review, ISR timing and safe model activation before audio integration.
 
 ## First real STM32F765 hardware results (owner report, 2026-12-30)
@@ -59,34 +56,41 @@ All reports: version=1, status=2, block_frames=16, blocks=3000, checked=19, fail
 | nam_c_dtcm | 4811.93 | 96.24% | 97.96% | 1634 | 326.53 |
 | nam_asm_dtcm_264 | 3957.10 | 71.95% | 73.53% | 23296 | 245.09 |
 
-History in DTCM reduces mean cycles by 6.65% vs SRAM; ASM reduces mean cycles by 17.79% vs C with DTCM. ASM DTCM at 264 MHz changes mean cycles by +0.031% compared with 240 MHz. Owner elected not to run the two other 264 MHz variants; they are not measured. Keep all existing build targets.
+History in DTCM reduces mean cycles by 6.65% vs SRAM; ASM reduces mean cycles by 17.79% vs C with DTCM. ASM DTCM at 264 MHz changes mean cycles by +0.031% compared with 240 MHz. Owner elected not to run the two other 264 MHz variants; they are not measured. Historical build targets are recorded here; obsolete goals were retired after round 1.
 
 Memory in every build: state=84808 B, weights=7488 B, instance=1120 B; total 93416 B (91.23 KiB, excluding alignment, staging and stack). All-DTCM builds: state=0x20000000, instance=0x20014B60, weights=0x20014FC0. Last exclusive byte of weights=0x20016D00, so the occupied span is 93440 B including padding, leaving 37632 B to the end of DTCM before other allocations. SRAM history build: state=0x20021DA0, instance=0x20000000, weights=0x20000460. These address ranges confirm the intended placement.
 
 **Baseline conclusion:** FP32 A2-Lite B16 runs within the nominal 48 kHz isolated kernel budget on real F765 at both tested clocks, without changing model precision. At 240 MHz the observed peak narrowly exceeds the planned 80% target (64611 vs 64000); at 264 MHz there is 26.47% raw headroom (23296 cycles/block), or 5696 cycles below an 80% total budget. Do not equate this with available production effect capacity. At official 216 MHz the same observed 64611 cycles would imply 89.74% of the 72000-cycle budget, an extrapolation only. Normal firmware previously overflowed RAM when combined with the engine; full integration still needs a memory plan and paced DMA measurements.
 
-## FP32 optimization round 1
+## FP32 optimization round 1 (owner hardware report, 2026-12-30)
 
-Owner selected ASM FP32, 48 kHz, B16, DTCM weights/state. No quantization or clock change in this round. Target maximum observed kernel cost: 50–60% CPU (at 240 MHz: 40000–48000 cycles/block; at 264 MHz: 44000–52800). Existing baseline maximum is 64611/64704 respectively.
+Firmware [0aacc02](https://github.com/DIME-TILL-DEATH/ultima_u2_src/commit/0aacc022581c327819bd0b64fa7a0b7f986ca496), report v2, 240 MHz, 16 samples/block, DTCM history/weights/instance, 3000 blocks, nominal budget 80000 cycles/block. Original and fused code in Flash. The fused tile retains all twelve activations in FP registers and uses grouped transfers; weight/history formats and FMA order are unchanged.
 
-All four comparison goals below use 240 MHz, identical synthetic model, state, inputs, compiler optimization settings and DWT timing boundary. All are registered in Eclipse.
+| Target | Min | Max | Total cycles | Mean (integer field) | Over budget | Hash |
+|---|---:|---:|---:|---:|---:|---:|
+| nam_asm_dtcm | 62353 | 64664 | 189943676 | 63314 | 0 | 1064828003 |
+| nam_asm_dtcm_fused | 58029 | 60527 | 177285202 | 59095 | 0 | 1064828003 |
 
-| Target | Code | Four-frame tile |
-|---|---|---|
-| nam_asm_dtcm | Flash | upstream baseline |
-| nam_asm_dtcm_itcm | ITCM | upstream baseline |
-| nam_asm_dtcm_fused | Flash | new fused tile |
-| nam_asm_dtcm_fused_itcm | ITCM | new fused tile |
+Both: version=2, status=2, cpu_hz=240000000, block_frames=16, budget_cycles=80000, asm_enabled=1, history_dtcm=1, state_bytes=84808, weights_bytes=7488, instance_bytes=1120, state_address=536870912, weights_address=536956864, instance_address=536955744, blocks=3000, checked=19, failed=0, nonfinite=0, cycle_overflow=0, peak=0.0858652219, max_abs_error=3.91155481e-08, hot_code_itcm=0. Baseline fused_enabled=0, addresses K6/K15/head/process=134223669/134220229/134219501/134226501; fused_enabled=1, addresses=134223509/134220229/134219501/134226153.
 
-ITCM option relocates K6, K15, head and process into the existing executable `.itcm_data.nam_hot` (initialized ITCM section copied by startup). No linker region expansion. Check image.map, ITCM size (16 KiB), Thumb addresses in report; code address < 0x4000 after clearing bit 0. If link overflows, report map rather than changing ITCM size.
+| Target | Mean cycles/sample | Mean load | Observed peak load |
+|---|---:|---:|---:|
+| original | 3957.16 | 79.14% | 80.83% |
+| fused | 3693.44 | 73.87% | 75.66% |
 
-Fused option (`nam_u2_fused_tile.h`) retains the original FMA order and activation, with identical weight and history formats: loads 12 contiguous inputs per tap once via VLDMIA, reuses all three input channels, loads six weights together plus the last three, retains 12 activations in s0–s11 for head and residual, eliminates the intermediate act[] store/reload, and writes head/residual using VSTMIA. The final layer skips residual as before; split-ring tiles retain the scratch/scatter fallback. Scalar tails/prewarm remain original. These are experimental performance changes, not yet measured. Run all four at 240 MHz first; only the winner needs a 264 MHz retest.
+Fused saves 6.66% mean cycles and 6.40% observed max cycles. Identical 32-bit rolling output hash and numerical metrics are strong evidence of matching synthetic output, not proof of bit equality or trained-model accuracy. Fused is the selected engine. Predicted (not measured) peak load at 264 MHz is 68.78%. Target at 264 MHz is 44000–52800 cycles/block (50–60%); still need to save 7727 cycles from the observed 60527 to reach 60%, assuming similar cycle counts.
 
-New report fields: hot_code_itcm, fused_enabled, k6_address, k15_address, head_address, process_address, output_hash. The rolling 32-bit hash over all 48000 FP32 output words (seed 2166136261, xor word then multiply 16777619 modulo 2^32) is computed outside timed kernel calls. Re-run baseline once to obtain a comparison hash; matching hash is a strong smoke check, not a proof of bit equality or trained-model accuracy. Compare also 19 oracle points, peak, nonfinite, over_budget, min/mean/max_cycles. If any numerical difference appears, investigate before accepting speed improvements. All baseline sources remain selectable. ITCM/fused variants require target validation; no performance claim yet.
+### ITCM experiment: failed, goals retired
+
+Both historical `nam_asm_dtcm_itcm` and `nam_asm_dtcm_fused_itcm` faulted. Owner reported stack trace: armv7e_m::hard_fault_exception_handler_c at 0x080067f6, EXC_RETURN 0xffffffe9, nam_la0_layer_k6 at 0x00000fb0, then 0x12345678. The last value equals the SDK RAM fill pattern (and may be an unwinder artifact). Actual fault cause is not confirmed without CFSR/HFSR, stacked PC/LR, ELF and memory dump. One likely startup issue: SDK `options.mk` enables `__ITCM_RAM__` only if `ITCM_RAM_SIZE` is defined; the F765 chip make stanza does not define it, while the app linker script declares the ITCM region and `stm32++.h::crt_init()` copies .itcm_data only under that define. Thus linked ITCM addresses do not by themselves establish that startup copied valid instructions. Also check ITCMCR and actual load address before retry. No SDK startup fix attempted in this cleanup; the experimental source/flags remain for future diagnosis, but named goals force NAM_BENCH_ITCM=0. Do not retry ITCM until its startup path is qualified.
+
+### Active targets
+
+Only four NAM targets remain in the root/src GNUmakefiles and Eclipse .cproject: original 240 MHz reference, fused 240 MHz, fused 264 MHz, and normal firmware. C/SRAM/old 264/ITCM named goals retired; historical source paths and measurement records preserved. Manual benchmark defaults to fused; reference target explicitly selects original. Normal build and original four CDT targets unchanged. Report v2 stays unchanged, including output_hash.
 
 ## Next steps
 
-Measure the four FP32 configurations. Then use cycle profiling and inspect disassembly to select additional scheduling, address/mirror, head, first-layer folding and data placement improvements. Keep original numerical baseline. After performance tuning, test trained clean/crunch/high-gain models against an independent NAM reference with the same warmup and inputs; compare full output ESR, max error, weak signals, impulses, transients, silence and ring wraps. Finally perform paced DMA/audio tests, listening A/B with matched levels and latency, memory integration and peripheral clock qualification. Fixed-point deferred while FP32 can meet the target.
+Continue with the selected fused FP32 kernel in Flash. Profile hot paths and inspect disassembly to select scheduling, address/mirror, head and first-layer folding improvements. Investigate ITCM separately if useful, after startup diagnosis. Keep original numerical baseline. After performance tuning, test trained clean/crunch/high-gain models against an independent NAM reference with the same warmup and inputs; compare full output ESR, max error, weak signals, impulses, transients, silence and ring wraps. Finally perform paced DMA/audio tests, listening A/B with matched levels and latency, memory integration and peripheral clock qualification. Fixed-point deferred while FP32 can meet the target.
 
 ## Reproduce the synthetic oracle and host C smoke test
 
