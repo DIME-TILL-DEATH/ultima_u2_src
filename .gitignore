@@ -1,7 +1,10 @@
 .metadata
-.settings/
 out/
 doc/
+
+#.cproject
+#.project
+.settings/
 
 #archives
 *.zip
@@ -63,10 +66,6 @@ modules.order
 Module.symvers
 Mkfile.old
 dkms.conf
-
-.cproject
-
-.project
 
 #src/application/.memutz
 
