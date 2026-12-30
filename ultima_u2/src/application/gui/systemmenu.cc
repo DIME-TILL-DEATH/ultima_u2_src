@@ -1,5 +1,7 @@
 #include "screens.h"
-#include "panellistmenu.h"
+#include "footswitch.h"
+#include "adc.h"
+#include "paramlistmenu.h"
 #include "modulemenufactory.h"
 #include "preset_io.h"
 #include "init.h"
@@ -74,10 +76,10 @@ private:
 	bool maximum = false;
 };
 
-class SystemMenu final : public PanelListMenu
+class SystemMenu final : public ParamListMenu
 {
 public:
-	SystemMenu() : PanelListMenu(7, 0, 1) {}
+	SystemMenu() : ParamListMenu(7, 0, 1) {}
 
 	void encoderPressed() override
 	{
@@ -96,17 +98,18 @@ public:
 					gpioe.pin1_set();
 				}
 				else adc_init();
+				applyExpression(pedalAvailable(), adc_get_val());
 				expressionChanged();
 				break;
 			case 2:
 				if(pedalAvailable()) showChild(new CalibrationMenu);
 				return;
-			case 3: return PanelListMenu::encoderPressed();
+			case 3: return ParamListMenu::encoderPressed();
 			case 4: return showChild(ModuleMenuFactory::createModuleMenu(this, &globalGateRuntime));
 			case 5: system_file.glob_cab ^= 1; break;
 			case 6: return showChild(ModuleMenuFactory::createModuleMenu(this, &metronomeRuntime));
 		}
-		drawValue(selected(), rowOf(selected()));
+		drawValue(selected(), displayRow(selected()));
 	}
 
 	void keyEditEsc() override

@@ -1,3 +1,5 @@
+#include "processing/effects.h"
+#include "processing/volumestage.h"
 #include "preset_io.h"
 #include "configs/cabsim_config.h"
 #include "gui.h"
@@ -9,6 +11,14 @@
 namespace
 {
 uint32_t presetGeneration = 1;
+
+void syncEffects()
+{
+	const int mode = presetRuntime(FX_MODULE)->descriptor->parameter[0].value;
+	prog_data[er_on] = EffectsStage::isEnabled(mode) ? mode : 0;
+	prog_data[fx_type] = EffectsStage::isReverb(mode);
+	tap_ext_fl = presetRuntime(DL_MODULE)->descriptor->parameter[DelayStage::Source].value != 0;
+}
 
 void selectPreamp(unsigned mode)
 {
@@ -27,9 +37,9 @@ void selectPreamp(unsigned mode)
 void bindPreset(const TCabsimConfig &config)
 {
 	dsp_service_task->invalidatePreset();
-	preampStage.resetModulation();
 	if(!++presetGeneration) ++presetGeneration; // Zero denotes system scope.
 	loadCabsimConfig(currentPreset, config);
+	syncEffects();
 	selectPreamp(presetRuntime(PR_MODULE)->descriptor->parameter[PreampStage::Mode].value);
 	dsp_service_task->preparePreset();
 }
@@ -64,7 +74,7 @@ TModuleRuntime *presetRuntime(TModuleType type, uint8_t instance)
 
 ParamAddress parameterAddress(TModuleRuntime &runtime, unsigned field)
 {
-	const bool global = &runtime == &globalGateRuntime || &runtime == &metronomeRuntime;
+	const bool global = &runtime == &globalGateRuntime || &runtime == &metronomeRuntime || &runtime == &masterRuntime;
 	return {&runtime, runtime.descriptor ? runtime.descriptor->type : UNKNOWN_MODULE,
 		global ? 0u : presetGeneration, field};
 }
@@ -74,7 +84,7 @@ namespace
 ParamStatus validate(ParamAddress a)
 {
 	auto *r = a.runtime;
-	bool known = r == &globalGateRuntime || r == &metronomeRuntime;
+	bool known = r == &globalGateRuntime || r == &metronomeRuntime || r == &masterRuntime;
 	for(auto &slot : moduleRuntime) known |= r == &slot;
 	if(!known || !r->descriptor || !r->stage) return ParamStatus::Invalid;
 	if(a.generation != parameterAddress(*r, a.field).generation) return ParamStatus::Stale;
@@ -98,20 +108,33 @@ ParamResult setParameter(ParamAddress a, int value, ParamSource source)
 		reply.status = ParamStatus::Invalid;
 		return reply;
 	}
-	// Legacy switch actions 3/4 encode the enabled position as 2.
-	// Keep that file byte while exposing the boolean field to the editor.
-	const int encoded = value;
-	const bool position = source == ParamSource::Footswitch && a.field == 0
-		&& (a.type == PH_MODULE || a.type == FL_MODULE);
-	if(position && value == 2) value = 1;
 	if(value < p.min || value > p.max)
 	{
 		reply.status = ParamStatus::OutOfRange;
 		return reply;
 	}
-	if(value == p.value)
+	const auto bit = 1u << a.field;
+	const bool expression = source == ParamSource::Expression;
+	if(expression || source == ParamSource::SwitchModulation)
 	{
-		if(position && prog_data[offset] != encoded) prog_data[offset] = uint8_t(encoded);
+		// Routing and system settings cannot be temporary numeric controls.
+		if(!a.generation || a.type == FX_MODULE || (a.type == PR_MODULE && a.field == PreampStage::Mode))
+		{
+			reply.status = ParamStatus::Invalid;
+			return reply;
+		}
+		const bool unchanged = (r.modulationMask & bit) && r.modulation[a.field] == value;
+		r.modulation[a.field] = value;
+		r.modulationMask |= bit;
+		r.expressionMask = (r.expressionMask & ~bit) | (expression ? bit : 0u);
+		if(unchanged) reply.status = ParamStatus::Unchanged;
+		else dsp_service_task->request(r, bit);
+		reply.value = value;
+		reply.revision = r.requestedRevision;
+		return reply;
+	}
+	if(value == p.value && !(r.modulationMask & bit))
+	{
 		reply.status = ParamStatus::Unchanged;
 		return reply;
 	}
@@ -123,9 +146,16 @@ ParamResult setParameter(ParamAddress a, int value, ParamSource source)
 		m_vol_fl = 1;
 		while(m_vol_fl != 2);
 	}
+	r.modulationMask &= ~bit;
+	r.expressionMask &= ~bit;
 	p.value = value;
 	if(&r == &globalGateRuntime) *globalGateBytes[a.field] = value;
-	else if(a.generation) prog_data[offset] = uint8_t(encoded);
+	else if(a.generation)
+	{
+		prog_data[offset] = uint8_t(value);
+		if(a.type == DL_MODULE && a.field == DelayStage::Time) prog_data[d_tim_hi] = value >> 8;
+		if(a.type == FX_MODULE || (a.type == DL_MODULE && a.field == DelayStage::Source)) syncEffects();
+	}
 	if(route) selectPreamp(value);
 	dsp_service_task->request(r, 1u << a.field);
 	if(mute) m_vol_fl = 0;
@@ -140,6 +170,41 @@ bool parameterApplied(const ParamResult &result)
 	if(validate(result.address) != ParamStatus::Accepted) return false;
 	const auto &r = *result.address.runtime;
 	const auto applied = __atomic_load_n(&r.appliedRevision, __ATOMIC_ACQUIRE);
-	return applied == r.requestedRevision && int32_t(applied - result.revision) >= 0
-		&& r.descriptor->parameter[result.address.field].value == result.value;
+	if(applied != r.requestedRevision || int32_t(applied - result.revision) < 0) return false;
+	const unsigned field = result.address.field;
+	const auto bit = 1u << field;
+	if(r.modulationMask & bit)
+	{
+		const auto owner = r.expressionMask & bit ? ParamSource::Expression : ParamSource::SwitchModulation;
+		return result.source == owner && r.modulation[field] == result.value;
+	}
+	return result.source != ParamSource::Expression && result.source != ParamSource::SwitchModulation
+		&& r.descriptor->parameter[field].value == result.value;
+}
+
+void setTapTicks(unsigned ticks)
+{
+	auto *delay = presetRuntime(DL_MODULE);
+	if(!delay || !ticks || ticks >= 8191) return;
+	const auto division = delay->descriptor->parameter[DelayStage::Division].value;
+	const int ms = int(ticks * tap_tim_v[division] / 3.f);
+	setParameter(parameterAddress(*delay, DelayStage::Time), ms < 10 ? 10 : ms > 2730 ? 2730 : ms, ParamSource::Tap);
+}
+
+bool modulateParameter(TModuleType type, unsigned field, int value, ParamSource source)
+{
+	auto *r = presetRuntime(type);
+	if(!r || (source != ParamSource::Expression && source != ParamSource::SwitchModulation)) return false;
+	auto result = setParameter(parameterAddress(*r, field), value, source);
+	return result.status == ParamStatus::Accepted || result.status == ParamStatus::Unchanged;
+}
+
+void releaseParameter(TModuleType type, unsigned field, ParamSource source)
+{
+	auto *r = presetRuntime(type);
+	if(!r || field >= r->descriptor->parameterCount || !(r->modulationMask & (1u << field))) return;
+	if(bool(r->expressionMask & (1u << field)) != (source == ParamSource::Expression)) return;
+	r->modulationMask &= ~(1u << field);
+	r->expressionMask &= ~(1u << field);
+	dsp_service_task->request(*r, 1u << field);
 }

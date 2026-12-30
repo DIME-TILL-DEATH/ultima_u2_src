@@ -1,4 +1,3 @@
-#include "processing/tone_stages.h"
 #include <u2_system.h>
 #include "adc.h"
 #include "gui.h"
@@ -6,7 +5,7 @@
 #include "filt.h"
 
 
-float maschtab = 1.0f / 127.0f;
+
 
 volatile uint16_t adc_val;
 
@@ -88,7 +87,7 @@ void adc_init(void)
 	adc.converter_1.conversion_regular_channels_start();
 }
 
-extern float p_vol;
+
 
 float adc_delta;
 uint16_t adc_buff[32];
@@ -121,47 +120,6 @@ uint16_t mediann(uint16_t *array, int length)  // массив и его дли�
 	return 0;  // чистая формальность, досюда исполнение никогда не доходит
 }
 
-void adc_proc(void)
-{
-	float temp = adc_val * 0.0078740157480315f;
-	float temp_lo;
-	float temp_hi;
-	float temp1;
-	for(uint8_t i = 0;i < 6;i++)
-	{
-		temp_lo = prog_data[ex_pr_lo + i * 2];
-		temp_hi = prog_data[ex_pr_hi + i * 2];
-		temp1 = (temp_lo + (temp_hi - temp_lo) * temp) * maschtab;
-		switch(i)
-		{
-		case 0:
-			if(temp_lo || temp_hi)
-				p_vol = (temp1 * temp1);
-			break;
-		case 1:
-			if(temp_lo || temp_hi)
-				preampStage.modulate(PreampStage::CleanLevel, temp1 * temp1);
-			break;
-		case 2:
-			if(temp_lo || temp_hi)
-				preampStage.modulate(PreampStage::DriveLevel, temp1 * temp1);
-			break;
-		case 3:
-//			if(temp_lo || temp_hi)
-//				amp_vol = (temp1 * temp1) * 20.0f + 1.0f;
-			break;
-		case 4:
-//			if(temp_lo || temp_hi)
-//				amp_sla = amp_sla = (temp1 * temp1 * temp1 * temp1) * 0.99f + 0.01f;
-			break;
-		case 5:
-//			if(temp_lo || temp_hi)
-//				set_shelf(temp1 * 31.0f);  // PA settling presence, set val, module.dirty=true;
-			break;
-		}
-	}
-
-}
 volatile uint8_t adc_old;
 extern uint8_t adcinv_fl;
 extern uint16_t light_per_po;
@@ -186,7 +144,7 @@ IRQ_HANDLER(adc)
 		{
 			if(system_file.exp_On_Off && (adc_val != adc_old))
 			{
-				adc_proc();
+				gui_task->notifyPedal(adc_val);
 				adc_old = adc_val;
 				light_per_po = adc_val >> 1;
 			}
@@ -202,13 +160,9 @@ IRQ_HANDLER(exti0)
 	{
 		if(tim14.update_interrupt_flag())
 		{
-			if(tap_fs_fl == 1 && prog_data[del_ex_tap] == 3)
+			if(tap_ext_fl && prog_data[del_ex_tap] == 3)
 			{
-				if(tap_temp_global())
-				{
-					del_p1 = tap_global;
-					del_param(8 | prog_data[dp_d] << 8);
-				}
+				tap_temp_global();
 			}
 			else
 			{
@@ -253,13 +207,9 @@ IRQ_HANDLER(exti1)
 	{
 		if(tim14.update_interrupt_flag())
 		{
-			if(tap_fs_fl == 1 && prog_data[del_ex_tap] == 4)
+			if(tap_ext_fl && prog_data[del_ex_tap] == 4)
 			{
-				if(tap_temp_global())
-				{
-					del_p1 = tap_global;
-					del_param(8 | prog_data[dp_d] << 8);
-				}
+				tap_temp_global();
 			}
 			else
 			{

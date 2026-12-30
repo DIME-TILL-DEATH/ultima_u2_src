@@ -1,4 +1,5 @@
 #include "modulemenufactory.h"
+#include "screens.h"
 
 #include "processing/powerampstage.h"
 #include "processing/phaserstage.h"
@@ -6,34 +7,37 @@
 
 AbstractMenu* ModuleMenuFactory::createModuleMenu(AbstractMenu* parent, TModuleRuntime* module)
 {
-//	switch (module->descriptor->type)
 	if(!module || !module->descriptor) return nullptr;
 	switch (module->descriptor->type)
- 	{
+	{
+		case FT_MODULE: return createFilterMenu(parent, module);
+		case IR_MODULE: return createCabMenu(parent, module);
+		case MASTER_LEVEL_MODULE:
+		{
+			auto *menu = new ModuleMenu(parent, MENU_ABSTRACT, module);
+			BaseParam *rows[] = {
+				new BaseParam(BaseParam::GUI_PARAMETER_VOLUME, module->descriptor->parameter),
+				new SubmenuParam(BaseParam::GUI_PARAMETER_SUBMENU, "Tuner",
+					[](AbstractMenu*) { return Screens::tuner(false); }, menu)
+			};
+			rows[0]->setDisplayPosition(72);
+			menu->setParams(rows, 2);
+			return menu;
+		}
+		case PRESET_LEVEL_MODULE: return createLevelMenu(parent, module);
+		case FX_MODULE: return createEffectsMenu(parent, module);
+		case DL_MODULE: return createDelayMenu(parent, module);
+		case RV_MODULE: return createReverbMenu(parent, module);
 		case PR_MODULE: return createPreampMenu(parent, module);
 		case EQ_MODULE: return createEqMenu(parent, module);
-		case NG_MODULE:
-			return createGateMenu(parent, module);
-			break;
- 		case CM_MODULE:
- 			return createCompressorMenu(parent, module);
- 			break;
- 		case PA_MODULE:
- 			return createAmpMenu(parent, module);
- 			break;
- 		case PH_MODULE:
- 			return createPhaserMenu(parent, module);
- 			break;
- 		case FL_MODULE:
- 			return createFlangerMenu(parent, module);
- 			break;
-
- 		case METRONOME_MODULE:
- 			return createMetronomeMenu(parent, module);
- 			break;
- 		default:
- 			return nullptr;
- 	}
+		case NG_MODULE: return createGateMenu(parent, module);
+		case CM_MODULE: return createCompressorMenu(parent, module);
+		case PA_MODULE: return createAmpMenu(parent, module);
+		case PH_MODULE: return createPhaserMenu(parent, module);
+		case FL_MODULE: return createFlangerMenu(parent, module);
+		case METRONOME_MODULE: return createMetronomeMenu(parent, module);
+		default: return nullptr;
+	}
 }
 
 AbstractMenu* ModuleMenuFactory::createGateMenu(AbstractMenu* parent, TModuleRuntime* module)
@@ -110,7 +114,7 @@ AbstractMenu* ModuleMenuFactory::createPhaserMenu(AbstractMenu* parent, TModuleR
 	BaseParam* paramList[ParamListMenu::maxParamCount];
 	uint8_t paramCount = 0;
 
-	paramList[paramCount] = new StringListParam(&module->descriptor->parameter[PhaserStage::ENABLED], {"Off", "On "}, 4);
+	paramList[paramCount] = new StringListParam(&module->descriptor->parameter[PhaserStage::ENABLED], {"Off ", "Pre ", "Post"}, 4);
 	paramList[paramCount]->setUpdatedByClick(true);
 	paramCount++;
 
@@ -137,7 +141,7 @@ AbstractMenu* ModuleMenuFactory::createFlangerMenu(AbstractMenu* parent, TModule
 	BaseParam* paramList[ParamListMenu::maxParamCount];
 	uint8_t paramCount = 0;
 
-	paramList[paramCount] = new StringListParam(&module->descriptor->parameter[FlangerStage::ENABLED], {"Off", "On "}, 4);
+	paramList[paramCount] = new StringListParam(&module->descriptor->parameter[FlangerStage::ENABLED], {"Off ", "Pre ", "Post"}, 4);
 	paramList[paramCount]->setUpdatedByClick(true);
 	paramCount++;
 

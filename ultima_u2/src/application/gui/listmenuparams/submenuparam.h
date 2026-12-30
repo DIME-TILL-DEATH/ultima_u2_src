@@ -12,8 +12,6 @@ public:
 			AbstractMenu* (*submenuCreationFunction)(AbstractMenu* parent), AbstractMenu* parentMenu);
 	SubmenuParam(gui_param_type paramType, TParamDescriptor* paramDescriptor,
 			AbstractMenu* (*submenuCreationFunction)(AbstractMenu* parent), AbstractMenu* parentMenu);
-	//	~SubmenuParam();
-
 
 	const char* name() override;
 	void printParam(uint8_t yDisplayPosition) override;
@@ -25,7 +23,6 @@ public:
 	void select(bool& encoderSelected) override;
 
 private:
-//	AbstractMenu* m_menu;
 
 	AbstractMenu* m_parentMenu;
 
@@ -33,6 +30,5 @@ private:
 
 	AbstractMenu* (*m_submenuCreationFunction)(AbstractMenu* parent) = nullptr;
 };
-
 
 #endif /* SUBMENUPARAM_H_ */

@@ -66,7 +66,7 @@ void PhaserStage::process(float* sampleL, float* sampleR)
 
 void PhaserStage::prepareParams(const TModuleDescriptor &module, uint32_t mask)
 {
-	if(mask & (1u << ENABLED)) pending.enabled = module.parameter[ENABLED].value != 0;
+	if(mask & (1u << ENABLED)) pending.position = module.parameter[ENABLED].value;
 	if(mask & (1u << MIX)) pending.mix = module.parameter[MIX].value * (1.0f / 127.0f);
 	if(mask & (1u << RATE)) pending.rate = powf(module.parameter[RATE].value, 2.0f) * (0.0001f / powf(127.0f, 2.0f));
 	if(mask & (1u << CENTER)) pending.center = fast_powf((127.0f - module.parameter[CENTER].value), 0.1f) * (0.99f / fast_powf(127.0f, 0.1f));
@@ -79,7 +79,8 @@ void PhaserStage::prepareParams(const TModuleDescriptor &module, uint32_t mask)
 
 void PhaserStage::applyParams(uint32_t mask)
 {
-	m_enabled = pending.enabled;
+	position = pending.position;
+	m_enabled = position != 0;
 	m_mix = pending.mix;
 	m_rate = pending.rate;
 	m_center = pending.center;

@@ -515,39 +515,12 @@ void start_irq(void)
 }
 
 
-uint8_t tap_temp_global(void)
+void tap_temp_global()
 {
-	uint8_t a = 0;
-	if(tap_temp < 8191)
-	{
-		tap_global = tap_temp * 16;
-		revmem_clean();
-		tap_global *= tap_tim_v[prog_data[d_tap_t]];
-		if(tap_global > 131071)
-			tap_global = 131071;
-		delay_time = tap_global / 48;
-//		if(condish == start_screen && !indic_impul)
-//		{
-//			if(tap_fs_fl)
-//			{
-//				display_task->line_12x13_clean(35, 4, 54);
-//				display_task->del_time_ind(35, 4, delay_time, 0);
-//			}
-//		}
-//		else
-//		{
-//			if(condish == del_menu && !del_men_fl)
-//				display_task->del_time_ind(60, 1, delay_time, 1);
-//			else if(condish == tap_del_menu)
-//				display_task->del_time_ind(60, 0, delay_time, 1);
-//		}
-		gui_task->notifyTap();
-		a = 1;
-	}
+	const auto ticks = tap_temp;
 	tap_temp = 0;
-	return a;
+	if(ticks && ticks < 8191) gui_task->notifyTap(ticks);
 }
-
 
 IRQ_HANDLER(tim3)
 {
@@ -599,11 +572,7 @@ IRQ_HANDLER(exti9_5)
 				{
 					if(tap_fs_fl && prog_data[ifs_type] == 1)
 					{
-						if(tap_temp_global())
-						{
-							del_p1 = tap_global;
-							del_param(8 | prog_data[dp_d] << 8);
-						}
+						tap_temp_global();
 					}
 					else
 					{
@@ -747,11 +716,7 @@ IRQ_HANDLER(exti15_10)
 				tim2.update_interrupt_flag_clear();
 				if(tap_ext_fl && prog_data[del_ex_tap] == 2)
 				{
-					if(tap_temp_global())
-					{
-						del_p1 = tap_global;
-						del_param(8 | prog_data[dp_d] << 8);
-					}
+					tap_temp_global();
 				}
 				else
 				{
@@ -833,11 +798,7 @@ IRQ_HANDLER(exti15_10)
 				tim2.update_interrupt_flag_clear();
 				if(tap_ext_fl && prog_data[del_ex_tap] == 1)
 				{
-					if(tap_temp_global())
-					{
-						del_p1 = tap_global;
-						del_param(8 | prog_data[dp_d] << 8);
-					}
+					tap_temp_global();
 				}
 				else
 				{

@@ -7,7 +7,7 @@ extern TModuleRuntime globalGateRuntime;
 
 #include "module.h"
 
-enum class ParamSource : uint8_t { Menu, Footswitch, External };
+enum class ParamSource : uint8_t { Menu, Footswitch, Tap, External, SwitchModulation, Expression };
 enum class ParamStatus : uint8_t { Accepted, Unchanged, Invalid, Stale, OutOfRange };
 struct ParamAddress
 {
@@ -27,6 +27,9 @@ struct ParamResult
 
 TModuleRuntime *presetRuntime(TModuleType type, uint8_t instance = 0);
 ParamAddress parameterAddress(TModuleRuntime &runtime, unsigned field);
+void setTapTicks(unsigned ticks);
+bool modulateParameter(TModuleType type, unsigned field, int value, ParamSource source = ParamSource::SwitchModulation);
+void releaseParameter(TModuleType type, unsigned field, ParamSource source = ParamSource::SwitchModulation);
 ParamResult setParameter(ParamAddress address, int value, ParamSource source = ParamSource::Menu);
 bool parameterApplied(const ParamResult &result);
 void syncGlobalGate();

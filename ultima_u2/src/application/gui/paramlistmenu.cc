@@ -1,96 +1,48 @@
 #include "paramlistmenu.h"
-
-#include "math.h"
-
 #include "gui/fonts/font.h"
-
-#include "listmenuparams/stringoutparam.h"
-
-
 #include "tasks/display_task.h"
 
 ParamListMenu::ParamListMenu(AbstractMenu* parent, gui_menu_type menuType)
 {
 	topLevelMenu = parent;
 	m_menuType = menuType;
+}
 
-//	m_icon = iconFormMenuType(m_menuType);
+ParamListMenu::ParamListMenu(uint8_t rows, uint8_t left, uint8_t first)
+	: ParamListMenu(nullptr, MENU_ABSTRACT)
+{
+	leftPad = left;
+	firstRow = first;
+	m_lastSelectableParam = int(rows) - 1;
+	m_pagesCount = (rows + paramsOnPage - 1) / paramsOnPage;
 }
 
 ParamListMenu::~ParamListMenu()
 {
-	for(int i=0; i<m_paramsCount; i++)
-	{
-		if(m_paramsList[i]) delete m_paramsList[i];
-	}
+	for(unsigned i = 0; i < m_paramsCount; ++i) delete m_paramsList[i];
 }
 
-void ParamListMenu::setParams(BaseParam** settlingParamList, uint8_t setlingParamCount)
+void ParamListMenu::setParams(BaseParam** rows, uint8_t count)
 {
-	for(int i=0; i<maxParamCount; i++)
-	{
-		m_paramsList[i] = nullptr; // clean up
-	}
-
-	m_paramsCount = setlingParamCount;
-
-	for(int i=0; i<m_paramsCount; i++)
-	{
-		m_paramsList[i] = settlingParamList[i];
-	}
-
-	float fPagesCount = (float)m_paramsCount/(float)paramsOnPage;
-	m_pagesCount = ceil(fPagesCount);
+	m_paramsCount = count;
+	for(unsigned i = 0; i < count; ++i) m_paramsList[i] = rows[i];
+	m_lastSelectableParam = int(count) - 1;
+	m_pagesCount = (count + paramsOnPage - 1) / paramsOnPage;
 }
 
-
-//void ParamListMenu::setIcon(bool drawIcon, icon_t icon)
-//{
-//	m_drawIcon = drawIcon;
-//	m_icon = icon;
-//}
-
-void ParamListMenu::show(TShowMode showMode)
+void ParamListMenu::show(TShowMode mode)
 {
-//	blinkFlag = 1;
 	restartBlinking(1);
-
-//	currentMenu = this;
-
-//	DisplayTask->Clear();
-
-	if(showMode == FirstShow)
+	if(mode == FirstShow)
 	{
-		m_currentPageNumber = -1;
-
-		for(int i = 0; i<m_paramsCount; i++)
-		{
-			if(m_paramsList[i]->type() == BaseParam::GUI_PARAMETER_LIST)
-			{
-				StringListParam* strParam = static_cast<StringListParam*>(m_paramsList[i]);
-				uint8_t* valDisableMask = strParam->getDisableMask();
-				for(int a=0; a<m_paramsCount; a++)
-				{
-					uint8_t disableByMask = 0;
-					if(valDisableMask) disableByMask = valDisableMask[a];
-
-					m_paramsList[a]->setDisabled(m_paramsList[a]->disabled() | disableByMask);
-				}
-			}
-		}
-		m_encoderKnobSelected = false;
-		m_firstSelectableParam = 0;
-		while(m_paramsList[m_firstSelectableParam]->type() == BaseParam::GUI_PARAMETER_DUMMY
-			||m_paramsList[m_firstSelectableParam]->type() == BaseParam::GUI_PARAMETER_STRING_OUT) m_firstSelectableParam++;
-
+		m_encoderKnobSelected = m_paramsCount == 1;
+		while(m_firstSelectableParam < m_lastSelectableParam && m_paramsCount &&
+			(m_paramsList[m_firstSelectableParam]->type() == BaseParam::GUI_PARAMETER_DUMMY ||
+			 m_paramsList[m_firstSelectableParam]->type() == BaseParam::GUI_PARAMETER_STRING_OUT))
+			++m_firstSelectableParam;
 		m_currentParamNum = m_firstSelectableParam;
-		m_lastSelectableParam = m_paramsCount - 1;
 	}
-
 	printPage(true);
-
-//	StringOutParam* runningString = getRunningString();
-//	if(runningString) runningString->resetRunning();
 }
 
 void ParamListMenu::refresh()
@@ -98,97 +50,31 @@ void ParamListMenu::refresh()
 	printPage();
 }
 
+void ParamListMenu::drawLabel(uint8_t index, uint8_t row, bool highlight)
+{
+	display_task->line_5x7(leftPad, row, label(index), highlight ? Font::fnsHighlight : Font::fnsNormal);
+}
+
 void ParamListMenu::task()
 {
-	if(m_paramsCount == 1) m_encoderKnobSelected = true;
-
-	if(!m_encoderKnobSelected)
-	{
-		display_task->line_5x7(leftPad, m_currentParamNum % paramsOnPage, m_paramsList[m_currentParamNum]->name(), FONT_BLINKING);
-
-	}
+	if(m_lastSelectableParam >= 0 && !editing()) drawLabel(selected(), displayRow(selected()), blinkFlag);
 }
 
 void ParamListMenu::encoderPressed()
 {
-	if(m_paramsList[m_currentParamNum]->disabled()) return;
-
-	if(m_paramsList[m_currentParamNum]->updatedByClick())
+	if(m_lastSelectableParam < 0) return;
+	if(m_paramsCount)
 	{
-
-		printPage();
-		return;
+		auto *row = m_paramsList[selected()];
+		if(m_paramsCount == 1 || row->disabled()) return;
+		if(row->updatedByClick()) return printPage();
+		row->select(m_encoderKnobSelected);
+		if(transitionPending()) return;
 	}
-
-	m_paramsList[m_currentParamNum]->select(m_encoderKnobSelected);
-	if(m_encoderKnobSelected)
-	{
-		display_task->line_5x7(leftPad, m_currentParamNum % paramsOnPage, m_paramsList[m_currentParamNum]->name(), Font::fnsHighlight);
-	}
-
+	else m_encoderKnobSelected = !editing();
 	restartBlinking(1);
+	drawLabel(selected(), displayRow(selected()), true);
 }
-
-//void ParamListMenu::encoderClockwise()
-//{
-//	if(!m_encoderKnobSelected)
-//	{
-//		if(m_currentParamNum < m_lastSelectableParam) //(paramsCount - 1)
-//		{
-//			do{
-//				m_currentParamNum++; // Порядок важен!
-//			}while((m_paramsList[m_currentParamNum]->type() == BaseParam::GUI_PARAMETER_DUMMY
-//					|| m_paramsList[m_currentParamNum]->type() == BaseParam::GUI_PARAMETER_STRING_OUT)
-//					&& m_currentParamNum < m_lastSelectableParam);
-//			printPage();
-//			restartBlinking(0);
-//		}
-//	}
-//	else
-//	{
-//		if(!m_paramsList[m_currentParamNum]->inverse()) m_paramsList[m_currentParamNum]->increaseParam();
-//		else m_paramsList[m_currentParamNum]->decreaseParam();
-
-//		m_paramsList[m_currentParamNum]->setData();
-
-		// Support CustomParam
-//		if(m_paramsList[m_currentParamNum]->type() == BaseParam::GUI_PARAMETER_LIST)
-//			printPage();	// whole page to show "disabled" param changes
-//		else
-//			m_paramsList[m_currentParamNum]->printParam(m_currentParamNum % paramsOnPage);
-//	}
-//}
-
-//void ParamListMenu::encoderCounterClockwise()
-//{
-//	if(!m_encoderKnobSelected)
-//	{
-//		if(m_currentParamNum > m_firstSelectableParam)
-//		{
-//			do{
-//				m_currentParamNum--; // Порядок важен!
-//			}while((m_paramsList[m_currentParamNum]->type() == BaseParam::GUI_PARAMETER_DUMMY
-//					|| m_paramsList[m_currentParamNum]->type() == BaseParam::GUI_PARAMETER_STRING_OUT)
-//					&& m_currentParamNum > m_firstSelectableParam);
-//			printPage();
-//			restartBlinking(0);
-//		}
-//	}
-//	else
-//	{
-//		if(!m_paramsList[m_currentParamNum]->inverse()) m_paramsList[m_currentParamNum]->decreaseParam();
-//				else m_paramsList[m_currentParamNum]->increaseParam();
-
-
-//		m_paramsList[m_currentParamNum]->setData();
-
-//		if(m_paramsList[m_currentParamNum]->type() == BaseParam::GUI_PARAMETER_LIST)
-//			printPage();	// whole page to show "disabled" param changes
-//		else
-//			m_paramsList[m_currentParamNum]->printParam(m_currentParamNum % paramsOnPage);
-//	}
-//}
-
 
 void ParamListMenu::encoderClockwise()
 {
@@ -224,63 +110,30 @@ void ParamListMenu::turn(bool clockwise)
 
 void ParamListMenu::adjust(bool increase)
 {
+	if(!m_paramsCount) return;
 	BaseParam* param = m_paramsList[m_currentParamNum];
 	if(increase != param->inverse()) param->increaseParam();
 	else param->decreaseParam();
-	param->setData();
 	if(param->type() == BaseParam::GUI_PARAMETER_LIST) printPage();
-	else param->printParam(m_currentParamNum % paramsOnPage);
+	else param->printParam(displayRow(m_currentParamNum));
 }
 
-//void ParamListMenu::keyDown()
-//{
-//	if(m_tapDst == System::TapDestination::TAP_OFF) return;
-//
-//	if(sys_para[System::TAP_SCREEN_POPUP] == System::TAP_SCREEN_ON)
-//	{
-//		showChild(new TapMenu(this, m_tapDst));
-//	}
-//	else
-//	{
-//		System::TapTempo(m_tapDst);
-//	}
-//}
-
-void ParamListMenu::printPage(bool forceDrawIcon)
+void ParamListMenu::printPage(bool force)
 {
-	int8_t newPageNumber;
-	if(m_currentParamNum > 0) newPageNumber = m_currentParamNum / paramsOnPage;
-	else newPageNumber = 0;
-
-	if(newPageNumber != m_currentPageNumber || forceDrawIcon)
+	const int page = selected() / paramsOnPage;
+	if(force || page != m_currentPageNumber)
 	{
 		display_task->clear();
-		if(m_pagesCount > 1)
-		{
-			uint8_t drawStrelka;
-
-			if(newPageNumber < m_pagesCount - 1) drawStrelka = 0;
-			if(newPageNumber > 0 && newPageNumber < m_pagesCount) drawStrelka = 1;
-			if(newPageNumber == m_pagesCount - 1) drawStrelka = 2;
-
-			display_task->ic_print(0, 2);
-		}
+		m_currentPageNumber = page;
+		if(m_pagesCount > 1 && usePageIcon()) display_task->ic_print(0, page ? 1 : 2);
+		drawHeader();
 	}
-	m_currentPageNumber = newPageNumber;
-
-	uint8_t stringCount = m_paramsCount - m_currentPageNumber * paramsOnPage;
-
-	for(uint8_t i = 0; i < min(stringCount, paramsOnPage); i++)
+	const int first = page * paramsOnPage;
+	for(int i = first; i <= m_lastSelectableParam && i < first + paramsOnPage; ++i)
 	{
-		uint8_t displayParamNum = i + m_currentPageNumber * paramsOnPage;
-
-		bool highlight = (m_currentParamNum == displayParamNum) && (m_paramsCount > 1);
-		if(!m_encoderKnobSelected) highlight &= blinkFlag;
-
-		if(m_paramsList[displayParamNum]->type() == BaseParam::GUI_PARAMETER_DUMMY) continue;
-
-		m_paramsList[displayParamNum]->printParam(i);
-		display_task->line_5x7(leftPad, i, (m_paramsList[displayParamNum]->name()), (Font::TFontState)(Font::fnsHighlight * highlight));
+		if(m_paramsCount && m_paramsList[i]->type() == BaseParam::GUI_PARAMETER_DUMMY) continue;
+		auto row = displayRow(i);
+		drawLabel(i, row, i == selected() && m_paramsCount != 1 && (editing() || blinkFlag));
+		drawValue(i, row);
 	}
 }
-

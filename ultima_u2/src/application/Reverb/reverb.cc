@@ -56,11 +56,11 @@ uint32_t reverb_point;
 
 float rev_n = 1.0f;
 
-void rev_init(void)
+void rev_init(unsigned type, unsigned size)
 {
-	if(prog_data[r_typ])rev_n = (powf(prog_data[r_size],2.0f) * (1.709782875368008f/powf(127.0f,2.0f)) + 0.3f);
-	else rev_n = (powf(prog_data[r_size],2.0f) * (8.3553f/powf(127.0f,2.0f)) + 0.3f);
-	revmem_clean();
+	rev_typ = type;
+	if(type)rev_n = (powf(size,2.0f) * (1.709782875368008f/powf(127.0f,2.0f)) + 0.3f);
+	else rev_n = (powf(size,2.0f) * (8.3553f/powf(127.0f,2.0f)) + 0.3f);
 	ch_r_w = rev_n * 255.0f;
 	switch(rev_typ){
 	case 0:early_init(rev_n);break;
@@ -75,9 +75,7 @@ void rever_par(uint32_t val)
   uint32_t va = (val >> 8) & 0xff;
   switch(val & 0xff){
     case 0:rv_wet = (va * va) * (1.0f/(127.0f * 127.0f));break;
-    case 1:rev_typ = va;rev_init();break;
     case 2:rev_time = sound_amp((va + 1) , 0.4f) * (1.0f/sound_amp(128.0f,0.4f));spring_tim(va);break;
-    case 3:rev_init();break;
     case 4:filt_fed1 = (127 - va) * (1.0f/127.0f);filt_fed2 = va * (1.0f/127.0f);break;
     case 5:SetLPF_r(powf((127.0f - va),2.0f) * (19000.0f/powf(127.0f,2.0f))+1000.0f);break;
     case 6:SetHPF_r(powf(va,2.0f) * (980.0f/(powf(127.0f,2.0f)))+20.0f);break;

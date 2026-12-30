@@ -95,6 +95,35 @@ TModuleDescriptor makeAmpModule(uint8_t moduleId, uint8_t instanceId, TModuleCha
 	addParam(module, "Presenc", 0, 127);
 	addParam(module, "Level", 0, 127);
 	addParam(module, "Type", 0, 14);
+	addParam(module, "Presence", 0, 1);
+	return module;
+}
+
+TModuleDescriptor makeFilterModule(uint8_t moduleId)
+{
+	auto module = makeEmptyModule(FT_MODULE, MONO_CHANNEL, moduleId, 0);
+	initModuleParameters(module);
+	addParam(module, "LPF", 0, 3);
+	addParam(module, "Frequency", 0, 195);
+	addParam(module, "HPF", 0, 3);
+	addParam(module, "Frequency", 0, 255);
+	return module;
+}
+
+TModuleDescriptor makeMasterLevelModule()
+{
+	auto module = makeEmptyModule(MASTER_LEVEL_MODULE, STEREO_CHANNEL, -4, 0);
+	initModuleParameters(module);
+	addParam(module, "Master vol", 0, 127);
+	module.parameter[0].value = 127;
+	return module;
+}
+
+TModuleDescriptor makePresetLevelModule(uint8_t moduleId)
+{
+	auto module = makeEmptyModule(PRESET_LEVEL_MODULE, STEREO_CHANNEL, moduleId, 0);
+	initModuleParameters(module);
+	addParam(module, "Preset Level", 0, 127);
 	return module;
 }
 
@@ -102,9 +131,9 @@ TModuleDescriptor makeCabModule(uint8_t moduleId, uint8_t instanceId, TModuleCha
 {
 	TModuleDescriptor module = makeEmptyModule(IR_MODULE, channel, moduleId, instanceId);
 	initModuleParameters(module);
-	addParam(module, "on", 0, 1);
-	addParam(module, "mix", 0, 126);
-	addParam(module, "volume", 0, 127);
+	addParam(module, "IR", 0, 1);
+	addParam(module, "IR/Dry", 0, 126);
+	addParam(module, "IR volume", 0, 127);
 	return module;
 }
 
@@ -125,7 +154,7 @@ TModuleDescriptor makePhaserModule(uint8_t moduleId, uint8_t instanceId, TModule
 {
 	TModuleDescriptor module = makeEmptyModule(PH_MODULE, channel, moduleId, instanceId);
 	initModuleParameters(module);
-	addParam(module, "Phaser", 0, 1);
+	addParam(module, "Phaser", 0, 2);
 	addParam(module, "Mix", 0, 127);
 	addParam(module, "Rate", 0, 127);
 	addParam(module, "Width", 0, 127);
@@ -140,7 +169,7 @@ TModuleDescriptor makeFlangerModule(uint8_t moduleId, uint8_t instanceId, TModul
 {
 	TModuleDescriptor module = makeEmptyModule(FL_MODULE, channel, moduleId, instanceId);
 	initModuleParameters(module);
-	addParam(module, "Flanger", 0, 1);
+	addParam(module, "Flanger", 0, 2);
 	addParam(module, "Mix", 0, 127);
 	addParam(module, "LFO", 0, 2);
 	addParam(module, "Rate", 0, 127);
@@ -155,20 +184,19 @@ TModuleDescriptor makeReverbModule(uint8_t moduleId, uint8_t instanceId, TModule
 {
 	TModuleDescriptor module = makeEmptyModule(RV_MODULE, channel, moduleId, instanceId);
 	initModuleParameters(module);
-	addParam(module, "on", 0, 1);
-	addParam(module, "mix", 0, 127);
-	addParam(module, "type", 0, 6);
-	addParam(module, "time", 0, 127);
-	addParam(module, "size", 0, 127);
-	addParam(module, "damping", 0, 127);
-	addParam(module, "lpf", 0, 127);
-	addParam(module, "hpf", 0, 127);
-	addParam(module, "detune", 0, 127);
-	addParam(module, "diffusion", 0, 127);
-	addParam(module, "predelay", 0, 127);
-	addParam(module, "tail", 0, 1);
+	addParam(module, "Volume", 0, 127);
+	addParam(module, "Type", 0, 6);
+	addParam(module, "Time", 0, 127);
+	addParam(module, "Size", 0, 127);
+	addParam(module, "Damp", 0, 127);
+	addParam(module, "LPF", 0, 127);
+	addParam(module, "HPF", 0, 127);
+	addParam(module, "Detune", 0, 127);
+	addParam(module, "Diffus", 0, 127);
+	addParam(module, "PreDL", 0, 127);
 	addParam(module, "PreFDB", 0, 127);
 	addParam(module, "NoPrDL", 0, 127);
+	addParam(module, "Tail", 0, 1);
 	return module;
 }
 
@@ -176,21 +204,31 @@ TModuleDescriptor makeDelayModule(uint8_t moduleId, uint8_t instanceId, TModuleC
 {
 	TModuleDescriptor module = makeEmptyModule(DL_MODULE, channel, moduleId, instanceId);
 	initModuleParameters(module);
-	addParam(module, "on", 0, 1);
-	addParam(module, "mix", 0, 127);
-	addParam(module, "feedback", 0, 127);
-	addParam(module, "lpf", 0, 127);
-	addParam(module, "hpf", 0, 127);
-	addParam(module, "pan1", 0, 126);
-	addParam(module, "volume2", 0, 127);
-	addParam(module, "pan2", 0, 126);
-	addParam(module, "offset", 0, 127);
-	addParam(module, "modulation", 0, 127);
-	addParam(module, "rate", 0, 127);
-	addParam(module, "direction", 0, 1);
-	addParam(module, "tap", 0, 5);
-	addParam(module, "tail", 0, 1);
-	addParam(module, "time", 10, 2730);
+	addParam(module, "Volume", 0, 127);
+	addParam(module, "Time", 10, 2730);
+	addParam(module, "FDBK", 0, 127);
+	addParam(module, "LPF", 0, 127);
+	addParam(module, "HPF", 0, 127);
+	addParam(module, "DL Pan", 0, 126);
+	addParam(module, "DL2 Vol", 0, 127);
+	addParam(module, "DL2 Pan", 0, 126);
+	addParam(module, "DL>>DL2", 0, 127);
+	addParam(module, "DL Mdl", 0, 127);
+	addParam(module, "M Rate", 0, 127);
+	addParam(module, "Direct", 0, 1);
+	addParam(module, "TAP", 0, 5);
+	addParam(module, "Tail", 0, 1);
+	addParam(module, "Ext.F.SW TAP", 0, 4);
+	addParam(module, "ER Vol.", 0, 127);
+	addParam(module, "ER Size", 0, 127);
+	return module;
+}
+
+TModuleDescriptor makeEffectsModule(uint8_t moduleId)
+{
+	TModuleDescriptor module = makeEmptyModule(FX_MODULE, MONO_CHANNEL, moduleId, 0);
+	initModuleParameters(module);
+	addParam(module, "FX Type", 0, 3);
 	return module;
 }
 

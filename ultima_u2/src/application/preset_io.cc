@@ -1,3 +1,4 @@
+#include "adc.h"
 #include "preset.h"
 
 //---------------
@@ -11,7 +12,6 @@
 #include "math.h"
 
 #include "processing/audio_process.h"
-#include "processing/firstorderfilters.h"
 
 #include "u2_system.h"
 #include "footswitch.h"
@@ -19,8 +19,6 @@
 #include "fs_browser.h"
 #include "preset_io.h"
 
-extern PassFilter hpFilt;
-extern PassFilter lpFilt;
 
 __attribute__((section(".dtcm_data"))) static uint8_t impulse_buf[4096];
 __attribute__((section(".itcm_data"))) uint8_t prog_data[256];
@@ -30,7 +28,6 @@ uint8_t prog_old = 1;
 float ear_vol = 1.0f;
 volatile uint8_t impulse_flag = 0;
 uint8_t adcinv_fl = 0;
-uint16_t delay_time;
 float del_in_contr = 1.0f;
 
 void applyCalibration()
@@ -61,33 +58,6 @@ const uint8_t ph_in[4] =
 constexpr size_t impulsePathSize = 3 + 1 + 127 + 1;
 char wave0[impulsePathSize];
 bool previewSelected = false;
-
-void param_set(void)
-{
-	p_vol = powf(prog_data[pres_lev], 2.0f) * (1.0f / powf(127.0f, 2.0f));
-	float lopas = powf(195 - prog_data[lop], 2.0f) * (19000.0f / powf(195.0f, 2.0f)) + 1000.0f;
-	lpFilt.SetLPF(lopas);
-	float hipas = prog_data[hip] * (980.0f / 255.0f) + 20.0f;
-	hpFilt.SetHPF(hipas);
-
-	cab_volume = powf(prog_data[cab_vol], 2.0f) * (1.0f / powf(127.0f, 2.0f));
-	for(uint8_t i = 0;i < 10;i++)
-		rever_par(i | (prog_data[i + r_vol] << 8));
-	rev_fb_val = prog_data[rev_fed] * (0.9f / 127.0f);
-	rev_nopr = prog_data[rev_nofed] * (1.0f / 127.0f);
-	revmem_clean();
-	ear_vol = (prog_data[ear_del_vol] * prog_data[ear_del_vol]) * 6.2000124000248e-5;
-	rev_n = prog_data[ear_del_size] * (8.3553f / 127.0f) + 0.3f;
-	early_par(rev_n);
-	for(uint8_t i = 0;i < 14;i++)
-		del_param(i | (prog_data[i + d_vol] << 8));
-	delay_time = (del_p1 / 48000.0f) * 1000.0f;
-	del_in_contr = 1.0f;
-	if(prog_data[FX] == 2 || prog_data[FX_typ])
-		prog_data[er_on] = 1;
-	if(prog_data[del_ex_tap])
-		tap_ext_fl = 1;
-}
 
 bool is_valid_wave(char *path)
 {
@@ -224,7 +194,6 @@ void load()
 	bindPreset(config);
 	memcpy(currentPreset.name, header, 15);
 	memcpy(currentPreset.author, header + 15, 15);
-	param_set();
 	for(uint8_t i = 0;i < (AbstractStage::audioBlockSize * 2);i++)
 		adc_data[i].left = adc_data[i].right = dac_data[i].left = dac_data[i].right = 0;
 	gpioc.pin13_set();
@@ -240,6 +209,7 @@ void load()
 	fs_but = 0;
 	// Apply the five initial switch positions without triggering a tuner event.
 	for(uint8_t i = 1; i < 6; ++i) controll_run(i, 0);
+	applyExpression(system_file.exp_On_Off && !system_file.f_sw_exp, adc_get_val());
 }
 
 void save(uint8_t destination)

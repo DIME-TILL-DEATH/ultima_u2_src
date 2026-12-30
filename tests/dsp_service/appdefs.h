@@ -53,7 +53,17 @@ struct FirstOrderFilter;
 struct Distor { void applyFilters(const FirstOrderFilter&, const FirstOrderFilter&) {} };
 inline Distor dist;
 inline uint8_t prog_data[256];
-constexpr unsigned od_on = 0;
+#include "preset_bytes.h"
+inline bool tap_ext_fl;
+inline const float tap_tim_v[] = {1.f, 0.6666f, .5f, .3333f, .25f, 2.f};
+inline arm_fir_instance_f32 cab_inst;
+constexpr unsigned pre_size = 31488, rev_size = 65536;
+inline float ear_mem[pre_size], memrev[rev_size], ear_vol, rev_fb_val, rev_nopr;
+inline unsigned delayMs;
+inline void del_param(unsigned value) { if((value & 255) == 1) delayMs = value >> 8; }
+inline void rever_par(unsigned) {}
+inline void rev_init(unsigned, unsigned) {}
+inline void early_par(float) {}
 inline struct { uint8_t gat_on, gat_thresh, gat_att, gat_dec; } system_file;
 inline struct {
 	bool clean = true, lead = false;

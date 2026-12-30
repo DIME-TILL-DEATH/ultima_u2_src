@@ -7,6 +7,7 @@
 class PhaserStage : public AbstractStage
 {
 public:
+	uint8_t position = 0;
 	PhaserStage();
 	~PhaserStage() {};
 
@@ -29,7 +30,7 @@ public:
 private:
 	struct
 	{
-		bool enabled;
+		uint8_t position;
 		float mix, rate, center, width, feedback, hpf;
 		uint8_t stages;
 	} pending{};

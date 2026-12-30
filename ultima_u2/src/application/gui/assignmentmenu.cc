@@ -1,6 +1,9 @@
+#include "u2_system.h"
+#include "footswitch.h"
+#include "adc.h"
+#include "processing/effects.h"
 #include "processing/audio_process.h"
 #include "preset_io.h"
-#include "processing/tone_stages.h"
 #include "screens.h"
 #include "abstractmenu.h"
 #include "init.h"
@@ -117,81 +120,8 @@ private:
 
 	void finished() override
 	{
-		if(values(cursor)[0] || values(cursor)[1]) return;
-		switch(cursor)
-		{
-			case 0: p_vol = powf(prog_data[pres_lev], 2.0f) * (1.0f / powf(127.0f, 2.0f)); break;
-			case 1:
-			case 2:
-				if(auto *preamp = presetRuntime(PR_MODULE))
-				{
-					using P = PreampStage;
-					auto field = cursor == 1 ? P::CleanVolume : P::DriveVolume;
-					auto target = cursor == 1 ? P::CleanLevel : P::DriveLevel;
-					preampStage.modulate(target, P::volume(preamp->descriptor->parameter[field].value));
-				}
-				break;
-		}
+		applyExpression(system_file.exp_On_Off && !system_file.f_sw_exp, adc_get_val());
 	}
-};
-
-struct Assignment
-{
-	const char* name;
-	uint8_t value, owner;
-	const char* const* options = nullptr;
-	uint8_t count = 0;
-};
-
-const char* const toggle[] = { "Off Off", "Off On ", "On  Off" };
-const char* const position[] = { "Off Off", "Off Pre", "Pre Off", "Off Pst", "Pst Off" };
-const char* const models[] = { "Off Off", " 1   2 ", " 1   3 ", " 2   1 ", " 3   1 ", " 2   3 ", " 3   2 " };
-const char* const effects[] = { "Off Off", "DL  RV ", "RV  DL " };
-const char* const preamps[] =
-{
-	"Off Off", "Off CL ", "CL  Off", "Off CR ", "CR  Off", "Off LD ", "LD  Off",
-	"CL  CR ", "CR  CL ", "CL  LD ", "LD  CL ", "CR  LD ", "LD  CR"
-};
-
-const Assignment assignments[] =
-{
-	{ "NG", Ng, sel_ng, toggle, 3 },
-	{ "NG THR", Ng_th, sel_ng_th },
-	{ "CM", Compres, sel_compr, toggle, 3 },
-	{ "PH", Phaz, sel_ph, position, 5 },
-	{ "FL", Flang, sel_fl, position, 5 },
-	{ "PR Type", Pr, sel_pr, preamps, 13 },
-	{ "PR Model", reamp_mod_, sel_preamp_mod_, models, 7 },
-	{ "PR CL Gain", Preampgain, sel_cl_gain },
-	{ "PR CL Volum", Cl_volum, sel_cl_vol },
-	{ "PR CL Low", Pr_low, sel_cl_low },
-	{ "PR CL Mid ", Pr_mid, sel_cl_mid },
-	{ "PR CL High ", Pr_hi, sel_cl_hi },
-	{ "PR CR Gain", Cranch_gain, sel_cr_gain },
-	{ "PR CR Volum", Od_vol, sel_dr_vol },
-	{ "PR CR Low", Od_low, sel_dr_low },
-	{ "PR CR Mid ", Od_mid, sel_dr_mid },
-	{ "PR CR High ", Od_hi, sel_dr_hi },
-	{ "PR LD Gain", Lid_gain, sel_lid_gain },
-	{ "PR LD Volum", Lid_vol, sel_lid_vol },
-	{ "PR LD Low", Lid_low, sel_lid_low },
-	{ "PR LD Mid ", Lid_mid, sel_lid_mid },
-	{ "PR LD High ", Lid_hig, sel_lid_hig },
-	{ "PA", Amp, sel_amp, toggle, 3 },
-	{ "PA Volume", Amp_volum, sel_amp_vol },
-	{ "PA Slave", Amp_slave, sel_amp_sl },
-	{ "PA Presnc ", Amp_presence, sel_amp_pres },
-	{ "IR CabSim", Cab, sel_cabsim, toggle, 3 },
-	{ "EQ", Equa, sel_eq, toggle, 3 },
-	{ "LPF", LPF, sel_lopass, toggle, 3 },
-	{ "HPF", HPF, sel_hipass, toggle, 3 },
-	{ "Presence", Presenc, sel_pres },
-	{ "DL/RV", FX, sel_eff, toggle, 3 },
-	{ "DL/RV Type", FX_typ, sel_eff_t, effects, 3 },
-	{ "DL Volume", Del_volume, sel_del_v },
-	{ "ER Volume", Ear_volume, set_ear_v },
-	{ "RV Volume", Rev_volume, sel_rev_v },
-	{ "Tuner", Tu, sel_tu, toggle, 2 }
 };
 
 class FootswitchMenu final : public AssignmentMenu
@@ -208,7 +138,10 @@ public:
 		auto& value = prog_data[item.value];
 		value = (value + 1) % item.count;
 		prog_data[item.owner] = value ? selector : 0;
-		if(item.value == FX_typ) prog_data[er_on] = value != 0;
+		if(!value) releaseAssignment(item);
+		if(item.value == FX_typ)
+			if(auto *fx = presetRuntime(FX_MODULE))
+				setParameter(parameterAddress(*fx, 0), EffectsStage::mode(value != 0, prog_data[fx_type]));
 		refresh();
 	}
 
@@ -239,6 +172,7 @@ private:
 	void changed() override
 	{
 		auto pair = values(cursor);
+		if(!pair[0] && !pair[1]) releaseAssignment(assignments[cursor]);
 		prog_data[assignments[cursor].owner] = pair[0] || pair[1] ? selector : 0;
 		drawHeader();
 	}

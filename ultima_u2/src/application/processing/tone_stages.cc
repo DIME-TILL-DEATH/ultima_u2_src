@@ -82,28 +82,3 @@ void PreampStage::applyParams(uint32_t mask)
 	if(mask & (1u << CleanVolume)) pream_vol = pending.clean;
 	if(mask & (1u << DriveVolume)) od_volume = pending.drive;
 }
-
-// Transient pedal/switch values do not edit the preset. The high bit marks
-// a pending non-negative float, including zero. Consume once per audio block.
-void PreampStage::modulate(Modulation target, float value)
-{
-	uint32_t bits;
-	memcpy(&bits, &value, sizeof(bits));
-	__atomic_store_n(&modulation[target], bits | 0x80000000u, __ATOMIC_RELEASE);
-}
-
-void PreampStage::resetModulation()
-{
-	for(auto &target : modulation) __atomic_store_n(&target, 0, __ATOMIC_RELEASE);
-}
-
-void PreampStage::applyModulation()
-{
-	float *targets[] = {&pream_vol, &od_volume, &pr_ga};
-	for(unsigned i = 0; i < 3; ++i)
-	{
-		if(!__atomic_load_n(&modulation[i], __ATOMIC_RELAXED)) continue;
-		uint32_t bits = __atomic_exchange_n(&modulation[i], 0, __ATOMIC_ACQUIRE) & 0x7fffffffu;
-		memcpy(targets[i], &bits, sizeof(bits));
-	}
-}

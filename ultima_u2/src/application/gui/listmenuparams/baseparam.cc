@@ -1,3 +1,4 @@
+#include "init.h"
 #include "baseparam.h"
 #include "processing/audio_process.h"
 
@@ -44,26 +45,12 @@ void BaseParam::setBounds(int32_t minBound, int32_t maxBound)
 
 void BaseParam::select(bool& selected)
 {
-	if(!selected)
-	{
-		selected = true;
-	}
-	else
-	{
-		selected = false;
-	}
+	selected = !selected;
 }
 
 const char* BaseParam::name()
 {
-	if(!m_descriptor) return "";
-
-	if(m_disabled) return " -- ";
-	else
-	{
-		if(!m_descriptor) return "";
-		else return m_descriptor->name;
-	}
+	return m_descriptor ? m_descriptor->name : "";
 }
 
 void BaseParam::setByteSize(uint8_t size)
@@ -113,7 +100,7 @@ void BaseParam::increaseParam()
 	if(m_descriptor->value < m_maxValue)
 	{
 		if(m_type != GUI_PARAMETER_NUM)
-			encoderSpeedIncrease();
+			writeValue(encoderStep(m_descriptor->value, m_maxValue, 1, 16, m_stepSize));
 		else
 			writeValue(m_descriptor->value + m_stepSize);
 	}
@@ -126,27 +113,23 @@ void BaseParam::decreaseParam()
 	if(m_descriptor->value > m_minValue)
 	{
 		if(m_type != GUI_PARAMETER_NUM)
-			encoderSpeedDecrease();
+			writeValue(encoderStep(m_descriptor->value, m_minValue, -1, 16, m_stepSize));
 		else
 			writeValue(m_descriptor->value - m_stepSize);
 	}
-}
-
-void BaseParam::setData()
-{
-	if(!m_descriptor) return;
 }
 
 void BaseParam::printParam(uint8_t yDisplayPosition)
 {
 	if(m_disabled)
 	{
-		display_task->line_5x7_clean(m_xDisplayPosition, yDisplayPosition, "     ");
+		display_task->line_5x7(m_xDisplayPosition, yDisplayPosition, " ---     ", 0);
 		return;
 	}
 
 	switch(m_type)
 	{
+		case BaseParam::GUI_PARAMETER_VOLUME:
 		case BaseParam::GUI_PARAMETER_LEVEL:
 			display_task->par_indic(m_xDisplayPosition, yDisplayPosition, m_descriptor->value + m_offset);
 			break;
@@ -154,201 +137,11 @@ void BaseParam::printParam(uint8_t yDisplayPosition)
 			display_task->mix_indic(m_xDisplayPosition, yDisplayPosition, m_descriptor->value + m_offset, 0);
 			break;
 		case BaseParam::GUI_PARAMETER_PAN:
-//			if(m_inverse) DisplayTask->ParamIndPan(m_xDisplayPosition, yDisplayPosition, m_maxValue - *(uint8_t*)(m_descriptor->ptr) + m_offset);
-//			else DisplayTask->ParamIndPan(m_xDisplayPosition, yDisplayPosition, *(uint8_t*)(m_descriptor->ptr) + m_offset);
-			break;
-		case BaseParam::GUI_PARAMETER_VOLUME:
-//			DisplayTask->ParamIndNum(m_xDisplayPosition, yDisplayPosition, *(uint8_t*)(m_descriptor->ptr) + m_offset);
+			display_task->pan_indic(m_xDisplayPosition, yDisplayPosition, m_descriptor->value);
 			break;
 		case BaseParam::GUI_PARAMETER_NUM:
 			display_task->num_5x7(m_xDisplayPosition, yDisplayPosition, m_descriptor->value + m_offset, 0);
 			break;
 		default: break;
 	}
-}
-
-void BaseParam::encoderSpeedIncrease()
-{
-	tim6.disable();
-
-	int16_t data = m_descriptor->value;
-
-	if(tim6.update_interrupt_flag())
-	{
-		data += 1;
-	}
-	else
-	{
-		if(tim6.counter > 0x3fff)
-		{
-			data += 1;
-		}
-		else
-		{
-			uint8_t curStep;
-
-			if(tim6.counter > 0x1fff) curStep = 2 * m_stepSize;
-			else
-			{
-				if(tim6.counter > 0xfff) curStep = 4 * m_stepSize;
-				else
-				{
-					if(tim6.counter > 0x7ff) curStep = 8 * m_stepSize;
-					else curStep = 16 * m_stepSize;
-				}
-			}
-
-			if(data < (m_maxValue - curStep - 1)) data += curStep;
-			else data += 1;
-		}
-	}
-
-	writeValue(data);
-
-	tim6.counter = 0;
-    tim6.update_interrupt_flag_clear();
-    tim6.enable();
-}
-
-void BaseParam::encoderSpeedDecrease()
-{
-	if(!m_descriptor) return;
-
-	tim6.disable();
-
-	int32_t data = m_descriptor->value;
-
-	if(tim6.update_interrupt_flag())
-	{
-		data -= 1;
-	}
-	else
-	{
-		if(tim6.counter > 0x3fff)
-		{
-			data -= 1;
-		}
-		else
-		{
-			uint8_t curStep;
-
-			if(tim6.counter > 0x1fff) curStep = 2 * m_stepSize;
-			else
-			{
-				if(tim6.counter > 0xfff) curStep = 4 * m_stepSize;
-				else
-				{
-					if(tim6.counter > 0x7ff) curStep = 8 * m_stepSize;
-					else curStep = 16 * m_stepSize;
-				}
-			}
-
-			if(data > (m_minValue + curStep - 1)) data -= curStep;
-			else data -= 1;
-		}
-	}
-
-	writeValue(data);
-
-	tim6.counter = 0;
-	tim6.update_interrupt_flag_clear();
-	tim6.enable();
-}
-
-int16_t BaseParam::encSpeedInc(int16_t data, int16_t max, uint8_t stepSize)
-{
-	tim6.disable();
-
-	if(tim6.update_interrupt_flag())
-	{
-		data += stepSize;
-	}
-	else
-	{
-		if(tim6.counter > 0x3fff)
-			data += stepSize;
-		else
-		{
-			if(tim6.counter > 0x1fff)
-			{
-				if(data < (max - 1)) data += 2 * stepSize;
-				else data += stepSize;
-			}
-			else
-			{
-				if(tim6.counter > 0xfff)
-				{
-					if(data < (max - 3)) data += 4 * stepSize;
-					else data += 1 * stepSize;
-				}
-				else
-				{
-					if(tim6.counter > 0x7ff)
-					{
-						if(data < (max - 7)) data += 8 * stepSize;
-						else data += 1 * stepSize;
-					}
-					else
-					{
-						if(data < (max - 49)) data += 50 * stepSize;
-						else data += 1 * stepSize;
-					}
-				}
-			}
-		}
-	}
-
-	tim6.counter = 0;
-	tim6.update_interrupt_flag_clear();
-	tim6.enable();
-	return data;
-}
-
-int16_t BaseParam::encSpeedDec(int16_t data, int16_t min, uint8_t stepSize)
-{
-	tim6.disable();
-
-	if(tim6.update_interrupt_flag())
-	{
-		data -= stepSize;
-	}
-	else
-	{
-		if(tim6.counter > 0x3fff)
-			data -= stepSize;
-		else
-		{
-			if(tim6.counter > 0x1fff)
-			{
-				if(data > (min + 1)) data -= 2 * stepSize;
-				else data -= stepSize;
-			}
-			else
-			{
-				if(tim6.counter > 0xfff)
-				{
-					if(data > (min + 3)) data -= 4 * stepSize;
-					else data -= stepSize;
-				}
-				else
-				{
-					if(tim6.counter > 0x7ff)
-					{
-						if(data > (min + 7)) data -= 8 * stepSize;
-						else data -= stepSize;
-					}
-					else
-					{
-						if(data > (min + 49)) data -= 50 * stepSize;
-						else data -= stepSize;
-					}
-				}
-			}
-		}
-	}
-
-	tim6.counter = 0;
-	tim6.update_interrupt_flag_clear();
-	tim6.enable();
-	return data;
 }

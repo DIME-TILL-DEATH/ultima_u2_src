@@ -18,7 +18,8 @@ public:
 		MASTER,
 		PRESENCE,
 		LEVEL,
-		TYPE
+		TYPE,
+		PRESENCE_ENABLED
 	};
 
 
@@ -30,7 +31,7 @@ private:
 	static constexpr uint8_t num_tab_amp = 128;
 	struct
 	{
-		bool enabled;
+		bool enabled, presence;
 		float master, level, shelf[5];
 		uint8_t type;
 	} pending{};
@@ -50,6 +51,7 @@ private:
 	float m_stagePresen[presence_stage * 4];
 
 	uint8_t m_type{0};
+	bool m_presenceEnabled = false;
 
 	static float soft_clip_amp(float in);
 };

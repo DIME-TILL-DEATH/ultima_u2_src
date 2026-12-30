@@ -37,6 +37,8 @@
 
 #include "gui.h"
 #include "gui/mainmenu.h"
+#include "adc.h"
+#include "tasks/dsp_service_task.h"
 #include "gui/screens.h"
 #include "init.h"
 #include "u2_system.h"
@@ -104,7 +106,6 @@ volatile uint8_t ind_clean1 = 0;
 //char wave1[128];
 //uint8_t load_i = 0;
 //uint8_t indic_impul = 0;
-uint32_t tap_global;
 //float del_in_contr = 1.0f;
 //volatile uint8_t brow_point;
 //uint8_t tempo = 120;
@@ -1300,10 +1301,12 @@ void gui_task_t::code()
 		const Storage state = storage;
 		const PanelInput event = takeInput();
 		const int8_t pedal = expression;
-		const bool tap = tapPending;
+		const int position = pedalValue;
+		pedalValue = -1;
+		const uint16_t tap = tapPending;
 		const uint8_t preset = requestedPreset;
 		expression = -1;
-		tapPending = false;
+		tapPending = 0;
 		requestedPreset = 0;
 		scheduler_t::exit_critical();
 
@@ -1365,7 +1368,7 @@ void gui_task_t::code()
 			PresetIO::check();
 			PresetIO::load();
 			start_irq();
-			mas_v = 1.0f;
+			dsp_service_task->request(masterRuntime, AbstractStage::fullRefresh);
 			initialized = true;
 			root.show();
 		}
@@ -1387,6 +1390,8 @@ void gui_task_t::code()
 		}
 		else
 		{
+			if(pedal >= 0 || position >= 0)
+				applyExpression(system_file.exp_On_Off && !system_file.f_sw_exp, position >= 0 ? position : adc_get_val());
 			bool openTuner = false;
 			if(event.foot)
 			{
@@ -1411,6 +1416,7 @@ void gui_task_t::code()
 				};
 				dispatch(event.foot, &AbstractMenu::footswitchPressed);
 				dispatch(pedal >= 0, &AbstractMenu::expressionChanged);
+				if(tap && !preset) setTapTicks(tap);
 				dispatch(tap, &AbstractMenu::tapChanged);
 				dispatch(true, &AbstractMenu::task);
 				dispatch(event.direction == 1, &AbstractMenu::encoderCounterClockwise);

@@ -6,15 +6,17 @@ dsp_service_task_t *dsp_service_task;
 
 namespace
 {
-constexpr unsigned gateSlot = MAX_PRESET_MODULES;
+constexpr unsigned gateSlot = PRESET_RUNTIME_COUNT;
 constexpr unsigned metroSlot = gateSlot + 1;
-static_assert(metroSlot < 32 && MAX_MODULE_PARAMS <= 32);
+constexpr unsigned masterSlot = metroSlot + 1;
+static_assert(masterSlot < 32 && MAX_MODULE_PARAMS <= 32);
 static_assert(__atomic_always_lock_free(sizeof(uint32_t), nullptr));
 
 TModuleRuntime &instance(unsigned slot)
 {
 	if(slot == gateSlot) return globalGateRuntime;
 	if(slot == metroSlot) return metronomeRuntime;
+	if(slot == masterSlot) return masterRuntime;
 	return moduleRuntime[slot];
 }
 }
@@ -22,7 +24,7 @@ TModuleRuntime &instance(unsigned slot)
 void dsp_service_task_t::request(TModuleRuntime &runtime, uint32_t mask)
 {
 	if(!mask || !runtime.stage || !runtime.descriptor) return;
-	for(unsigned slot = 0; slot <= metroSlot; ++slot)
+	for(unsigned slot = 0; slot <= masterSlot; ++slot)
 	{
 		if(&instance(slot) != &runtime) continue;
 		runtime.changedParams |= mask;
@@ -89,11 +91,17 @@ void dsp_service_task_t::code()
 			uint32_t changes = runtime.changedParams;
 			runtime.changedParams = 0;
 			if(!changes) continue;
-			if(tunerMode != TunerMode::Off && runtime.descriptor->type == CM_MODULE)
+			const bool tuner = tunerMode != TunerMode::Off && runtime.descriptor->type == CM_MODULE;
+			if(tuner || runtime.modulationMask)
 			{
 				auto temporary = *runtime.descriptor;
-				temporary.parameter[CompressorStage::ENABLED].value = 1;
-				if(tunerMode == TunerMode::Fixed)
+				for(auto bits = runtime.modulationMask; bits; bits &= bits - 1)
+				{
+					const unsigned field = __builtin_ctz(bits);
+					temporary.parameter[field].value = runtime.modulation[field];
+				}
+				if(tuner) temporary.parameter[CompressorStage::ENABLED].value = 1;
+				if(tuner && tunerMode == TunerMode::Fixed)
 				{
 					temporary.parameter[CompressorStage::THRESHOLD].value = 50;
 					temporary.parameter[CompressorStage::RATIO].value = 30;

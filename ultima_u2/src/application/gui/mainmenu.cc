@@ -1,5 +1,6 @@
+#include "processing/effects.h"
 #include "mainmenu.h"
-#include "panellistmenu.h"
+#include "modulemenufactory.h"
 #include "screens.h"
 #include "init.h"
 #include "preset.h"
@@ -8,36 +9,6 @@
 
 namespace
 {
-class MasterVolumeMenu final : public PanelListMenu
-{
-public:
-	explicit MasterVolumeMenu(uint8_t& value) : PanelListMenu(2), volume(value) {}
-
-	void encoderPressed() override
-	{
-		if(selected()) showChild(Screens::tuner(false));
-		else PanelListMenu::encoderPressed();
-	}
-
-private:
-	const char* label(uint8_t index) const override { return index ? "Tuner" : "Master vol"; }
-
-	void drawValue(uint8_t index, uint8_t row) override
-	{
-		if(!index) display_task->par_indic(72, row, volume);
-	}
-
-	void adjust(bool increase) override
-	{
-		if(increase && volume < 127) volume = enc_speed_inc(volume, 127);
-		if(!increase && volume) volume = enc_speed_dec(volume, 0);
-		mas_v = powf(volume, 2.0f) * (1.0f / powf(127.0f, 2.0f));
-		drawValue(0, 0);
-	}
-
-	uint8_t& volume;
-};
-
 class TunerMenu final : public AbstractMenu
 {
 public:
@@ -52,7 +23,6 @@ public:
 		proc_run = 0;
 		display_task->TunInit();
 		dsp_service_task->requestTunerCompressor(fromSwitch);
-		p_vol = 0.0f;
 		tuner_use = 1;
 		// SpectrumBuffsUpdate is inside the proc_run guard. Keep output muted.
 		proc_run = 1;
@@ -254,7 +224,7 @@ void MainMenu::tapChanged()
 {
 	if(!tap_fs_fl || showImpulse) return;
 	display_task->line_12x13_clean(35, 4, 54);
-	display_task->del_time_ind(35, 4, delay_time, 0);
+	display_task->del_time_ind(35, 4, presetRuntime(DL_MODULE)->descriptor->parameter[DelayStage::Time].value, 0);
 }
 
 void MainMenu::encoderPressed()
@@ -271,7 +241,7 @@ void MainMenu::encoderPressed()
 	tim9.enable();
 	if(quick)
 	{
-		showChild(new MasterVolumeMenu(masterVolume));
+		showChild(ModuleMenuFactory::createModuleMenu(this, &masterRuntime));
 		return;
 	}
 

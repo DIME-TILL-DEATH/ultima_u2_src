@@ -14,7 +14,11 @@
 #include "module.cc"
 #include "cabsim_config.cc"
 #include "processing/tone_stages.cc"
+#include "processing/output_stages.cc"
+#include "processing/volumestage.cc"
+#include "processing/effects.cc"
 #include "parameters.cc"
+#include "footswitch.cc"
 TPreset currentPreset;
 
 PowerAmpStage amp_stage;
@@ -22,7 +26,7 @@ GateStage gate_pres;
 CompressorStage compr;
 PhaserStage phaser_stage;
 FlangerStage flanger_stage;
-TModuleRuntime moduleRuntime[MAX_PRESET_MODULES], globalGateRuntime, metronomeRuntime;
+TModuleRuntime moduleRuntime[PRESET_RUNTIME_COUNT], globalGateRuntime, metronomeRuntime;
 
 // Model the higher-priority audio task waking up midway through preparation.
 struct PreemptedStage : AbstractStage
@@ -129,11 +133,11 @@ int main()
 	config.cab_vol = 85;
 	loadCabsimConfig(preset, config);
 	auto *delay = preset.module[9].parameter, *reverb = preset.module[8].parameter;
-	assert(preset.module[9].parameterCount == 15 && delay[14].value == 2730);
-	assert(delay[12].value == 5 && delay[13].value == 1 && delay[0].value == 1);
-	assert(!reverb[0].value && reverb[6].value == 17 && reverb[7].value == 43);
-	assert(!strcmp(reverb[6].name, "lpf") && !strcmp(reverb[7].name, "hpf"));
-	assert(reverb[12].value == 50 && reverb[13].value == 61);
+	assert(preset.module[9].parameterCount == 17 && delay[1].value == 2730);
+	assert(delay[12].value == 5 && delay[13].value == 1 && preset.module[11].parameter[0].value == EffectsStage::Delay);
+	assert(reverb[5].value == 17 && reverb[6].value == 43);
+	assert(!strcmp(reverb[5].name, "LPF") && !strcmp(reverb[6].name, "HPF"));
+	assert(reverb[10].value == 50 && reverb[11].value == 61);
 	assert(preset.module[6].parameter[1].value == 126 && preset.module[6].parameter[2].value == 85);
 	service.preparePreset();
 	drain();
@@ -162,8 +166,8 @@ int main()
 	config.d_tap_t = 4;
 	config.fx_type = 1;
 	loadCabsimConfig(preset, config);
-	assert(!delay[0].value && reverb[0].value);
-	assert(delay[14].value == 884 && delay[12].value == 4 && delay[13].value == 1);
+	assert(preset.module[11].parameter[0].value == EffectsStage::Reverb);
+	assert(delay[1].value == 884 && delay[12].value == 4 && delay[13].value == 1);
 	service.preparePreset();
 	drain();
 	service.applyReady();
@@ -233,9 +237,10 @@ int main()
 	auto globalAddress = parameterAddress(globalGateRuntime, GateStage::THRESHOLD);
 	auto sys = setParameter(globalAddress, 37);
 	assert(system_file.gat_thresh == 37);
-	preampStage.modulate(P::DriveLevel, 0.5f);
-	preampStage.applyModulation();
-	assert(od_volume == 0.5f && !p[P::DriveVolume].value);
+	assert(modulateParameter(PR_MODULE, P::DriveVolume, 90));
+	drain();
+	service.applyReady();
+	assert(od_volume == P::volume(90) && !p[P::DriveVolume].value);
 	drain();
 	service.applyReady();
 	assert(parameterApplied(edit) && parameterApplied(sys));
@@ -268,17 +273,16 @@ int main()
 		setParameter(parameterAddress(eq, EqStage::Q + i), 99 - int(i) * 49);
 	}
 	auto phaserOn = parameterAddress(*presetRuntime(PH_MODULE), 0);
-	assert(setParameter(phaserOn, 2).status == ParamStatus::OutOfRange);
-	assert(setParameter(phaserOn, 2, ParamSource::Footswitch).value == 1);
+	assert(setParameter(phaserOn, 3).status == ParamStatus::OutOfRange);
+	assert(setParameter(phaserOn, 2, ParamSource::Footswitch).value == 2);
 	assert(prog_data[offsetof(TCabsimConfig,phaz_on)] == 2);
-	preampStage.modulate(P::DriveLevel, 0.9f);
+	assert(modulateParameter(PR_MODULE, P::DriveVolume, 120));
 	TCabsimConfig fromFile{};
 	static_assert(sizeof(config) == 236);
 	memcpy(&fromFile, prog_data, 226);
 	bindPreset(fromFile);
 	drain();
 	service.applyReady();
-	preampStage.applyModulation();
 	assert(od_volume == P::volume(51) && pream_vol == P::volume(17));
 	for(unsigned modeId = 1; modeId <= 3; ++modeId)
 	{
@@ -292,5 +296,126 @@ int main()
 		assert(fields[EqStage::Gain+i].value == i * 7);
 		assert(fields[EqStage::Frequency+i].value == int(i) * 50 - 100);
 		assert(fields[EqStage::Q+i].value == 99 - int(i) * 49);
+	}
+
+	// Exercise all live fields through the same file projection as a 226-byte payload.
+	static_assert(d_tim_hi == offsetof(TCabsimConfig, d_tim_hi));
+	static_assert(d_tim_lo == offsetof(TCabsimConfig, d_tim_lo));
+	static_assert(fx_type == offsetof(TCabsimConfig, fx_type));
+	static_assert(er_on == offsetof(TCabsimConfig, er_on));
+	static_assert(del_ex_tap == offsetof(TCabsimConfig, del_ex_tap));
+	assert(currentPreset.moduleCount == MAX_PRESET_MODULES);
+	for(auto &r : moduleRuntime)
+	{
+		assert(r.stage && r.descriptor && presetRuntime(r.descriptor->type) == &r);
+		for(unsigned i = 0; i < r.descriptor->parameterCount; ++i)
+		{
+			const int offset = presetOffset(r.descriptor->type, i);
+			assert(offset >= 0 && offset < 226);
+			const auto &field = r.descriptor->parameter[i];
+			assert(field.value >= field.min && field.value <= field.max);
+		}
+	}
+	assert(phaser_stage.position == 2);
+	auto &dl = *presetRuntime(DL_MODULE);
+	auto &fx = *presetRuntime(FX_MODULE);
+	auto fxMode = parameterAddress(fx, 0);
+	auto time = parameterAddress(dl, DelayStage::Time);
+	assert(setParameter(time, 9).status == ParamStatus::OutOfRange);
+	assert(setParameter(time, 2731).status == ParamStatus::OutOfRange);
+	setParameter(fxMode, EffectsStage::OffReverb);
+	assert(!prog_data[er_on] && prog_data[fx_type]);
+	drain();
+	assert(!EffectsStage::ready());
+	service.applyReady();
+	assert(EffectsStage::ready() && !effectsStage.enabled() && effectsStage.reverb());
+	memrev[123] = 1;
+	setParameter(fxMode, EffectsStage::Delay);
+	setParameter(parameterAddress(dl, DelayStage::Source), 4);
+	assert(tap_ext_fl && prog_data[del_ex_tap] == 4);
+	setParameter(parameterAddress(dl, DelayStage::Source), 0);
+	assert(!tap_ext_fl);
+	const unsigned expected[] = {500,333,250,166,125,1000};
+	for(unsigned i = 0; i < 6; ++i)
+	{
+		setParameter(parameterAddress(dl, DelayStage::Division), i);
+		setTapTicks(1500);
+		assert(unsigned(dl.descriptor->parameter[DelayStage::Time].value) == expected[i]);
+		assert(unsigned((prog_data[d_tim_hi] << 8) | prog_data[d_tim_lo]) == expected[i]);
+		drain();
+		service.applyReady();
+		assert(delayMs == expected[i]);
+	}
+	assert(!memrev[123] && effectsStage.enabled() && !effectsStage.reverb());
+	setTapTicks(8190);
+	assert(dl.descriptor->parameter[DelayStage::Time].value == 2730);
+	setTapTicks(1);
+	assert(dl.descriptor->parameter[DelayStage::Time].value == 10);
+	auto &level = *presetRuntime(PRESET_LEVEL_MODULE);
+	setParameter(parameterAddress(level, VolumeStage::LEVEL), 64);
+	auto &cab = *presetRuntime(IR_MODULE);
+	setParameter(parameterAddress(cab, CabStage::ENABLED), 1);
+	setParameter(parameterAddress(cab, CabStage::MIX), 126);
+	drain();
+	service.applyReady();
+	assert(presetLevel.blockGain(false) == VolumeStage::scale(64));
+	assert(presetLevel.blockGain(true) == 0);
+	auto masterLevel = parameterAddress(masterRuntime, VolumeStage::LEVEL);
+	assert(!masterLevel.generation && masterRuntime.descriptor->parameter[0].value == 127);
+	auto masterChange = setParameter(masterLevel, 97);
+	drain();
+	service.applyReady();
+	assert(parameterApplied(masterChange) && masterOutput.blockGain(false) == VolumeStage::scale(97));
+	assert(prog_data[pres_lev] == 64 && presetLevel.blockGain(false) == VolumeStage::scale(64));
+	float cabSamples[AbstractStage::audioBlockSize] = {0.5f};
+	cabinet.process(cabSamples, nullptr);
+	assert(cabSamples[0] == 0.5f);
+	assert(FilterStage::frequency(false, 195) == 1000.f);
+	assert(FilterStage::frequency(true, 0) == 20.f);
+	assert(FilterStage::frequency(true, 255) == 1000.f);
+
+	// Temporary sources share the setter and cannot overwrite one another on release.
+	for(unsigned i = 0; i < 6; ++i)
+	{
+		prog_data[ex_pr_lo + 2*i] = 127;
+		prog_data[ex_pr_hi + 2*i] = 1;
+	}
+	applyExpression(true, 0);
+	drain();
+	service.applyReady();
+	assert(presetLevel.blockGain(false) == 1 && prog_data[pres_lev] == 64);
+	auto &power = *presetRuntime(PA_MODULE);
+	assert(power.expressionMask == 14 && pre.expressionMask == 12);
+	applyExpression(true, 127);
+	assert(power.modulation[PowerAmpStage::MASTER] == 1);
+	auto master = parameterAddress(power, PowerAmpStage::MASTER);
+	auto fs = setParameter(master, 88, ParamSource::SwitchModulation);
+	applyExpression(false, 127);
+	drain();
+	service.applyReady();
+	assert(parameterApplied(fs) && !pre.modulationMask);
+	assert(presetLevel.blockGain(false) == VolumeStage::scale(64));
+	releaseParameter(PA_MODULE, PowerAmpStage::MASTER);
+	assert(!power.modulationMask && !parameterApplied(fs));
+	assert(!modulateParameter(PA_MODULE, PowerAmpStage::PRESENCE, 128));
+	prog_data[sel_pres] = prog_data[sel_ph] = prog_data[sel_amp_sl] = 3;
+	prog_data[Presenc] = 1;
+	prog_data[Phaz] = 3;
+	prog_data[Amp_slave] = 10;
+	prog_data[Amp_slave+1] = 87;
+	const auto savedLevel = prog_data[amp_slave];
+	controll_run(3, 0);
+	assert(!prog_data[phaz_on] && !prog_data[pr_on]);
+	controll_run(3, 1);
+	drain();
+	service.applyReady();
+	assert(phaser_stage.position == 2 && prog_data[pr_on] && amp_stage.m_presenceEnabled);
+	assert(power.modulation[PowerAmpStage::LEVEL] == 87 && prog_data[amp_slave] == savedLevel);
+	for(auto &item : assignments)
+	{
+		assert(item.owner < pdCount && item.value < pdCount);
+		if(item.value == Tu) continue;
+		auto *r = presetRuntime(item.type);
+		assert(r && item.field < r->descriptor->parameterCount);
 	}
 }

@@ -1,3 +1,6 @@
+#include "processing/effects.h"
+#include "processing/output_stages.h"
+#include "processing/volumestage.h"
 #include <stddef.h>
 #include "processing/tone_stages.h"
 #include "cabsim_config.h"
@@ -13,96 +16,10 @@
 
 #include "module.h"
 
-static void setParameterValue(TModuleDescriptor& module, uint8_t index, int16_t value)
-{
-	if (index >= module.parameterCount)
-	{
-		return;
-	}
-	module.parameter[index].value = value;
-}
-
-static void applyCabValues(TModuleDescriptor& module, const TCabsimConfig& config)
-{
-	setParameterValue(module, 0, config.cab_on ? 1 : 0);
-	setParameterValue(module, 1, config.ir_mix);
-	setParameterValue(module, 2, config.cab_vol);
-}
-
-static void applyReverbValues(TModuleDescriptor& module, const TCabsimConfig& config)
-{
-	setParameterValue(module, 0, config.er_on && config.fx_type);
-	setParameterValue(module, 1, config.r_vol);
-	setParameterValue(module, 2, config.r_typ);
-	setParameterValue(module, 3, config.r_time);
-	setParameterValue(module, 4, config.r_size);
-	setParameterValue(module, 5, config.r_dump);
-	setParameterValue(module, 6, config.r_lp);
-	setParameterValue(module, 7, config.r_hp);
-	setParameterValue(module, 8, config.r_det);
-	setParameterValue(module, 9, config.r_diff);
-	setParameterValue(module, 10, config.r_pre);
-	setParameterValue(module, 11, config.rev_tail);
-	setParameterValue(module, 12, config.rev_fed);
-	setParameterValue(module, 13, config.rev_nofed);
-}
-
-static void applyDelayValues(TModuleDescriptor& module, const TCabsimConfig& config)
-{
-	setParameterValue(module, 0, config.er_on && !config.fx_type);
-	setParameterValue(module, 1, config.d_vol);
-	setParameterValue(module, 2, config.d_fed);
-	setParameterValue(module, 3, config.d_lp);
-	setParameterValue(module, 4, config.d_hp);
-	setParameterValue(module, 5, config.d_pan);
-	setParameterValue(module, 6, config.dp_vol);
-	setParameterValue(module, 7, config.dp_pan);
-	setParameterValue(module, 8, config.dp_d);
-	setParameterValue(module, 9, config.d_mod);
-	setParameterValue(module, 10, config.d_ra);
-	setParameterValue(module, 11, config.d_dir);
-	setParameterValue(module, 12, config.d_tap_t);
-	setParameterValue(module, 13, config.d_tail);
-	const int ms = (config.d_tim_hi << 8) | config.d_tim_lo;
-	const auto &time = module.parameter[14];
-	setParameterValue(module, 14, ms < time.min ? time.min : ms > time.max ? time.max : ms);
-}
-
-static void addModule(TPreset& preset, const TModuleDescriptor& module)
-{
-	if (preset.moduleCount >= MAX_PRESET_MODULES)
-	{
-		return;
-	}
-
-	preset.module[preset.moduleCount++] = module;
-}
-
 extern PowerAmpStage amp_stage;
-
-static void addCab(TPreset& preset, uint8_t moduleId, const TCabsimConfig& config)
-{
-	TModuleDescriptor cab = makeCabModule(moduleId, 0, MONO_CHANNEL);
-	applyCabValues(cab, config);
-	addModule(preset, cab);
-}
 
 extern GateStage gate_pres;
 extern CompressorStage compr;
-static void addReverb(TPreset& preset, uint8_t moduleId, const TCabsimConfig& config)
-{
-	TModuleDescriptor rev = makeReverbModule(moduleId, 0, MONO_CHANNEL);
-	applyReverbValues(rev, config);
-	addModule(preset, rev);
-}
-
-static void addDelay(TPreset& preset, uint8_t moduleId, const TCabsimConfig& config)
-{
-	TModuleDescriptor del = makeDelayModule(moduleId, 0, MONO_CHANNEL);
-	applyDelayValues(del, config);
-	addModule(preset, del);
-}
-
 extern PhaserStage phaser_stage;
 extern FlangerStage flanger_stage;
 // File offsets are shared by decoding and encoding. Signed fields use two's complement.
@@ -112,6 +29,44 @@ int presetOffset(TModuleType type, unsigned field)
 #define FIELD(name) offsetof(TCabsimConfig, name)
 	switch(type)
 	{
+		case RV_MODULE:
+		{
+			static constexpr uint8_t bytes[] = {
+				FIELD(r_vol), FIELD(r_typ), FIELD(r_time), FIELD(r_size), FIELD(r_dump),
+				FIELD(r_lp), FIELD(r_hp), FIELD(r_det), FIELD(r_diff), FIELD(r_pre),
+				FIELD(rev_fed), FIELD(rev_nofed), FIELD(rev_tail),
+			};
+			return field < sizeof(bytes) ? bytes[field] : -1;
+		}
+		case DL_MODULE:
+		{
+			static constexpr uint8_t bytes[] = {
+				FIELD(d_vol), FIELD(d_tim_lo), FIELD(d_fed), FIELD(d_lp), FIELD(d_hp),
+				FIELD(d_pan), FIELD(dp_vol), FIELD(dp_pan), FIELD(dp_d), FIELD(d_mod),
+				FIELD(d_ra), FIELD(d_dir), FIELD(d_tap_t), FIELD(d_tail), FIELD(del_ex_tap),
+				FIELD(ear_del_vol), FIELD(ear_del_size),
+			};
+			return field < sizeof(bytes) ? bytes[field] : -1;
+		}
+		case FX_MODULE:
+		{
+			static constexpr uint8_t bytes[] = {
+				FIELD(er_on),
+			};
+			return field < sizeof(bytes) ? bytes[field] : -1;
+		}
+		case IR_MODULE:
+		{
+			static constexpr uint8_t bytes[] = {FIELD(cab_on), FIELD(ir_mix), FIELD(cab_vol)};
+			return field < sizeof(bytes) ? bytes[field] : -1;
+		}
+		case FT_MODULE:
+		{
+			static constexpr uint8_t bytes[] = {FIELD(lop_on), FIELD(lop), FIELD(hip_on), FIELD(hip)};
+			return field < sizeof(bytes) ? bytes[field] : -1;
+		}
+		case PRESET_LEVEL_MODULE:
+			return field == VolumeStage::LEVEL ? FIELD(pres_lev) : -1;
 		case PR_MODULE:
 		{
 			static constexpr uint8_t bytes[] = {
@@ -137,7 +92,7 @@ int presetOffset(TModuleType type, unsigned field)
 		case PA_MODULE:
 		{
 			static constexpr uint8_t bytes[] = {
-				FIELD(amp_on), FIELD(a_vol), FIELD(presen_vol), FIELD(amp_slave), FIELD(a_t),
+				FIELD(amp_on), FIELD(a_vol), FIELD(presen_vol), FIELD(amp_slave), FIELD(a_t), FIELD(pr_on),
 			};
 			return field < sizeof(bytes) ? bytes[field] : -1;
 		}
@@ -179,8 +134,9 @@ int presetOffset(TModuleType type, unsigned field)
 
 static void bindModule(TPreset &preset, TModuleDescriptor module, AbstractStage &stage, const TCabsimConfig &config)
 {
-	const unsigned slot = preset.moduleCount;
-	if(slot >= MAX_PRESET_MODULES) return;
+	const bool volume = module.type == PRESET_LEVEL_MODULE;
+	const unsigned slot = volume ? MAX_PRESET_MODULES : preset.moduleCount;
+	if(!volume && slot >= MAX_PRESET_MODULES) return;
 	const auto *bytes = reinterpret_cast<const unsigned char*>(&config);
 	for(unsigned i = 0; i < module.parameterCount; ++i)
 	{
@@ -188,10 +144,14 @@ static void bindModule(TPreset &preset, TModuleDescriptor module, AbstractStage 
 		const int offset = presetOffset(module.type, i);
 		if(offset < 0) continue;
 		int value = p.min < 0 ? int(int8_t(bytes[offset])) : int(bytes[offset]);
+		if(module.type == DL_MODULE && i == DelayStage::Time) value |= config.d_tim_hi << 8;
+		if(module.type == FX_MODULE)
+			value = EffectsStage::mode(config.er_on || config.FX == 2 || config.FX_typ, config.fx_type);
 		p.value = value < p.min ? p.min : value > p.max ? p.max : value;
 	}
-	addModule(preset, module);
-	moduleRuntime[slot].descriptor = &preset.module[slot];
+	auto &destination = volume ? preset.presetVolume : preset.module[preset.moduleCount++];
+	destination = module;
+	moduleRuntime[slot].descriptor = &destination;
 	moduleRuntime[slot].stage = &stage;
 }
 void loadCabsimConfig(TPreset& preset, const TCabsimConfig& config)
@@ -205,8 +165,9 @@ void loadCabsimConfig(TPreset& preset, const TCabsimConfig& config)
 
 	uint8_t moduleId = 0;
 
-	for(uint8_t i=0; i<MAX_PRESET_MODULES; i++)
+	for(uint8_t i=0; i<PRESET_RUNTIME_COUNT; i++)
 	{
+		moduleRuntime[i].expressionMask = moduleRuntime[i].modulationMask = 0;
 		moduleRuntime[i].stage = nullptr;
 		moduleRuntime[i].descriptor = nullptr;
 	}
@@ -217,8 +178,11 @@ void loadCabsimConfig(TPreset& preset, const TCabsimConfig& config)
 	bindModule(preset, makeFlangerModule(moduleId++, 0, MONO_CHANNEL), flanger_stage, config);
 	bindModule(preset, makePreampModule(moduleId++, 0, MONO_CHANNEL), preampStage, config);
 	bindModule(preset, makeAmpModule(moduleId++, 0, MONO_CHANNEL), amp_stage, config);
-	addCab(preset, moduleId++, config);
+	bindModule(preset, makeCabModule(moduleId++, 0, MONO_CHANNEL), cabinet, config);
 	bindModule(preset, makeEqModule(moduleId++, 0, MONO_CHANNEL), eqStage, config);
-	addReverb(preset, moduleId++, config);
-	addDelay(preset, moduleId++, config);
+	bindModule(preset, makeReverbModule(moduleId++, 0, MONO_CHANNEL), reverbStage, config);
+	bindModule(preset, makeDelayModule(moduleId++, 0, MONO_CHANNEL), delayStage, config);
+	bindModule(preset, makeFilterModule(moduleId++), filters, config);
+	bindModule(preset, makeEffectsModule(moduleId++), effectsStage, config);
+	bindModule(preset, makePresetLevelModule(MAX_PRESET_MODULES), presetLevel, config);
 }

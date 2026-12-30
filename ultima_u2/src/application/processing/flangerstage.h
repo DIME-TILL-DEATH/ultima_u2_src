@@ -6,6 +6,7 @@
 class FlangerStage : public AbstractStage
 {
 public:
+	uint8_t position = 0;
 	FlangerStage();
 	~FlangerStage() {};
 
@@ -28,7 +29,7 @@ public:
 private:
 	struct
 	{
-		bool enabled;
+		uint8_t position;
 		float mix, rate, width, delay, feedback, hpf;
 		uint8_t type;
 	} pending{};

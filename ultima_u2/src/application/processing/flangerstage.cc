@@ -83,7 +83,7 @@ void FlangerStage::process(float* sampleL, float* sampleR)
 
 void FlangerStage::prepareParams(const TModuleDescriptor &module, uint32_t mask)
 {
-	if(mask & (1u << ENABLED)) pending.enabled = module.parameter[ENABLED].value != 0;
+	if(mask & (1u << ENABLED)) pending.position = module.parameter[ENABLED].value;
 	if(mask & (1u << MIX)) pending.mix = module.parameter[MIX].value * (1.0f / 127.0f);
 	if(mask & (1u << TYPE)) pending.type = module.parameter[TYPE].value;
 	if(mask & (1u << RATE)) pending.rate = powf(module.parameter[RATE].value, 2.0f) * (0.0001f / powf(127.0f, 2.0f));
@@ -95,7 +95,8 @@ void FlangerStage::prepareParams(const TModuleDescriptor &module, uint32_t mask)
 
 void FlangerStage::applyParams(uint32_t mask)
 {
-	m_enabled = pending.enabled;
+	position = pending.position;
+	m_enabled = position != 0;
 	m_mix = pending.mix;
 	m_type = pending.type;
 	m_rate = pending.rate;

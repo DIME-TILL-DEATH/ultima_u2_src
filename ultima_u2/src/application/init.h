@@ -71,14 +71,12 @@ extern uint8_t encoder_but_dub_long;
 extern uint8_t edit_but;
 extern uint8_t enc_but_fl;
 extern float pream_vol;
-extern float p_vol;
 extern float rev_vol;
 extern float mute_mas;
 extern uint8_t fs_but;
 extern uint8_t fs_fl;
 extern volatile uint8_t m_vol_fl;
 //extern uint8_t condish;
-extern float cab_volume;
 extern const uint8_t eq_list[][10];
 extern uint32_t ind_in_p[];
 extern uint32_t ind_out_l[];
@@ -88,8 +86,6 @@ extern const uint8_t prog_init[];
 extern float coef_cab[];
 extern int16_t *del_buf;
 extern float tail_vol;
-extern uint16_t delay_time;
-extern float mas_v;
 extern uint32_t ear_point;
 extern float ear_mem[];
 extern float rev_n;
@@ -103,7 +99,6 @@ extern uint8_t tap_fs_fl;
 extern uint32_t tap_temp;
 extern uint32_t tap_temp1;
 extern uint32_t tap_temp2;
-extern uint32_t tap_global;
 //extern uint8_t eq_num;
 extern uint8_t foot_but_fl;
 extern uint8_t f_sw_sel;
@@ -124,228 +119,37 @@ void del_param(uint32_t val);
 void SetHPF_d(float fCut);
 void SetLPF_d(float fCut);
 void rever_par(uint32_t val);
-void rev_init(void);
+void rev_init(unsigned type, unsigned size);
 
 void path_fold(emb_string &path);
 void para_com(uint8_t num, int8_t val);
 void adc_init(void);
 void adc_contr_init(void);
-void adc_proc(void);
-uint8_t tap_temp_global(void);
+void tap_temp_global(void);
 
-inline int16_t enc_speed_inc(int16_t data, int16_t max)
+inline int16_t encoderStep(int16_t value, int16_t bound, int direction, int fastest, int step = 1)
 {
 	tim6.disable();
-	if(tim6.update_interrupt_flag())
-		data = data + 1;
-	else
+	int count = 1;
+	if(!tim6.update_interrupt_flag())
 	{
-		if(tim6.counter > 0x3fff)
-			data += 1;
-		else
-		{
-			if(tim6.counter > 0x1fff)
-			{
-				if(data < (max - 1))
-					data += 2;
-				else
-					data += 1;
-			}
-			else
-			{
-				if(tim6.counter > 0xfff)
-				{
-					if(data < (max - 3))
-						data += 4;
-					else
-						data += 1;
-				}
-				else
-				{
-					if(tim6.counter > 0x7ff)
-					{
-						if(data < (max - 7))
-							data += 8;
-						else
-							data += 1;
-					}
-					else
-					{
-						if(data < (max - 9))
-							data += 10;
-						else
-							data += 1;
-					}
-				}
-			}
-		}
+		const auto ticks = tim6.counter;
+		if(ticks <= 0x7ff) count = fastest;
+		else if(ticks <= 0xfff) count = 8;
+		else if(ticks <= 0x1fff) count = 4;
+		else if(ticks <= 0x3fff) count = 2;
 	}
 	tim6.counter = 0;
 	tim6.update_interrupt_flag_clear();
 	tim6.enable();
-	return data;
+	int remaining = (bound - value) * direction;
+	if(remaining <= 0) return value;
+	if(count * step > remaining) count = 1;
+	return step > remaining ? bound : value + direction * count * step;
 }
 
-inline uint16_t enc_speed_dec(int16_t data, int16_t min)
-{
-	tim6.disable();
-	if(tim6.update_interrupt_flag())
-		data -= 1;
-	else
-	{
-		if(tim6.counter > 0x3fff)
-			data -= 1;
-		else
-		{
-			if(tim6.counter > 0x1fff)
-			{
-				if(data > (min + 1))
-					data -= 2;
-				else
-					data -= 1;
-			}
-			else
-			{
-				if(tim6.counter > 0xfff)
-				{
-					if(data > (min + 3))
-						data -= 4;
-					else
-						data -= 1;
-				}
-				else
-				{
-					if(tim6.counter > 0x7ff)
-					{
-						if(data > (min + 7))
-							data -= 8;
-						else
-							data -= 1;
-					}
-					else
-					{
-						if(data > (min + 9))
-							data -= 10;
-						else
-							data -= 1;
-					}
-				}
-			}
-		}
-	}
-	tim6.counter = 0;
-	tim6.update_interrupt_flag_clear();
-	tim6.enable();
-	return data;
-}
-
-inline void del_time_inc(void)
-{
-	if(delay_time < 2730)
-	{
-		if(tim6.update_interrupt_flag())
-			delay_time++;
-		else
-		{
-			if(tim6.counter > 0x1fff)
-			{
-				if(delay_time < 2720)
-					delay_time += 10;
-				else
-					delay_time++;
-			}
-			else
-			{
-				if(tim6.counter > 0xfff)
-				{
-					if(delay_time < 2700)
-						delay_time += 30;
-					else
-						delay_time++;
-				}
-				else
-				{
-					if(tim6.counter > 0x7ff)
-					{
-						if(delay_time < 2670)
-							delay_time += 60;
-						else
-							delay_time++;
-					}
-					else
-					{
-						if(delay_time < 2610)
-							delay_time += 100;
-						else
-							delay_time++;
-					}
-				}
-			}
-		}
-		display_task->del_time_ind(60, 1, delay_time, 1);
-		tim6.counter = 0;
-		tim6.update_interrupt_flag_clear();
-		tim6.enable();
-		prog_data[d_tim_lo] = delay_time & 0xff;
-		prog_data[d_tim_hi] = delay_time >> 8;
-		del_param(12 | prog_data[d_tim_hi] << 8);
-		del_param(13 | prog_data[d_tim_lo] << 8);
-	}
-}
-
-inline void del_time_dec(void)
-{
-	if(delay_time > 10)
-	{
-		if(tim6.update_interrupt_flag())
-			delay_time--;
-		else
-		{
-			if(tim6.counter > 0x1fff)
-			{
-				if(delay_time > 20)
-					delay_time -= 10;
-				else
-					delay_time--;
-			}
-			else
-			{
-				if(tim6.counter > 0xfff)
-				{
-					if(delay_time > 40)
-						delay_time -= 30;
-					else
-						delay_time--;
-				}
-				else
-				{
-					if(tim6.counter > 0x7ff)
-					{
-						if(delay_time > 70)
-							delay_time -= 60;
-						else
-							delay_time--;
-					}
-					else
-					{
-						if(delay_time > 110)
-							delay_time -= 100;
-						else
-							delay_time--;
-					}
-				}
-			}
-		}
-		display_task->del_time_ind(60, 1, delay_time, 1);
-		tim6.counter = 0;
-		tim6.update_interrupt_flag_clear();
-		tim6.enable();
-		prog_data[d_tim_lo] = delay_time & 0xff;
-		prog_data[d_tim_hi] = delay_time >> 8;
-		del_param(12 | prog_data[d_tim_hi] << 8);
-		del_param(13 | prog_data[d_tim_lo] << 8);
-	}
-}
+inline int16_t enc_speed_inc(int16_t data, int16_t max) { return encoderStep(data, max, 1, 10); }
+inline int16_t enc_speed_dec(int16_t data, int16_t min) { return encoderStep(data, min, -1, 10); }
 
 extern float a_a;
 extern float b_b;
@@ -408,24 +212,7 @@ inline float sound_amp(const float sample, const float gain)
 		return -fast_expf(gain * vdt::fast_logf(-sample));
 }
 
-inline void revmem_clean(void)
-{
-	float *revmembuf;
-	for(uint32_t i = 0;i < pre_size;i++)
-		ear_mem[i] = 0.0f;
-	if(prog_data[r_typ])
-	{
-		revmembuf = (float*) memrev;
-		for(uint32_t i = 0;i < 65536;i++)
-			*revmembuf++ = 0.0f;
-	}
-	else
-	{
-		int16_t *delmembuf = (int16_t*) del_buf;
-		for(uint32_t i = 0;i < 131072;i++)
-			*delmembuf++ = 0;
-	}
-}
+void revmem_clean();
 
 inline void select_unused_pin(uint8_t swd)
 {

@@ -4,52 +4,29 @@
 #include "processing/tone_stages.h"
 #include "preset_io.h"
 #include "screens.h"
-#include "panellistmenu.h"
-#include "format.h"
+#include "paramlistmenu.h"
+#include "listmenuparams/realparam.h"
 
 const uint8_t eq_list[][10] = { "Equalizer", "Position" };
 
 namespace
 {
-class EqBandMenu final : public PanelListMenu
+AbstractMenu *bandMenu(AbstractMenu *parent, TModuleRuntime &runtime, unsigned band)
 {
-public:
-	EqBandMenu(TModuleRuntime &runtime, uint8_t band) : PanelListMenu(2, 0), runtime(runtime), band(band) {}
-
-private:
-	TModuleRuntime &runtime;
-	const uint8_t band;
-
-	const char* label(uint8_t index) const override { return index ? "Bandwidth(Q)" : "Frequency"; }
-
-	void drawValue(uint8_t index, uint8_t row) override
-	{
-		emb_string text;
-		if(index)
-		{
-			display_task->line_5x7_clean(80, 1, "    ");
-			emb_printf::sprintf(text, "%1.1", (runtime.descriptor->parameter[EqStage::Q + band].value + 100.0f) * 0.1f + 0.11f);
-			display_task->line_5x7(80, 1, text.c_str(), 0);
-		}
-		else
-		{
-			display_task->line_5x7_clean(74, 0, "     ");
-			emb_printf::sprintf(text, "%1", (uint16_t)EqStage::hz(band, runtime.descriptor->parameter[EqStage::Frequency + band].value));
-			display_task->line_5x7(74, 0, text.c_str(), 0);
-			display_task->line_5x7(115, 0, "Hz", 0);
-		}
-	}
-
-	void adjust(bool increase) override
-	{
-		const unsigned field = (selected() ? EqStage::Q : EqStage::Frequency) + band;
-		const auto &p = runtime.descriptor->parameter[field];
-		if(increase ? p.value >= p.max : p.value <= p.min) return;
-		int next = increase ? enc_speed_inc(p.value, p.max) : enc_speed_dec(p.value, p.min);
-		setParameter(parameterAddress(runtime, field), next);
-		drawValue(selected(), selected());
-	}
-};
+	auto *menu = new ModuleMenu(parent, MENU_ABSTRACT, &runtime);
+	auto *p = runtime.descriptor->parameter;
+	auto *frequency = new RealParam(p + EqStage::Frequency + band);
+	frequency->setDisplayPosition(74);
+	frequency->setDisplayBounds(EqStage::hz(band, frequency->minValue()), EqStage::hz(band, frequency->maxValue()));
+	frequency->setDisplayPrecision(0);
+	frequency->setUnits("Hz", 2);
+	auto *q = new RealParam(p + EqStage::Q + band);
+	q->setDisplayPosition(80);
+	q->setDisplayBounds(0.11f, 20.01f);
+	BaseParam *rows[] = {frequency, q};
+	menu->setParams(rows, 2);
+	return menu;
+}
 
 class EqualizerMenu final : public AbstractMenu
 {
@@ -92,7 +69,7 @@ public:
 	{
 		if(cursor < 2) return;
 		editing = false;
-		showChild(new EqBandMenu(runtime, cursor - 2));
+		showChild(bandMenu(this, runtime, cursor - 2));
 	}
 
 private:

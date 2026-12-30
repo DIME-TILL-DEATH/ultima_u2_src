@@ -1,3 +1,7 @@
+#include <initializer_list>
+#include "processing/audio_process.h"
+#include "processing/output_stages.h"
+#include "processing/powerampstage.h"
 #include "preset_io.h"
 #include "processing/tone_stages.h"
 #include "footswitch.h"
@@ -5,629 +9,161 @@
 #include "gui.h"
 #include "init.h"
 
+#include "processing/effects.h"
+#include "processing/volumestage.h"
+
+using P = PreampStage;
+using PA = PowerAmpStage;
+
+const char* const toggle[] = { "Off Off", "Off On ", "On  Off" };
+const char* const position[] = { "Off Off", "Off Pre", "Pre Off", "Off Pst", "Pst Off" };
+const char* const models[] = { "Off Off", " 1   2 ", " 1   3 ", " 2   1 ", " 3   1 ", " 2   3 ", " 3   2 " };
+const char* const effects[] = { "Off Off", "DL  RV ", "RV  DL " };
+const char* const preamps[] =
+{
+	"Off Off", "Off CL ", "CL  Off", "Off CR ", "CR  Off", "Off LD ", "LD  Off",
+	"CL  CR ", "CR  CL ", "CL  LD ", "LD  CL ", "CR  LD ", "LD  CR"
+};
+
+const Assignment assignments[] =
+{
+	{ "NG", Ng, sel_ng, NG_MODULE, 0, toggle, 3 },
+	{ "NG THR", Ng_th, sel_ng_th, NG_MODULE, 1 },
+	{ "CM", Compres, sel_compr, CM_MODULE, 0, toggle, 3 },
+	{ "PH", Phaz, sel_ph, PH_MODULE, 0, position, 5 },
+	{ "FL", Flang, sel_fl, FL_MODULE, 0, position, 5 },
+	{ "PR Type", Pr, sel_pr, PR_MODULE, P::Mode, preamps, 13 },
+	{ "PR Model", reamp_mod_, sel_preamp_mod_, PR_MODULE, P::Model, models, 7 },
+	{ "PR CL Gain", Preampgain, sel_cl_gain, PR_MODULE, P::Clean + P::Gain },
+	{ "PR CL Volum", Cl_volum, sel_cl_vol, PR_MODULE, P::CleanVolume },
+	{ "PR CL Low", Pr_low, sel_cl_low, PR_MODULE, P::Clean + P::Low },
+	{ "PR CL Mid ", Pr_mid, sel_cl_mid, PR_MODULE, P::Clean + P::Mid },
+	{ "PR CL High ", Pr_hi, sel_cl_hi, PR_MODULE, P::Clean + P::High },
+	{ "PR CR Gain", Cranch_gain, sel_cr_gain, PR_MODULE, P::Crunch + P::Gain },
+	{ "PR CR Volum", Od_vol, sel_dr_vol, PR_MODULE, P::DriveVolume },
+	{ "PR CR Low", Od_low, sel_dr_low, PR_MODULE, P::Crunch + P::Low },
+	{ "PR CR Mid ", Od_mid, sel_dr_mid, PR_MODULE, P::Crunch + P::Mid },
+	{ "PR CR High ", Od_hi, sel_dr_hi, PR_MODULE, P::Crunch + P::High },
+	{ "PR LD Gain", Lid_gain, sel_lid_gain, PR_MODULE, P::Lead + P::Gain },
+	{ "PR LD Volum", Lid_vol, sel_lid_vol, PR_MODULE, P::DriveVolume },
+	{ "PR LD Low", Lid_low, sel_lid_low, PR_MODULE, P::Lead + P::Low },
+	{ "PR LD Mid ", Lid_mid, sel_lid_mid, PR_MODULE, P::Lead + P::Mid },
+	{ "PR LD High ", Lid_hig, sel_lid_hig, PR_MODULE, P::Lead + P::High },
+	{ "PA", Amp, sel_amp, PA_MODULE, 0, toggle, 3 },
+	{ "PA Volume", Amp_volum, sel_amp_vol, PA_MODULE, PA::MASTER },
+	{ "PA Slave", Amp_slave, sel_amp_sl, PA_MODULE, PA::LEVEL },
+	{ "PA Presnc ", Amp_presence, sel_amp_pres, PA_MODULE, PA::PRESENCE },
+	{ "IR CabSim", Cab, sel_cabsim, IR_MODULE, 0, toggle, 3 },
+	{ "EQ", Equa, sel_eq, EQ_MODULE, 0, toggle, 3 },
+	{ "LPF", LPF, sel_lopass, FT_MODULE, FilterStage::LP_SLOPE, toggle, 3 },
+	{ "HPF", HPF, sel_hipass, FT_MODULE, FilterStage::HP_SLOPE, toggle, 3 },
+	{ "Presence", Presenc, sel_pres, PA_MODULE, PA::PRESENCE_ENABLED, toggle, 3 },
+	{ "DL/RV", FX, sel_eff, FX_MODULE, 0, toggle, 3 },
+	{ "DL/RV Type", FX_typ, sel_eff_t, FX_MODULE, 0, effects, 3 },
+	{ "DL Volume", Del_volume, sel_del_v, DL_MODULE, DelayStage::Volume },
+	{ "ER Volume", Ear_volume, set_ear_v, DL_MODULE, DelayStage::EarlyVolume },
+	{ "RV Volume", Rev_volume, sel_rev_v, RV_MODULE, ReverbStage::Volume },
+	{ "Tuner", Tu, sel_tu, UNKNOWN_MODULE, 0, toggle, 2 }
+};
+
 namespace
 {
-void switchModule(TModuleType type, int value)
+struct Target { TModuleType type; unsigned field; };
+constexpr Target pedalTargets[] = {
+	{PRESET_LEVEL_MODULE, VolumeStage::LEVEL}, {PR_MODULE, P::CleanVolume}, {PR_MODULE, P::DriveVolume},
+	{PA_MODULE, PA::MASTER}, {PA_MODULE, PA::LEVEL}, {PA_MODULE, PA::PRESENCE}
+};
+
+void selectValue(const Assignment &item, int value)
 {
-	if(auto *runtime = presetRuntime(type))
-		setParameter(parameterAddress(*runtime, 0), value, ParamSource::Footswitch);
-}
+	if(auto *r = presetRuntime(item.type))
+		setParameter(parameterAddress(*r, item.field), value, ParamSource::Footswitch);
 }
 
-bool controll_run(uint8_t f_sw_sel, uint8_t fs_but)
+void applySwitch(const Assignment &item, bool pressed)
 {
-	for(uint8_t i = 0;i < 38;i++)
+	unsigned action = prog_data[item.value];
+	if(!item.options)
 	{
-		switch(i)
+		auto *r = presetRuntime(item.type);
+		if(!r || !(action || prog_data[item.value+1])) return;
+		const auto &p = r->descriptor->parameter[item.field];
+		modulateParameter(item.type, item.field, prog_data[item.value + pressed] + p.min);
+		return;
+	}
+	if(!action || action >= item.count) return;
+	const bool enabled = action & 1 ? pressed : !pressed;
+	switch(item.value)
+	{
+		case Pr:
 		{
-		case 0:
-			if(prog_data[sel_pr] == f_sw_sel)
-			{
-				static constexpr uint8_t pairs[][2] = {
-					{0,1}, {1,0}, {0,2}, {2,0}, {0,3}, {3,0},
-					{1,2}, {2,1}, {1,3}, {3,1}, {2,3}, {3,2}
-				};
-				unsigned action = prog_data[Pr];
-				if(action && action <= sizeof(pairs)/sizeof(*pairs))
-					switchModule(PR_MODULE, pairs[action-1][fs_but != 0]);
-			}
-			break;
-		case 2:
-			if(prog_data[sel_cl_vol] == f_sw_sel)
-			{
-				if(prog_data[Cl_volum] || prog_data[Cl_volum_])
-				{
-					if(fs_but)
-						preampStage.modulate(PreampStage::CleanLevel, (prog_data[Cl_volum_] * prog_data[Cl_volum_]) * 6.2000124000248e-5);
-					else
-						preampStage.modulate(PreampStage::CleanLevel, (prog_data[Cl_volum] * prog_data[Cl_volum]) * 6.2000124000248e-5);
-				}
-			}
-			break;
-		case 3:
-			if(prog_data[sel_dr_vol] == f_sw_sel)
-			{
-				if(prog_data[Od_vol] || prog_data[Od_vol_])
-				{
-					if(fs_but)
-						preampStage.modulate(PreampStage::DriveLevel, (prog_data[Od_vol_] * prog_data[Od_vol_]) * 6.2000124000248e-5);
-					else
-						preampStage.modulate(PreampStage::DriveLevel, (prog_data[Od_vol] * prog_data[Od_vol]) * 6.2000124000248e-5);
-				}
-			}
-			break;
-		case 4:
-			if(prog_data[sel_cl_low] == f_sw_sel)
-			{
-				if(prog_data[Pr_low] || prog_data[Pr_low_])
-				{
-					int8_t temp = (int8_t) prog_data[Pr_low_] - 64;
-//					if(fs_but)
-//						pre_param(0, coeff_preamp, temp);
-//					else
-//					{
-//						temp = (int8_t) prog_data[Pr_low] - 64;
-//						pre_param(0, coeff_preamp, temp);
-//					}
-				}
-			}
-			break;
-		case 5:
-			if(prog_data[sel_cl_mid] == f_sw_sel)
-			{
-				if(prog_data[Pr_mid] || prog_data[Pr_mid_])
-				{
-					int8_t temp = (int8_t) prog_data[Pr_mid_] - 64;
-//					if(fs_but)
-//						pre_param(1, coeff_preamp, temp);
-//					else
-//					{
-//						temp = (int8_t) prog_data[Pr_mid] - 64;
-//						pre_param(1, coeff_preamp, temp);
-//					}
-				}
-			}
-			break;
-		case 6:
-			if(prog_data[sel_cl_hi] == f_sw_sel)
-			{
-				if(prog_data[Pr_hi] || prog_data[Pr_hi_])
-				{
-					int8_t temp = (int8_t) prog_data[Pr_hi_] - 64;
-//					if(fs_but)
-//						pre_param(2, coeff_preamp, temp);
-//					else
-//					{
-//						temp = (int8_t) prog_data[Pr_hi] - 64;
-//						pre_param(2, coeff_preamp, temp);
-//					}
-				}
-			}
-			break;
-		case 7:
-			if(prog_data[sel_dr_low] == f_sw_sel)
-			{
-				if(prog_data[Od_low] || prog_data[Od_low_])
-				{
-					int8_t temp = (int8_t) prog_data[Od_low_] - 64;
-//					if(fs_but)
-//						pre_param(0, coeff_preamp, temp);
-//					else
-//					{
-//						temp = (int8_t) prog_data[Od_low] - 64;
-//						pre_param(0, coeff_preamp, temp);
-//					}
-				}
-			}
-			break;
-		case 8:
-			if(prog_data[sel_dr_mid] == f_sw_sel)
-			{
-				if(prog_data[Od_mid] || prog_data[Od_mid_])
-				{
-					int8_t temp = (int8_t) prog_data[Od_mid_] - 64;
-//					if(fs_but)
-//						pre_param(1, coeff_preamp, temp);
-//					else
-//					{
-//						temp = (int8_t) prog_data[Od_mid] - 64;
-//						pre_param(1, coeff_preamp, temp);
-//					}
-				}
-			}
-			break;
-		case 9:
-			if(prog_data[sel_dr_hi] == f_sw_sel)
-			{
-				if(prog_data[Od_hi] || prog_data[Od_hi_])
-				{
-					int8_t temp = (int8_t) prog_data[Od_hi_] - 64;
-//					if(fs_but)
-//						pre_param(2, coeff_preamp, temp);
-//					else
-//					{
-//						temp = (int8_t) prog_data[Od_hi] - 64;
-//						pre_param(2, coeff_preamp, temp);
-//					}
-				}
-			}
-			break;
-		case 10:
-			if(prog_data[sel_amp] == f_sw_sel)
-			{
-				m_vol_fl = 1;
-				while(m_vol_fl != 2)
-					;
-				if(prog_data[Amp] == 1)
-					switchModule(PA_MODULE, fs_but);
-				else
-					switchModule(PA_MODULE, 1 - fs_but);
-//				if(condish == men_edit)
-//					display_task->QuadPrint(6, 3, prog_data[amp_on]);
-//				else if(condish == start_screen)
-//					display_task->icon_eff(0);
-				m_vol_fl = 0;
-			}
-			break;
-		case 11:
-			if(prog_data[sel_amp_vol] == f_sw_sel)
-			{
-				if(prog_data[Amp_volum] || prog_data[Amp_volum_])
-				{
-					uint8_t temp = prog_data[Amp_volum] + (prog_data[Amp_volum_] - prog_data[Amp_volum]) * fs_but;
-//					amp_vol = (temp * temp) * 0.001240002480005f + 1.0f;
-				}
-			}
-			break;
-		case 12:
-			if(prog_data[sel_amp_sl] == f_sw_sel)
-			{
-				if(prog_data[Amp_slave] || prog_data[Amp_slave_])
-				{
-					uint8_t temp = prog_data[Amp_slave] + (prog_data[Amp_slave_] - prog_data[Amp_slave]) * fs_but;
-//					amp_sla = (temp * temp * temp * temp) * 3.805575222285667e-9 + 0.01f;
-				}
-			}
-			break;
-		case 13:
-			if(prog_data[sel_amp_pres] == f_sw_sel)
-			{
-				if(prog_data[Amp_presence] || prog_data[Amp_presence_])
-				{
-					uint8_t temp = prog_data[Amp_presence] + (prog_data[Amp_presence_] - prog_data[Amp_presence]) * fs_but;
-//					set_shelf(temp * 31.0f / 127.0f); // set presence params, set dirty= true
-				}
-			}
-			break;
-		case 14:
-			if(prog_data[sel_cabsim] == f_sw_sel)
-			{
-				m_vol_fl = 1;
-				while(m_vol_fl != 2)
-					;
-				if(prog_data[Cab] == 1)
-					prog_data[cab_on] = fs_but;
-				else
-					prog_data[cab_on] = 1 - fs_but;
-//				if(condish == men_edit)
-//					display_task->QuadPrint(6, 4, prog_data[cab_on]);
-//				else if(condish == start_screen)
-//					display_task->icon_eff(0);
-				m_vol_fl = 0;
-			}
-			break;
-		case 15:
-			if(prog_data[sel_eq] == f_sw_sel)
-			{
-				m_vol_fl = 1;
-				while(m_vol_fl != 2)
-					;
-				if(prog_data[Equa] == 1)
-					switchModule(EQ_MODULE, fs_but);
-				else
-					switchModule(EQ_MODULE, 1 - fs_but);
-				m_vol_fl = 0;
-//				if(condish == start_screen)
-//					display_task->icon_eff(0);
-//				else if(condish == men_edit)
-//					display_task->QuadPrint(6, 5, prog_data[eq_on]);
-			}
-			break;
-		case 16:
-			if(prog_data[sel_lopass] == f_sw_sel)
-			{
-				m_vol_fl = 1;
-				while(m_vol_fl != 2)
-					;
-				if(prog_data[LPF] == 1)
-					prog_data[lop_on] = fs_but;
-				else
-					prog_data[lop_on] = 1 - fs_but;
-				m_vol_fl = 0;
-//				if(condish == men_edit)
-//					display_task->QuadPrint(6, 6, prog_data[lop_on]);
-//				else if(condish == start_screen)
-//					display_task->icon_eff(0);
-			}
-			break;
-		case 17:
-			if(prog_data[sel_hipass] == f_sw_sel)
-			{
-				m_vol_fl = 1;
-				while(m_vol_fl != 2)
-					;
-				if(prog_data[HPF] == 1)
-					prog_data[hip_on] = fs_but;
-				else
-					prog_data[hip_on] = 1 - fs_but;
-				m_vol_fl = 0;
-//				if(condish == men_edit)
-//					display_task->QuadPrint(6, 6, prog_data[hip_on]);
-//				else if(condish == start_screen)
-//					display_task->icon_eff(0);
-			}
-			break;
-		case 18:
-			if(prog_data[sel_pres] == f_sw_sel)
-			{
-				m_vol_fl = 1;
-				while(m_vol_fl != 2)
-					;
-				if(prog_data[Presenc] == 1)
-					prog_data[pr_on] = fs_but;
-				else
-					prog_data[pr_on] = 1 - fs_but;
-				m_vol_fl = 0;
-//				if(condish == men_edit)
-//					display_task->QuadPrint(6, 6, prog_data[pr_on]);
-//				else if(condish == start_screen)
-//					display_task->icon_eff(0);
-			}
-			break;
-		case 19:
-			if(prog_data[sel_eff] == f_sw_sel)
-			{
-				if(prog_data[FX] == 1)
-					prog_data[er_on] = fs_but;
-				else
-					prog_data[er_on] = 1 - fs_but;
-//				if(condish == men_edit)
-//					display_task->QuadPrint(6, 7, prog_data[er_on]);
-//				else if(condish == start_screen)
-//					display_task->icon_eff(0);
-			}
-			break;
-		case 20:
-			if(prog_data[sel_eff_t] == f_sw_sel)
-			{
-				if(!prog_data[FX] && prog_data[sel_eff_t])
-				{
-					if(prog_data[FX_typ])
-					{
-						ind_clean = 1;
-						while(!ind_clean)
-							;
-//						if(prog_data[FX_typ] == 1)
-//							prog_data[fx_type] = fs_but;
-//						else
-//							prog_data[fx_type] = 1 - fs_but;
-//						if(condish == eff_menu)
-//							eff_init(0);
-//						if(condish == del_menu)
-//							init_edit_r();
-//						else if(condish == reverb_menu)
-//							delay_init(0);
-//						if(cut)
-//							if(condish == start_screen)
-//								display_task->icon_eff(0);
-						revmem_clean();
-						ind_clean = 0;
-					}
-				}
-			}
-			break;
-		case 21:
-			if(prog_data[sel_del_v] == f_sw_sel)
-			{
-				if(prog_data[Del_volume] || prog_data[Del_volume_])
-				{
-					uint8_t temp = prog_data[Del_volume] + (prog_data[Del_volume_] - prog_data[Del_volume]) * fs_but;
-//					del_in_contr = temp * 0.007874016f;
-				}
-			}
-			break;
-		case 22:
-			if(prog_data[set_ear_v] == f_sw_sel)
-			{
-				if(prog_data[Ear_volume] || prog_data[Ear_volume_])
-				{
-					uint8_t temp = prog_data[Ear_volume] + (prog_data[Ear_volume_] - prog_data[Ear_volume]) * fs_but;
-					ear_vol = (temp * temp) * 6.2000124000248e-5;
-				}
-			}
-			break;
-		case 23:
-			if(prog_data[sel_rev_v] == f_sw_sel)
-			{
-				if(prog_data[Rev_volume] || prog_data[Rev_volume_])
-				{
-					uint8_t temp = prog_data[Rev_volume] + (prog_data[Rev_volume_] - prog_data[Rev_volume]) * fs_but;
-					rever_par(0 | (temp << 8));
-				}
-			}
-			break;
-		case 24:
-			if(prog_data[sel_compr] == f_sw_sel)
-			{
-				if(prog_data[Compres] == 1)
-					switchModule(CM_MODULE, fs_but);
-				else
-					switchModule(CM_MODULE, 1 - fs_but);
-//				if(condish == men_edit)
-//					display_task->QuadPrint(6, 1, prog_data[compr_on]);
-//				else if(condish == start_screen)
-//					display_task->icon_eff(0);
-			}
-			break;
-		case 25:
-			if(prog_data[sel_ng] == f_sw_sel)
-			{
-				if(prog_data[Ng] == 1)
-					switchModule(NG_MODULE, fs_but);
-				else
-					switchModule(NG_MODULE, 1 - fs_but);
-//				if(condish == men_edit)
-//					display_task->QuadPrint(6, 0, prog_data[ga_on]);
-//				else if(condish == start_screen)
-//					display_task->icon_eff(0);
-			}
-			break;
-		case 26:
-			if(prog_data[sel_ng_th] == f_sw_sel)
-			{
-				if(prog_data[Ng_th] || prog_data[Ng_th_])
-				{
-					uint8_t temp = prog_data[Ng_th] + (prog_data[Ng_th_] - prog_data[Ng_th]) * fs_but;
-
-//					extern GateStage gate_pres;
-//					gate_pres.gate_par(0 | (temp << 8));
-				}
-			}
-			break;
-		case 27:
-		case 28:
-			if(prog_data[i == 27 ? sel_ph : sel_fl] == f_sw_sel)
-			{
-				unsigned action = prog_data[i == 27 ? Phaz : Flang];
-				if(action && action <= 4)
-				{
-					const bool enabled = (action & 1) ? fs_but : !fs_but;
-					switchModule(i == 27 ? PH_MODULE : FL_MODULE, enabled ? (action <= 2 ? 1 : 2) : 0);
-				}
-			}
-			break;
-		case 29:
-			if(prog_data[sel_preamp_mod_] == f_sw_sel)
-			{
-//				switch(prog_data[reamp_mod_])
-//				{
-//				case 1:
-//					if(!fs_but)
-//					{
-//						dist.clip_LPF(8000.0f, 0);
-//						dist.clip_LPF(8000.0f, 1);
-//						dist.clip_HPF(120.0f, 0);
-//						dist.clip_HPF(120.0f, 1);
-//					}
-//					else
-//					{
-//						dist.clip_LPF(4000.0f, 0);
-//						dist.clip_LPF(4000.0f, 1);
-//						dist.clip_HPF(20.0f, 0);
-//						dist.clip_HPF(20.0f, 1);
-//					}
-//					break;
-//				case 2:
-//					if(!fs_but)
-//					{
-//						dist.clip_LPF(8000.0f, 0);
-//						dist.clip_LPF(8000.0f, 1);
-//						dist.clip_HPF(120.0f, 0);
-//						dist.clip_HPF(120.0f, 1);
-//					}
-//					else
-//					{
-//						dist.clip_LPF(3000.0f, 0);
-//						dist.clip_LPF(3000.0f, 1);
-//						dist.clip_HPF(20.0f, 0);
-//						dist.clip_HPF(20.0f, 1);
-//					}
-//					break;
-//				case 3:
-//					if(!fs_but)
-//					{
-//						dist.clip_LPF(4000.0f, 0);
-//						dist.clip_LPF(4000.0f, 1);
-//						dist.clip_HPF(20.0f, 0);
-//						dist.clip_HPF(20.0f, 1);
-//					}
-//					else
-//					{
-//						dist.clip_LPF(8000.0f, 0);
-//						dist.clip_LPF(8000.0f, 1);
-//						dist.clip_HPF(120.0f, 0);
-//						dist.clip_HPF(120.0f, 1);
-//					}
-//					break;
-//				case 4:
-//					if(!fs_but)
-//					{
-//						dist.clip_LPF(3000.0f, 0);
-//						dist.clip_LPF(3000.0f, 1);
-//						dist.clip_HPF(20.0f, 0);
-//						dist.clip_HPF(20.0f, 1);
-//					}
-//					else
-//					{
-//						dist.clip_LPF(8000.0f, 0);
-//						dist.clip_LPF(8000.0f, 1);
-//						dist.clip_HPF(120.0f, 0);
-//						dist.clip_HPF(120.0f, 1);
-//					}
-//					break;
-//				case 5:
-//					if(!fs_but)
-//					{
-//						dist.clip_LPF(4000.0f, 0);
-//						dist.clip_LPF(4000.0f, 1);
-//						dist.clip_HPF(20.0f, 0);
-//						dist.clip_HPF(20.0f, 1);
-//					}
-//					else
-//					{
-//						dist.clip_LPF(3000.0f, 0);
-//						dist.clip_LPF(3000.0f, 1);
-//						dist.clip_HPF(20.0f, 0);
-//						dist.clip_HPF(20.0f, 1);
-//					}
-//					break;
-//				case 6:
-//					if(!fs_but)
-//					{
-//						dist.clip_LPF(3000.0f, 0);
-//						dist.clip_LPF(3000.0f, 1);
-//						dist.clip_HPF(20.0f, 0);
-//						dist.clip_HPF(20.0f, 1);
-//					}
-//					else
-//					{
-//						dist.clip_LPF(4000.0f, 0);
-//						dist.clip_LPF(4000.0f, 1);
-//						dist.clip_HPF(20.0f, 0);
-//						dist.clip_HPF(20.0f, 1);
-//					}
-//					break;
-//				}
-			}
-			break;
-		case 30:
-			if(prog_data[sel_lid_gain] == f_sw_sel)
-			{
-				if(prog_data[Lid_gain] || prog_data[Lid_gain_])
-				{
-					uint8_t temp = prog_data[Lid_gain] + (prog_data[Lid_gain_] - prog_data[Lid_gain]) * fs_but;
-					preampStage.modulate(PreampStage::InputGain, (temp * temp) * 0.001240002480005f + 1.0f);
-				}
-			}
-			break;
-		case 31:
-			if(prog_data[sel_cr_gain] == f_sw_sel)
-			{
-				if(prog_data[Cranch_gain] || prog_data[Cranch_gain_])
-				{
-					uint8_t temp = prog_data[Cranch_gain] + (prog_data[Cranch_gain_] - prog_data[Cranch_gain]) * fs_but;
-					preampStage.modulate(PreampStage::InputGain, (temp * temp) * 0.001240002480005f + 1.0f);
-				}
-			}
-			break;
-		case 32:
-			if(prog_data[sel_cl_gain] == f_sw_sel)
-			{
-				if(prog_data[Preampgain] || prog_data[Preampgain_])
-				{
-					uint8_t temp = prog_data[Preampgain] + (prog_data[Preampgain_] - prog_data[Preampgain]) * fs_but;
-					preampStage.modulate(PreampStage::InputGain, (temp * temp) * 0.001240002480005f + 1.0f);
-				}
-			}
-			break;
-		case 33:
-			if(prog_data[sel_lid_vol] == f_sw_sel)
-			{
-				if(prog_data[Lid_vol] || prog_data[Lid_vol_])
-				{
-					if(fs_but)
-						preampStage.modulate(PreampStage::DriveLevel, (prog_data[Lid_vol_] * prog_data[Lid_vol_]) * 6.2000124000248e-5);
-					else
-						preampStage.modulate(PreampStage::DriveLevel, (prog_data[Lid_vol] * prog_data[Lid_vol]) * 6.2000124000248e-5);
-				}
-			}
-			break;
-		case 34:
-			if(prog_data[sel_lid_low] == f_sw_sel)
-			{
-				if(prog_data[Lid_low] || prog_data[Lid_low_])
-				{
-					int8_t temp = (int8_t) prog_data[Lid_low_] - 64;
-//					if(fs_but)
-//						pre_param(0, coeff_preamp, temp);
-//					else
-//					{
-//						temp = (int8_t) prog_data[Lid_low] - 64;
-//						pre_param(0, coeff_preamp, temp);
-//					}
-				}
-			}
-			break;
-		case 35:
-			if(prog_data[sel_lid_mid] == f_sw_sel)
-			{
-				if(prog_data[Lid_mid] || prog_data[Lid_mid_])
-				{
-					int8_t temp = (int8_t) prog_data[Lid_mid_] - 64;
-//					if(fs_but)
-//						pre_param(1, coeff_preamp, temp);
-//					else
-//					{
-//						temp = (int8_t) prog_data[Lid_mid] - 64;
-//						pre_param(1, coeff_preamp, temp);
-//					}
-				}
-			}
-			break;
-		case 36:
-			if(prog_data[sel_lid_hig] == f_sw_sel)
-			{
-				if(prog_data[Lid_hig] || prog_data[Lid_hig_])
-				{
-					int8_t temp = (int8_t) prog_data[Lid_hig_] - 64;
-//					if(fs_but)
-//						pre_param(2, coeff_preamp, temp);
-//					else
-//					{
-//						temp = (int8_t) prog_data[Lid_hig] - 64;
-//						pre_param(2, coeff_preamp, temp);
-//					}
-				}
-			}
-			break;
-		case 37:
-			if(prog_data[sel_tu] == f_sw_sel)
-			{
-//				m_vol_fl = 1;
-//				while(m_vol_fl != 2)
-//					;
-//				ind_clean = 1;
-//				while(!ind_clean1)
-//					;
-//				tuner_use = 1;
-//				proc_run = 0;
-//				ind_clean = 1;
-//				display_task->TunInit();
-//				prog_data_t[1] = prog_data[compr_on];
-//				switchModule(CM_MODULE, 1);
-
-//				extern CompressorStage compr;
-//				compr.comp_par(1 | 50 << 8);
-//				compr.comp_par(2 | 30 << 8);
-//				p_vol = 0.0f;
-//				m_vol_fl = 0;
-//				condish = tuner;
-				return true;
-			}
+			static constexpr uint8_t pairs[][2] = {
+				{0,1}, {1,0}, {0,2}, {2,0}, {0,3}, {3,0},
+				{1,2}, {2,1}, {1,3}, {3,1}, {2,3}, {3,2}
+			};
+			selectValue(item, pairs[action-1][pressed]);
 			break;
 		}
+		case reamp_mod_:
+		{
+			static constexpr uint8_t models[][2] = {{0,1},{0,2},{1,0},{2,0},{1,2},{2,1}};
+			auto *preamp = presetRuntime(PR_MODULE);
+			if(!preamp) break;
+			auto bank = preampChangeType(preamp->descriptor->parameter[P::Mode].value).bank;
+			modulateParameter(PR_MODULE, bank + P::Model, models[action-1][pressed]);
+			break;
+		}
+		case FX:
+			selectValue(item, EffectsStage::mode(enabled, prog_data[fx_type]));
+			break;
+		case FX_typ:
+			if(!prog_data[FX]) selectValue(item, EffectsStage::mode(true, enabled));
+			break;
+		case Phaz:
+		case Flang:
+			selectValue(item, enabled ? (action <= 2 ? 1 : 2) : 0);
+			break;
+		default:
+			selectValue(item, enabled);
+			break;
 	}
-//	f_sw_sel = 7;
-//	foot_sw_dub_short = 0;
-	return false;
+}
+}
+
+void releaseAssignment(const Assignment &item)
+{
+	if(item.value == reamp_mod_)
+	{
+		for(unsigned bank : {P::Clean, P::Crunch, P::Lead}) releaseParameter(PR_MODULE, bank + P::Model);
+	}
+	else if(!item.options) releaseParameter(item.type, item.field);
+}
+
+bool controll_run(uint8_t selector, uint8_t pressed)
+{
+	if(!selector || selector > 5) return false;
+	bool tuner = false;
+	for(const auto &item : assignments)
+	{
+		if(prog_data[item.owner] != selector) continue;
+		if(item.value == Tu) tuner = prog_data[Tu] != 0;
+		else applySwitch(item, pressed);
+	}
+	return tuner;
+}
+
+void applyExpression(bool enabled, unsigned position)
+{
+	if(position > 127) position = 127;
+	for(unsigned i = 0; i < sizeof(pedalTargets)/sizeof(*pedalTargets); ++i)
+	{
+		auto target = pedalTargets[i];
+		const auto *pair = prog_data + ex_pr_lo + i * 2;
+		if(enabled && (pair[0] || pair[1]))
+		{
+			const int value = (pair[0] * (127 - position) + pair[1] * position + 63) / 127;
+			modulateParameter(target.type, target.field, value, ParamSource::Expression);
+		}
+		else releaseParameter(target.type, target.field, ParamSource::Expression);
+	}
 }

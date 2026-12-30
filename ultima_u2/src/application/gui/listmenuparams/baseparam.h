@@ -57,7 +57,6 @@ public:
 
 	virtual void printParam(uint8_t yPos);
 
-	virtual void setData();
 
 	virtual void select(bool& encoderPressed);
 
@@ -85,9 +84,6 @@ public:
 
 	void setIndicatorType(TIndicatorType indicatorType);
 
-	static int16_t encSpeedInc(int16_t data, int16_t max, uint8_t stepSize = 1);
-	static int16_t encSpeedDec(int16_t data, int16_t min, uint8_t stepSize = 1);
-
 protected:
 	ParamAddress m_address{};
 	void writeValue(int value);
@@ -111,8 +107,7 @@ protected:
 
 	bool m_isUpdatingByClick{false};
 
-	void encoderSpeedIncrease();
-	void encoderSpeedDecrease();
+
 };
 
 

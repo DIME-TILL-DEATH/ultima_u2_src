@@ -30,8 +30,11 @@ void PowerAmpStage::process(float* sampleL, float* sampleR)
 			sampleL[i] = AbstractStage::dsp_scratch[i] * 0.6f;
 	}
 
-	arm_biquad_cascade_df1_f32(&m_presenceInst, sampleL, AbstractStage::dsp_scratch, AbstractStage::audioBlockSize );
-	arm_copy_f32(AbstractStage::dsp_scratch, sampleL, AbstractStage::audioBlockSize );
+	if(m_presenceEnabled)
+	{
+		arm_biquad_cascade_df1_f32(&m_presenceInst, sampleL, dsp_scratch, audioBlockSize);
+		arm_copy_f32(dsp_scratch, sampleL, audioBlockSize);
+	}
 
 	if(sampleR != nullptr)
 	{
@@ -43,6 +46,7 @@ void PowerAmpStage::process(float* sampleL, float* sampleR)
 void PowerAmpStage::prepareParams(const TModuleDescriptor &module, uint32_t mask)
 {
 	const auto *p = module.parameter;
+	if(mask & (1u << PRESENCE_ENABLED)) pending.presence = p[PRESENCE_ENABLED].value;
 	if(mask & (1u << ENABLED)) pending.enabled = p[ENABLED].value;
 	if(mask & (1u << MASTER)) pending.master = powf(p[MASTER].value, 2.0f) * (20.0f / powf(127.0f, 2.0f)) + 1.0f;
 	if(mask & (1u << LEVEL)) pending.level = powf(p[LEVEL].value, 4.0f) * (0.99f / powf(127.0f, 4.0f)) + 0.01f;
@@ -63,6 +67,7 @@ void PowerAmpStage::prepareParams(const TModuleDescriptor &module, uint32_t mask
 void PowerAmpStage::applyParams(uint32_t mask)
 {
 	m_enabled = pending.enabled;
+	m_presenceEnabled = pending.presence;
 	m_master = pending.master;
 	m_level = pending.level;
 	if(mask & (1u << PRESENCE)) memcpy(m_coeffPresen, pending.shelf, sizeof(m_coeffPresen));

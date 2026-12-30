@@ -1,3 +1,4 @@
+#include "processing/effects.h"
 #include "appdefs.h"
 #include "init.h"
 #include "math.h"
@@ -145,7 +146,7 @@ void del_proc(float *ls, float *rs)
 			del_in_contr1 -= 0.001f;
 	}
 
-	if(prog_data[er_on])
+	if(effectsStage.enabled())
 	{
 		if(del_vo < 1.0f)
 			del_vo += 0.001f;
@@ -158,10 +159,8 @@ void del_proc(float *ls, float *rs)
 		if(del_vo < 0.0f)
 		{
 			del_vo = 0.0f;
-			if(!prog_data[d_tail])
-				revmem_clean();
 		}
-		if(!prog_data[d_tail])
+		if(!delayStage.tail)
 		{
 			if(tail_vol > 0.0f)
 				tail_vol -= 0.01f;
@@ -181,8 +180,7 @@ void del_param(uint32_t val)
 	case 0:
 		dl_wet = (va * va) * pow_temp;
 		break;
-	case 1:
-		break;
+
 	case 2:
 		del_fe = va * (1.0f / 127.0f);
 		break;
@@ -236,19 +234,14 @@ void del_param(uint32_t val)
 	case 11:
 		direc = va;
 		break;
-	case 12:
-		ind_clean = 1;
-		del_p1 = va << 8;
-		break;
-	case 13:
-		del_p1 |= va;
-		del_p1 *= 48;
+	case 1:
+		del_p1 = va * 48;
+		if(del_p >= del_p1) del_p = 0;
 		del_p2 = del_p2_temp * (del_p1 / 127.0f);
-		if(direc)
+		if(direc && !effectsStage.reverb())
 			for(int i = 0;i < 131072;i++)
 				del_buf[i] = 0;
 		del_p_rev = 0;
-		ind_clean = 0;
 		break;
 	}
 }

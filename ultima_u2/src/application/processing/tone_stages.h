@@ -10,10 +10,6 @@ public:
 
 	void prepareParams(const TModuleDescriptor&, uint32_t) override;
 	void applyParams(uint32_t) override;
-	enum Modulation { CleanLevel, DriveLevel, InputGain };
-	void modulate(Modulation target, float value);
-	void applyModulation();
-	void resetModulation();
 	static float volume(int v) { return v * v * (1.f / (127.f * 127.f)); }
 	uint8_t mode = 0, model = 0;
 private:
@@ -23,7 +19,6 @@ private:
 		float coeff[30], gain, clean, drive;
 		uint8_t mode, model;
 	} pending{};
-	uint32_t modulation[3]{};
 };
 
 class EqStage final : public AbstractStage
