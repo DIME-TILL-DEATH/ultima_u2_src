@@ -17,7 +17,7 @@ void _init(void)
 
 namespace stm32f7
 {
-const rcc_t::system_init_profile_t system_init_profile_t_216MHz =
+const rcc_t::system_init_profile_t system_init_profile_t_240MHz =
 { .regulator_voltage_scale = pwr_t::power_control_1_t::regulator_voltage_scale_t::scale1, .overdrive = true,
 
 .f_osc = F_OSC, .sys_clock_source = rcc_t::system_init_profile_t::sys_clock_source_t::hse_pll, .pll_m = F_OSC / 1000000, .pll_n = 480, .pll_p =
@@ -31,23 +31,38 @@ const rcc_t::system_init_profile_t system_init_profile_t_216MHz =
 
 .l1_instruction_cache_active = true, .l1_data_cache_active = true, };
 
-const rcc_t::system_init_profile_t system_init_profile_t_300MHz_x2 =
+// EXPERIMENTAL: VCO 528 MHz and HCLK 264 MHz exceed STM32F765 ratings.
+// APB1/2 kept within ratings (33/66 MHz); no peripheral init at this clock.
+// PLLM is shared with auxiliary PLLs; do not use this profile for audio yet.
+const rcc_t::system_init_profile_t system_init_profile_t_264MHz =
 { .regulator_voltage_scale = pwr_t::power_control_1_t::regulator_voltage_scale_t::scale1, .overdrive = true,
 
 .f_osc = F_OSC, .sys_clock_source = rcc_t::system_init_profile_t::sys_clock_source_t::hse_pll,
 
-.pll_m = F_OSC / 500000, // выход fosc -> 2Mhz
-		.pll_n = 300, .pll_p = rcc_t::pll_config_t::p_t::enum_t::div2, .pll_q = 12,
+.pll_m = F_OSC / 2000000, // 16 MHz / 8 = 2 MHz PLL input
+		.pll_n = 264, .pll_p = rcc_t::pll_config_t::p_t::enum_t::div2, .pll_q = 11,
 
-		.hpre = rcc_t::clock_config_t::ahb_prescaler_t::enum_t::no_div, .ppre1 = rcc_t::clock_config_t::apb1_prescaler_t::enum_t::div4, .ppre2 =
-				rcc_t::clock_config_t::apb2_prescaler_t::enum_t::div2,
+		.hpre = rcc_t::clock_config_t::ahb_prescaler_t::enum_t::no_div, .ppre1 = rcc_t::clock_config_t::apb1_prescaler_t::enum_t::div8, .ppre2 =
+				rcc_t::clock_config_t::apb2_prescaler_t::enum_t::div4,
 
-		.prefetch = flash_t::access_control_t::prefetch_t::enable, .latency = flash_t::access_control_t::latency_t::wait_7, .art_accelerator =
+		.prefetch = flash_t::access_control_t::prefetch_t::enable, .latency = flash_t::access_control_t::latency_t::wait_9, .art_accelerator =
 				flash_t::access_control_t::art_accelerator_t::enable,
 
 		.l1_instruction_cache_active = true, .l1_data_cache_active = true, };
 
-const rcc_t::system_init_profile_t &system_init_profile = system_init_profile_t_216MHz;
+#ifndef U2_CPU_MHZ
+#define U2_CPU_MHZ 240
+#endif
+#if U2_CPU_MHZ == 264
+#if !defined(U2_NAM_BENCH) || !U2_NAM_BENCH
+#error "264 MHz is restricted to the isolated NAM benchmark until peripheral clocks are qualified"
+#endif
+const rcc_t::system_init_profile_t &system_init_profile = system_init_profile_t_264MHz;
+#elif U2_CPU_MHZ == 240
+const rcc_t::system_init_profile_t &system_init_profile = system_init_profile_t_240MHz;
+#else
+#error "Unsupported U2_CPU_MHZ (use 240 or experimental 264)"
+#endif
 
 uint32_t get_f_osc()
 {

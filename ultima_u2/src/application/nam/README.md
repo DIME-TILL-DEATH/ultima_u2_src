@@ -1,7 +1,7 @@
 # Ultima U2 — experimental NAM A2-Lite B16
 
 First hardware bring-up: a kernel-only FP32 benchmark, NOT an audio effect.
-Branch based on dev d1ca5ee9205d52ebf6402a0c6220cbd9bc1296db. Clock profile, bootloader, DMA, audio routing and presets unchanged.
+Branch based on dev d1ca5ee9205d52ebf6402a0c6220cbd9bc1296db. Default 240 MHz clock profile values, bootloader, DMA, audio routing and presets unchanged. Experimental 264 MHz profile selectable for isolated benchmarks only.
 
 ## Source and license
 
@@ -13,28 +13,35 @@ No FP32 SIMD on Cortex-M7; integer fixed-point is a separate future experiment.
 
 ## Build and target test
 
-From ultima_u2/src use the existing SDK/toolchain. Clean between every configuration (make does not track command-line flag changes):
-```sh
-make cleans
-make alls NAM_BENCH=1 NAM_BENCH_HISTORY_DTCM=1 NAM_BENCH_ASM=1
-```
-If using existing IDE build wrappers, pass the same make variables. Check the linked MAP before flashing: all .dtcm_data/.dtcm_bss must fit 128 KiB; state/model/instance addresses must be inside 0x20000000..0x2001ffff for the all-DTCM configuration. Do not flash on linker overflow.
-Use your existing app flashing workflow (no new bootloader). On reset the benchmark runs from main before init(), before audio DMA/RTOS start. Set breakpoint just after u2_nam_bench_run or inspect g_u2_nam_bench after it completes. Resume for original firmware. Do not single-step during timing. DWT must be running (existing _init enables it). No flash writes, no heap, no user model, no audio output from the benchmark.
+From ultima_u2 (project root) or ultima_u2/src, use the existing SDK/toolchain. Each named target performs a clean and then builds with consistent flags, using the normal out/ ELF/HEX/BIN paths. Select one target at a time; save each result before rebuilding.
+
+| Make target | MHz | Kernel | History |
+|---|---:|---|---|
+| nam_asm_dtcm | 240 | ASM | DTCM |
+| nam_asm_sram | 240 | ASM | SRAM |
+| nam_c_dtcm | 240 | C | DTCM |
+| nam_asm_dtcm_264 | 264 | ASM | DTCM |
+| nam_asm_sram_264 | 264 | ASM | SRAM |
+| nam_c_dtcm_264 | 264 | C | DTCM |
+| nam_normal | 240 | disabled | normal firmware |
+
+In Eclipse CDT Build Targets view (Make Targets in older CDT), create a target with the exact name from the table in the project root (or src if that is the Eclipse project). Use the existing make build command and select the target name as the make target. The GNUmakefile defines the goals, but CDT target-list metadata is workspace/project-specific; .project, .cproject and .settings are ignored in this repository. No IDE workspace files are modified. For CLI: `make nam_asm_dtcm`. Use `make nam_normal` to restore the normal build instead of incremental alls after a benchmark. Check the linked MAP before flashing: all .dtcm_data/.dtcm_bss must fit 128 KiB; state/model/instance addresses must be inside 0x20000000..0x2001ffff for the all-DTCM configuration. Do not flash on linker overflow.
+Use your existing app flashing workflow (no new bootloader). On reset the benchmark runs from main before init(), before audio DMA/RTOS start. Set breakpoint just after u2_nam_bench_run or inspect g_u2_nam_bench after it completes. At 240 MHz resume for original firmware. At 264 MHz the app deliberately stays in a loop after publishing the report; use SWD (not USB) to inspect it. Do not single-step during timing. DWT must be running (existing _init enables it). No flash writes, no heap, no user model, no audio output from the benchmark.
 
 Report version 1:
 - status 2 = numerical synthetic checks passed, NOT real-time pass; 3 = numerical/overflow failure, 4 = timer unavailable.
 - cpu_hz from RCC calculation, budget_cycles = cpu_hz / 3000 for 16 frames at 48 kHz. Verify actual clock separately.
 - blocks = 3000, checked = 19, failed/nonfinite/cycle_overflow = 0 expected.
 - max_cycles and over_budget: max is observed kernel-only cost including timer overhead; IRQ masked only around individual timed block, restored afterwards. No cache invalidation; not worst-case audio timing.
-- mean_cycles / 16 = mean cycles/sample. For 240 MHz budget=80000 cycles/block. Aim for <=64000 max to reserve 20%, subject to full audio timing later.
+- mean_cycles / 16 = mean cycles/sample. For 240 MHz budget=80000 cycles/block; for 264 MHz budget=88000. Aim for <=64000 max to reserve 20%, subject to full audio timing later.
 - Compare three clean builds: ASM+all DTCM, ASM+history SRAM (NAM_BENCH_HISTORY_DTCM=0), C+all DTCM (NAM_BENCH_ASM=0).
-- Default NAM_BENCH=0 leaves main/audio unchanged and benchmark storage absent; engine is unreferenced and should be GC'd by normal linker flags. Check MAP.
+- Default NAM_BENCH=0 leaves main/audio unchanged and excludes the benchmark and engine sources. Check MAP.
 - Code initially in Flash (I-cache enabled by existing clock profile). Do not assume Daisy timings with ITCM code transfer directly.
 - Synthetic deterministic weights/input and independent float64 Core-order oracle at 19 points, including ring wrap and long history; abs tolerance 5e-5. This is a bring-up smoke test only, not trained-model ESR validation. No real capture packaged. Need a trained-model oracle, linker review, ISR timing and safe model activation before audio integration.
 
 ## Next steps
 
-Measure the configurations first. Then add trained model conversion/reference checks (reuse our SHARC project), opt-in mono audio path, full DMA deadline counters. Investigate calibrated INT16 weights / INT32 history and SMLAWB/T, then SMLAD pair packing where dynamic range allows. Do not change clock or mix precision until baseline established.
+Measure the configurations first. Then add trained model conversion/reference checks (reuse our SHARC project), opt-in mono audio path, full DMA deadline counters. Investigate calibrated INT16 weights / INT32 history and SMLAWB/T, then SMLAD pair packing where dynamic range allows. Establish the 240 MHz baseline before trying the 264 MHz targets. Do not mix precision until baseline established.
 
 ## Reproduce the synthetic oracle and host C smoke test
 
@@ -46,3 +53,7 @@ python3 test_nam_bench.py --host-test
 python3 test_nam_bench.py --regenerate
 ```
 The script checks the 19 baked values and compares all 48,000 samples of the native C engine against the independent chronological scalar model. It does not test the ARM assembly, target linker layout or DWT timing. Run separately from the firmware make; no extra target dependencies.
+
+## Experimental clock
+
+The obsolete misnamed 216 MHz profile is renamed 240 MHz without changing register values. The broken inactive 300 MHz profile is replaced by 264 MHz: HSE 16 MHz, M=8, N=264, P=2, Q=11, VCO=528 MHz, nominal PLL48=48 MHz, AHB=/1, APB1=/8 (33 MHz), APB2=/4 (66 MHz), Flash wait_9, scale1/overdrive, caches enabled. VCO and HCLK exceed DS11532 ratings; PLL lock, Flash timing and numerical stability are unverified. PLLM also affects auxiliary PLL clocking, and the existing audio configuration assumes the old PLLM. 264 MHz is therefore compile-time restricted to the isolated NAM benchmark, which stops before init(). No USB/audio/RTOS operation is claimed. Keep SWD reset/recovery available; first test at 240 MHz, and recover using the normal profile if PLL startup hangs. The normal clock remains 240 MHz (itself already over specification). Bootloader unchanged.

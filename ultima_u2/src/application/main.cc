@@ -20,6 +20,11 @@ int main(void)
 {
 	#if U2_NAM_BENCH
 	u2_nam_bench_run(rcc.sys_clock_freq());
+#if U2_CPU_MHZ == 264
+	// Keep the report readable in SWD. Do not initialize audio/USB/QSPI/RTOS
+	// at this unqualified clock; auxiliary PLL input also changed.
+	for (;;) __asm__ volatile ("nop");
+#endif
 	#endif
 	init();
 
