@@ -9,6 +9,12 @@
 #ifndef NAM_U2_FUSED
 #define NAM_U2_FUSED 0
 #endif
+#ifndef NAM_U2_SCHED
+#define NAM_U2_SCHED 0
+#endif
+#if NAM_U2_SCHED && !NAM_U2_FUSED
+#error "Scheduled kernel requires fused mode"
+#endif
 #if NAM_U2_ITCM
 #define NAM_U2_HOT __attribute__((section(".itcm_data.nam_hot")))
 #else
@@ -75,7 +81,11 @@ typedef struct {
     float slope;              /* 52: LeakyReLU slope (0 for ReLU) */
 } nam_tile_args_t;
 #if NAM_U2_FUSED
+#if NAM_U2_SCHED
+#include "nam_u2_scheduled_tile.h"
+#else
 #include "nam_u2_fused_tile.h"
+#endif
 #endif
 
 #endif
@@ -650,6 +660,22 @@ static NAM_NOINLINE void nam_la0_layer_k6_c(
 }
 #endif
 
+#if NAM_U2_SCHED && NAM_M7_ASM
+/* Full tiles write the contiguous primary span only. Finish mirror maintenance
+ * once per layer, before the next layer consumes it. Live cols >= B+5, so
+ * both copy ranges are disjoint. Non-multiple-of-four calls retain old path. */
+static inline void nam_u2_mirror_block(nam_a2lite_layer_t *d, int nf)
+{
+    const int wp = d[1].wp, cols = d->out_cols, end = wp + nf;
+    const int first = (end < NAM_A2LITE_MAX_BUFFER_SIZE ? end : NAM_A2LITE_MAX_BUFFER_SIZE) - wp;
+    if (first > 0)
+        memcpy(d->out + (wp + cols)*3, d->out + wp*3, (size_t)first*3*sizeof(float));
+    const int overflow = end - cols;
+    if (overflow > 0)
+        memcpy(d->out, d->out + cols*3, (size_t)overflow*3*sizeof(float));
+}
+#endif
+
 static NAM_NOINLINE NAM_U2_HOT void nam_la0_layer_k6(nam_a2lite_layer_t* restrict d, const nam_blk_t* restrict blk)
 {
 #if NAM_M7_ASM
@@ -675,6 +701,9 @@ static NAM_NOINLINE NAM_U2_HOT void nam_la0_layer_k6(nam_a2lite_layer_t* restric
         int _rt, _rx, _rw, _rk, _rtmp;
         ta.tap = tap; ta.w = w; ta.cb = cb; ta.mx = mx; ta.act = act;
         ta.lw = lw; ta.lb = lb; ta.slope = 0.01f;
+#if NAM_U2_SCHED
+        const int bulk_mirror = (blk->nf & 3) == 0 && d->out && d->out_cols;
+#endif
         for (; f + 4 <= blk->nf; f += 4) {
             ta.foff = f * 12;
             ta.cond = blk->cond + f * 1;
@@ -687,7 +716,11 @@ static NAM_NOINLINE NAM_U2_HOT void nam_la0_layer_k6(nam_a2lite_layer_t* restric
             ta.xin = 0;
             if (d->out) {
                 l0 = d[1].wp + f;
+#if NAM_U2_SCHED
+                if (!bulk_mirror && d->out_cols) {
+#else
                 if (d->out_cols) {
+#endif
                     p0 = l0 < NAM_A2LITE_MAX_BUFFER_SIZE ? d->out_cols : (l0 >= d->out_cols ? -d->out_cols : 0);
                     int l1 = l0 + 3;
                     p1 = l1 < NAM_A2LITE_MAX_BUFFER_SIZE ? d->out_cols : (l1 >= d->out_cols ? -d->out_cols : 0);
@@ -989,6 +1022,9 @@ static NAM_NOINLINE NAM_U2_HOT void nam_la0_layer_k6(nam_a2lite_layer_t* restric
             }
 #endif
         }
+#if NAM_U2_SCHED
+        if (bulk_mirror) nam_u2_mirror_block(d, blk->nf);
+#endif
         (void)_rt; (void)_rx; (void)_rw; (void)_rk; (void)_rtmp;
     }
 #endif
@@ -2089,6 +2125,9 @@ static NAM_NOINLINE NAM_U2_HOT void nam_la0_layer_k15(nam_a2lite_layer_t* restri
         int _rt, _rx, _rw, _rk, _rtmp;
         ta.tap = tap; ta.w = w; ta.cb = cb; ta.mx = mx; ta.act = act;
         ta.lw = lw; ta.lb = lb; ta.slope = 0.01f;
+#if NAM_U2_SCHED
+        const int bulk_mirror = (blk->nf & 3) == 0 && d->out && d->out_cols;
+#endif
         for (; f + 4 <= blk->nf; f += 4) {
             ta.foff = f * 12;
             ta.cond = blk->cond + f * 1;
@@ -2101,7 +2140,11 @@ static NAM_NOINLINE NAM_U2_HOT void nam_la0_layer_k15(nam_a2lite_layer_t* restri
             ta.xin = 0;
             if (d->out) {
                 l0 = d[1].wp + f;
+#if NAM_U2_SCHED
+                if (!bulk_mirror && d->out_cols) {
+#else
                 if (d->out_cols) {
+#endif
                     p0 = l0 < NAM_A2LITE_MAX_BUFFER_SIZE ? d->out_cols : (l0 >= d->out_cols ? -d->out_cols : 0);
                     int l1 = l0 + 3;
                     p1 = l1 < NAM_A2LITE_MAX_BUFFER_SIZE ? d->out_cols : (l1 >= d->out_cols ? -d->out_cols : 0);
@@ -2403,6 +2446,9 @@ static NAM_NOINLINE NAM_U2_HOT void nam_la0_layer_k15(nam_a2lite_layer_t* restri
             }
 #endif
         }
+#if NAM_U2_SCHED
+        if (bulk_mirror) nam_u2_mirror_block(d, blk->nf);
+#endif
         (void)_rt; (void)_rx; (void)_rw; (void)_rk; (void)_rtmp;
     }
 #endif

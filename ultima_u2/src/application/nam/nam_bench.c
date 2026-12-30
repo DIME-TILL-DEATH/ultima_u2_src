@@ -18,6 +18,9 @@
 #ifndef NAM_U2_FUSED
 #define NAM_U2_FUSED 0
 #endif
+#ifndef NAM_U2_SCHED
+#define NAM_U2_SCHED 0
+#endif
 #define B 16
 #define BLOCKS 3000u
 #define DTCM __attribute__((section(".dtcm_bss.nam"),aligned(32)))
@@ -51,10 +54,65 @@ static int finite32(float v) {
     memcpy(&bits, &v, sizeof(bits));
     return (bits & 0x7f800000u) != 0x7f800000u;
 }
+#if NAM_U2_ITCM
+/* Absolute linker symbols; use register-addressed loads/stores because ITCM
+ * VMA can be zero (a C null pointer dereference is undefined behavior). */
+extern const unsigned char __nam_itcm_load__[];
+extern unsigned char __nam_itcm_run__[], __nam_itcm_end__[];
+#define ITCMCR (*(volatile uint32_t *)0xE000EF90u)
+#define ICIALLU (*(volatile uint32_t *)0xE000EF50u)
+static inline uint32_t read_word(uint32_t addr) {
+    uint32_t v;
+    __asm__ volatile("ldr %0, [%1]" : "=r"(v) : "r"(addr) : "memory");
+    return v;
+}
+static inline void write_word(uint32_t addr, uint32_t v) {
+    __asm__ volatile("str %1, [%0]" :: "r"(addr), "r"(v) : "memory");
+}
+static inline void sync_code(void) {
+    __asm__ volatile("dsb sy\n\tisb sy" ::: "memory");
+}
+static int prepare_itcm(volatile u2_nam_bench_report_t *r, const uint32_t addr[4]) {
+    const uint32_t src=(uint32_t)(uintptr_t)__nam_itcm_load__;
+    const uint32_t dst=(uint32_t)(uintptr_t)__nam_itcm_run__;
+    const uint32_t end=(uint32_t)(uintptr_t)__nam_itcm_end__;
+    r->itcmcr_before=ITCMCR;
+    r->itcm_load_address=src; r->itcm_run_address=dst;
+    if (end<=dst || end>0x4000u || ((src|dst|end)&3u) ||
+        src<0x08000000u || src>=0x08100000u || end-dst>0x08100000u-src) return 0;
+    r->itcm_bytes=end-dst;
+    for (unsigned i=0; i<4; ++i) {
+        uint32_t a=addr[i]&~1u;
+        if (!(addr[i]&1u) || a<dst || a>=end) return 0;
+    }
+    sync_code();
+    ITCMCR=ITCMCR|1u;
+    sync_code();
+    r->itcmcr_after=ITCMCR;
+    if (!(r->itcmcr_after&1u)) return 0;
+    uint32_t flash_hash=2166136261u, ram_hash=2166136261u;
+    for (uint32_t off=0; off<r->itcm_bytes; off+=4) {
+        uint32_t v=read_word(src+off);
+        if (read_word(dst+off)!=v) ++r->itcm_mismatch_before;
+        write_word(dst+off,v);
+        flash_hash=(flash_hash^v)*16777619u;
+    }
+    sync_code();
+    ICIALLU=0;
+    sync_code();
+    for (uint32_t off=0; off<r->itcm_bytes; off+=4) {
+        uint32_t v=read_word(dst+off);
+        if (v!=read_word(src+off)) ++r->itcm_mismatch_after;
+        ram_hash=(ram_hash^v)*16777619u;
+    }
+    r->itcm_flash_hash=flash_hash; r->itcm_ram_hash=ram_hash;
+    return r->itcm_mismatch_after==0 && flash_hash==ram_hash;
+}
+#endif
 void u2_nam_bench_run(uint32_t cpu_hz) {
     volatile u2_nam_bench_report_t *r = &g_u2_nam_bench;
     memset((void *)r, 0, sizeof(*r));
-    r->version=2; r->status=1; r->cpu_hz=cpu_hz;
+    r->version=3; r->status=1; r->phase=1; r->scheduled_enabled=NAM_U2_SCHED; r->cpu_hz=cpu_hz;
     r->block_frames=B; r->budget_cycles=cpu_hz/3000u;
     r->asm_enabled=NAM_M7_ASM; r->history_dtcm=U2_NAM_HISTORY_DTCM;
     r->state_bytes=sizeof(state); r->weights_bytes=sizeof(model); r->instance_bytes=sizeof(engine);
@@ -66,11 +124,11 @@ void u2_nam_bench_run(uint32_t cpu_hz) {
     nam_a2lite_hot_addresses(addr);
     r->k6_address=addr[0]; r->k15_address=addr[1];
     r->head_address=addr[2]; r->process_address=addr[3];
-    if (NAM_U2_ITCM) {
-        for (unsigned i=0; i<4; ++i) {
-            if ((addr[i] & ~1u) >= 0x4000u) { r->status=3; return; }
-        }
-    }
+#if NAM_U2_ITCM
+    r->phase=2;
+    if (!prepare_itcm(r,addr)) { r->status=5; return; }
+#endif
+    r->phase=3;
     uint32_t output_hash=2166136261u;
     r->min_cycles=0xffffffffu;
     uint32_t start=cycles();
@@ -80,7 +138,9 @@ void u2_nam_bench_run(uint32_t cpu_hz) {
     raw[1870]=0.5f;
     if(nam_a2lite_load_weights(&model,raw,1871)!=0) { r->status=3; return; }
     nam_a2lite_init(&engine,&model,&state);
+    r->phase=4;
     nam_a2lite_prewarm(&engine);
+    r->phase=5;
     float in[B], out[B];
     const float *ip[]={in};
     float *op[]={out};
@@ -117,6 +177,7 @@ void u2_nam_bench_run(uint32_t cpu_hz) {
         r->blocks=b+1;
     }
     r->output_hash=output_hash;
+    r->phase=6;
     r->mean_cycles=r->total_cycles/BLOCKS;
     r->status=(!r->failed && !r->nonfinite && !r->cycle_overflow &&
         r->checked==sizeof(golden)/sizeof(golden[0]) && r->peak>0.0f)?2u:3u;

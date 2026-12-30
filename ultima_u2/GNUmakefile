@@ -1,6 +1,6 @@
 # Explicit targets for Eclipse CDT / command-line builds.
 .DEFAULT_GOAL := alls
-NAM_TARGETS := nam_asm_dtcm nam_asm_dtcm_fused nam_asm_dtcm_fused_264 nam_normal
+NAM_TARGETS := nam_asm_dtcm nam_asm_dtcm_fused nam_asm_dtcm_fused_264 nam_normal nam_asm_dtcm_fused_itcm nam_asm_dtcm_sched nam_asm_dtcm_sched_itcm
 ifneq ($(filter $(NAM_TARGETS),$(MAKECMDGOALS)),)
 ifneq ($(words $(MAKECMDGOALS)),1)
 $(error Select exactly one NAM build target)

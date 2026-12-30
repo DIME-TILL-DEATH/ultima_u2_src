@@ -125,6 +125,9 @@ __data_load_start__ = __code_end__ ;
 		       . = ALIGN(4);
 		       __itcm_data_end__ = .;							/* define a global symbol marking the end of the .data section  */
 	        } >itcm_sram AT >flash					     /* put all the above into RAM (but load the LMA copy into FLASH) */
+	        __nam_itcm_load__ = LOADADDR(.itcm_data) ;
+	        __nam_itcm_run__ = ADDR(.itcm_data) ;
+	        __nam_itcm_end__ = ADDR(.itcm_data) + SIZEOF(.itcm_data) ;
 	        __itcm_data_load_end__ = __itcm_data_load_start__ +  SIZEOF(.itcm_data) ;
 	        __data_load_start__ = __itcm_data_load_end__ ;
 	             

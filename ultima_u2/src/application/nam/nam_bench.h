@@ -4,7 +4,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* status: 0 not run, 1 running, 2 synthetic checks pass, 3 fail, 4 DWT unavailable.
+/* status: 0 not run, 1 running, 2 synthetic checks pass, 3 fail, 4 DWT unavailable, 5 ITCM setup failed.
  * Read only after status >= 2. Kernel-only timing, before audio/RTOS start. */
 typedef struct {
     uint32_t version, status, cpu_hz, block_frames, budget_cycles;
@@ -17,6 +17,11 @@ typedef struct {
     uint32_t hot_code_itcm, fused_enabled;
     uint32_t k6_address, k15_address, head_address, process_address;
     uint32_t output_hash; /* rolling hash over FP32 words */
+    /* Version 3: schedule experiment and explicit ITCM load diagnostics. */
+    uint32_t scheduled_enabled, phase;
+    uint32_t itcmcr_before, itcmcr_after, itcm_load_address, itcm_run_address, itcm_bytes;
+    uint32_t itcm_mismatch_before, itcm_mismatch_after;
+    uint32_t itcm_flash_hash, itcm_ram_hash;
 } u2_nam_bench_report_t;
 extern volatile u2_nam_bench_report_t g_u2_nam_bench;
 void u2_nam_bench_run(uint32_t cpu_hz);
