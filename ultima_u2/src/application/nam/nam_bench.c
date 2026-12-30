@@ -12,6 +12,12 @@
 #ifndef NAM_M7_ASM
 #define NAM_M7_ASM 1
 #endif
+#ifndef NAM_U2_ITCM
+#define NAM_U2_ITCM 0
+#endif
+#ifndef NAM_U2_FUSED
+#define NAM_U2_FUSED 0
+#endif
 #define B 16
 #define BLOCKS 3000u
 #define DTCM __attribute__((section(".dtcm_bss.nam"),aligned(32)))
@@ -48,13 +54,24 @@ static int finite32(float v) {
 void u2_nam_bench_run(uint32_t cpu_hz) {
     volatile u2_nam_bench_report_t *r = &g_u2_nam_bench;
     memset((void *)r, 0, sizeof(*r));
-    r->version=1; r->status=1; r->cpu_hz=cpu_hz;
+    r->version=2; r->status=1; r->cpu_hz=cpu_hz;
     r->block_frames=B; r->budget_cycles=cpu_hz/3000u;
     r->asm_enabled=NAM_M7_ASM; r->history_dtcm=U2_NAM_HISTORY_DTCM;
     r->state_bytes=sizeof(state); r->weights_bytes=sizeof(model); r->instance_bytes=sizeof(engine);
     r->state_address=(uint32_t)(uintptr_t)&state;
     r->weights_address=(uint32_t)(uintptr_t)&model;
     r->instance_address=(uint32_t)(uintptr_t)&engine;
+    r->hot_code_itcm=NAM_U2_ITCM; r->fused_enabled=NAM_U2_FUSED;
+    uint32_t addr[4];
+    nam_a2lite_hot_addresses(addr);
+    r->k6_address=addr[0]; r->k15_address=addr[1];
+    r->head_address=addr[2]; r->process_address=addr[3];
+    if (NAM_U2_ITCM) {
+        for (unsigned i=0; i<4; ++i) {
+            if ((addr[i] & ~1u) >= 0x4000u) { r->status=3; return; }
+        }
+    }
+    uint32_t output_hash=2166136261u;
     r->min_cycles=0xffffffffu;
     uint32_t start=cycles();
     for(unsigned i=0;i<64;i++) __asm__ volatile("nop");
@@ -81,6 +98,9 @@ void u2_nam_bench_run(uint32_t cpu_hz) {
         else r->total_cycles+=dt;
         for(unsigned i=0;i<B;i++) {
             float y=out[i];
+            uint32_t word;
+            memcpy(&word, &y, sizeof(word));
+            output_hash=(output_hash ^ word)*16777619u;
             if(!finite32(y)) { r->nonfinite++; }
             else {
                 float a=y<0.0f?-y:y;
@@ -96,6 +116,7 @@ void u2_nam_bench_run(uint32_t cpu_hz) {
         }
         r->blocks=b+1;
     }
+    r->output_hash=output_hash;
     r->mean_cycles=r->total_cycles/BLOCKS;
     r->status=(!r->failed && !r->nonfinite && !r->cycle_overflow &&
         r->checked==sizeof(golden)/sizeof(golden[0]) && r->peak>0.0f)?2u:3u;

@@ -106,6 +106,11 @@ void nam_a2lite_prewarm(nam_a2lite_t* inst);
 /* Process num_frames (<= NAM_A2LITE_MAX_BUFFER_SIZE) of audio */
 void nam_a2lite_process(nam_a2lite_t* inst, const float* const* input, float* const* output, int num_frames);
 
+#if defined(U2_NAM_BENCH) && U2_NAM_BENCH
+/* Diagnostic only: K6, K15, head, process Thumb function addresses. */
+void nam_a2lite_hot_addresses(uint32_t addr[4]);
+#endif
+
 /* Pack a flat weight array (C++ set_weights_ order) into dst.
    Returns 0 on success, -1 on weight count mismatch (dst untouched). */
 int nam_a2lite_load_weights(nam_a2lite_weights_t* dst, const float* weights, int num_weights);

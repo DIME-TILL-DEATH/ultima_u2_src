@@ -3,6 +3,18 @@
 #include <math.h>
 #include <string.h>
 
+#ifndef NAM_U2_ITCM
+#define NAM_U2_ITCM 0
+#endif
+#ifndef NAM_U2_FUSED
+#define NAM_U2_FUSED 0
+#endif
+#if NAM_U2_ITCM
+#define NAM_U2_HOT __attribute__((section(".itcm_data.nam_hot")))
+#else
+#define NAM_U2_HOT
+#endif
+
 #if defined(__GNUC__)
   #define NAM_NOINLINE __attribute__((noinline))
 #else
@@ -62,6 +74,9 @@ typedef struct {
     float* om;                /* 48: mirror columns (== o when none) */
     float slope;              /* 52: LeakyReLU slope (0 for ReLU) */
 } nam_tile_args_t;
+#if NAM_U2_FUSED
+#include "nam_u2_fused_tile.h"
+#endif
 
 #endif
 
@@ -635,7 +650,7 @@ static NAM_NOINLINE void nam_la0_layer_k6_c(
 }
 #endif
 
-static NAM_NOINLINE void nam_la0_layer_k6(nam_a2lite_layer_t* restrict d, const nam_blk_t* restrict blk)
+static NAM_NOINLINE NAM_U2_HOT void nam_la0_layer_k6(nam_a2lite_layer_t* restrict d, const nam_blk_t* restrict blk)
 {
 #if NAM_M7_ASM
     const float* restrict w = d->w;
@@ -664,6 +679,39 @@ static NAM_NOINLINE void nam_la0_layer_k6(nam_a2lite_layer_t* restrict d, const 
             ta.foff = f * 12;
             ta.cond = blk->cond + f * 1;
             ta.head = blk->head + f * 3;
+#if NAM_U2_FUSED
+            /* Resolve residual destinations before entering fused tile.
+             * The final layer has no residual destination. */
+            int l0 = 0, p0 = 0, p1 = 0;
+            ta.o = ta.om = 0;
+            ta.xin = 0;
+            if (d->out) {
+                l0 = d[1].wp + f;
+                if (d->out_cols) {
+                    p0 = l0 < NAM_A2LITE_MAX_BUFFER_SIZE ? d->out_cols : (l0 >= d->out_cols ? -d->out_cols : 0);
+                    int l1 = l0 + 3;
+                    p1 = l1 < NAM_A2LITE_MAX_BUFFER_SIZE ? d->out_cols : (l1 >= d->out_cols ? -d->out_cols : 0);
+                }
+                ta.xin = tap[5] + f * 3;
+                if (p0 == p1) {
+                    ta.o = d->out + l0 * 3;
+                    ta.om = ta.o + p0 * 3;
+                } else {
+                    ta.o = ta.om = r;
+                }
+            }
+            nam_u2_fused_tile(&ta, 6);
+            if (d->out && p0 != p1) {
+                for (int t = 0; t < 4; t++) {
+                    int l = l0 + t;
+                    int p = l < NAM_A2LITE_MAX_BUFFER_SIZE ? d->out_cols : (l >= d->out_cols ? -d->out_cols : 0);
+                    for (int i = 0; i < 3; i++) {
+                        d->out[l * 3 + i] = r[t * 3 + i];
+                        if (p) d->out[(l + p) * 3 + i] = r[t * 3 + i];
+                    }
+                }
+            }
+#else
             __asm__ volatile(
                 "ldr %[rt], [%[a], #0]\n\t"
                 "ldr %[rw], [%[a], #8]\n\t"
@@ -939,6 +987,7 @@ static NAM_NOINLINE void nam_la0_layer_k6(nam_a2lite_layer_t* restrict d, const 
                     }
                 }
             }
+#endif
         }
         (void)_rt; (void)_rx; (void)_rw; (void)_rk; (void)_rtmp;
     }
@@ -2015,7 +2064,7 @@ static NAM_NOINLINE void nam_la0_layer_k15_c(
 }
 #endif
 
-static NAM_NOINLINE void nam_la0_layer_k15(nam_a2lite_layer_t* restrict d, const nam_blk_t* restrict blk)
+static NAM_NOINLINE NAM_U2_HOT void nam_la0_layer_k15(nam_a2lite_layer_t* restrict d, const nam_blk_t* restrict blk)
 {
 #if NAM_M7_ASM
     const float* restrict w = d->w;
@@ -2044,6 +2093,39 @@ static NAM_NOINLINE void nam_la0_layer_k15(nam_a2lite_layer_t* restrict d, const
             ta.foff = f * 12;
             ta.cond = blk->cond + f * 1;
             ta.head = blk->head + f * 3;
+#if NAM_U2_FUSED
+            /* Resolve residual destinations before entering fused tile.
+             * The final layer has no residual destination. */
+            int l0 = 0, p0 = 0, p1 = 0;
+            ta.o = ta.om = 0;
+            ta.xin = 0;
+            if (d->out) {
+                l0 = d[1].wp + f;
+                if (d->out_cols) {
+                    p0 = l0 < NAM_A2LITE_MAX_BUFFER_SIZE ? d->out_cols : (l0 >= d->out_cols ? -d->out_cols : 0);
+                    int l1 = l0 + 3;
+                    p1 = l1 < NAM_A2LITE_MAX_BUFFER_SIZE ? d->out_cols : (l1 >= d->out_cols ? -d->out_cols : 0);
+                }
+                ta.xin = tap[14] + f * 3;
+                if (p0 == p1) {
+                    ta.o = d->out + l0 * 3;
+                    ta.om = ta.o + p0 * 3;
+                } else {
+                    ta.o = ta.om = r;
+                }
+            }
+            nam_u2_fused_tile(&ta, 15);
+            if (d->out && p0 != p1) {
+                for (int t = 0; t < 4; t++) {
+                    int l = l0 + t;
+                    int p = l < NAM_A2LITE_MAX_BUFFER_SIZE ? d->out_cols : (l >= d->out_cols ? -d->out_cols : 0);
+                    for (int i = 0; i < 3; i++) {
+                        d->out[l * 3 + i] = r[t * 3 + i];
+                        if (p) d->out[(l + p) * 3 + i] = r[t * 3 + i];
+                    }
+                }
+            }
+#else
             __asm__ volatile(
                 "ldr %[rt], [%[a], #0]\n\t"
                 "ldr %[rw], [%[a], #8]\n\t"
@@ -2319,6 +2401,7 @@ static NAM_NOINLINE void nam_la0_layer_k15(nam_a2lite_layer_t* restrict d, const
                     }
                 }
             }
+#endif
         }
         (void)_rt; (void)_rx; (void)_rw; (void)_rk; (void)_rtmp;
     }
@@ -2853,7 +2936,7 @@ static NAM_NOINLINE void nam_la0_layer_k15(nam_a2lite_layer_t* restrict d, const
 
 /* Layer array 0 head: 16-tap conv 3 -> 1 over the linear head buffer.
  * Tile T=8 x O=1, J=2. */
-static NAM_NOINLINE void nam_la0_head(const float* restrict hw,
+static NAM_NOINLINE NAM_U2_HOT void nam_la0_head(const float* restrict hw,
     const float* restrict hbuf, float* restrict y, int nf)
 {
     const float* restrict hbias = hw + 48;
@@ -3028,7 +3111,7 @@ void nam_a2lite_init(nam_a2lite_t* inst, const nam_a2lite_weights_t* weights, na
     nam_a2lite_reset(inst);
 }
 
-void nam_a2lite_process(nam_a2lite_t* inst, const float* const* input, float* const* output, int num_frames) {
+NAM_U2_HOT void nam_a2lite_process(nam_a2lite_t* inst, const float* const* input, float* const* output, int num_frames) {
     nam_a2lite_state_t* const state = inst->state;
     const nam_a2lite_weights_t* const wt = inst->weights;
     const int nf = num_frames;
@@ -3098,6 +3181,15 @@ void nam_a2lite_process(nam_a2lite_t* inst, const float* const* input, float* co
             output[0][f] = hs * hout[f * 1 + 0];
     }
 }
+
+#if defined(U2_NAM_BENCH) && U2_NAM_BENCH
+void nam_a2lite_hot_addresses(uint32_t addr[4]) {
+    addr[0] = (uint32_t)(uintptr_t)&nam_la0_layer_k6;
+    addr[1] = (uint32_t)(uintptr_t)&nam_la0_layer_k15;
+    addr[2] = (uint32_t)(uintptr_t)&nam_la0_head;
+    addr[3] = (uint32_t)(uintptr_t)&nam_a2lite_process;
+}
+#endif
 
 void nam_a2lite_prewarm(nam_a2lite_t* inst) {
     /* The network is feed-forward. For a held input every tap of a

@@ -13,6 +13,10 @@ typedef struct {
     uint32_t blocks, min_cycles, max_cycles, total_cycles, mean_cycles, over_budget;
     uint32_t checked, failed, nonfinite, cycle_overflow;
     float peak, max_abs_error;
+    /* Version 2: appended fields; old field order unchanged. */
+    uint32_t hot_code_itcm, fused_enabled;
+    uint32_t k6_address, k15_address, head_address, process_address;
+    uint32_t output_hash; /* rolling hash over FP32 words */
 } u2_nam_bench_report_t;
 extern volatile u2_nam_bench_report_t g_u2_nam_bench;
 void u2_nam_bench_run(uint32_t cpu_hz);
