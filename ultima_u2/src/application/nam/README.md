@@ -39,9 +39,35 @@ Report version 1:
 - Code initially in Flash (I-cache enabled by existing clock profile). Do not assume Daisy timings with ITCM code transfer directly.
 - Synthetic deterministic weights/input and independent float64 Core-order oracle at 19 points, including ring wrap and long history; abs tolerance 5e-5. This is a bring-up smoke test only, not trained-model ESR validation. No real capture packaged. Need a trained-model oracle, linker review, ISR timing and safe model activation before audio integration.
 
+## First real STM32F765 hardware results (owner report, 2026-12-30)
+
+Firmware baseline: [711c934](https://github.com/DIME-TILL-DEATH/ultima_u2_src/commit/711c93446d6c7499449169d61ad076a1ffd454cc), isolated synthetic benchmark report version 1. Owner supplied the following four completed debugger reports. Clock values are RCC-derived, not independently measured. No other effects, normal audio DMA or GUI/USB/RTOS tasks running. The 3000 blocks represent 48000 samples of signal, processed unpaced. The following are observed results, not WCET or a long-duration overclock qualification.
+
+| Target | CPU Hz | Budget/block | Min | Max | Total cycles | Mean (integer field) | Over budget |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| nam_asm_dtcm | 240000000 | 80000 | 62371 | 64611 | 189882137 | 63294 | 0 |
+| nam_asm_sram | 240000000 | 80000 | 66746 | 69346 | 203402795 | 67800 | 0 |
+| nam_c_dtcm | 240000000 | 80000 | 76188 | 78366 | 230972589 | 76990 | 0 |
+| nam_asm_dtcm_264 | 264000000 | 88000 | 62339 | 64704 | 189940663 | 63313 | 0 |
+
+All reports: version=1, status=2, block_frames=16, blocks=3000, checked=19, failed=0, nonfinite=0, cycle_overflow=0, peak=0.0858652219, max_abs_error=3.91155481e-08. ASM flag 1/1/0/1 and history_dtcm 1/0/1/1 in table order. Matching reported peak/error is not proof of bit-exact equality across all samples. All 48000 outputs were checked for finiteness; 19 for numerical error against the synthetic FP64 oracle.
+
+| Target | Mean cycles/sample (total / 48000) | Mean load | Observed peak load | Spare cycles/block at peak | Peak time, us |
+|---|---:|---:|---:|---:|---:|
+| nam_asm_dtcm | 3955.88 | 79.12% | 80.76% | 15389 | 269.21 |
+| nam_asm_sram | 4237.56 | 84.75% | 86.68% | 10654 | 288.94 |
+| nam_c_dtcm | 4811.93 | 96.24% | 97.96% | 1634 | 326.53 |
+| nam_asm_dtcm_264 | 3957.10 | 71.95% | 73.53% | 23296 | 245.09 |
+
+History in DTCM reduces mean cycles by 6.65% vs SRAM; ASM reduces mean cycles by 17.79% vs C with DTCM. ASM DTCM at 264 MHz changes mean cycles by +0.031% compared with 240 MHz. Owner elected not to run the two other 264 MHz variants; they are not measured. Keep all existing build targets.
+
+Memory in every build: state=84808 B, weights=7488 B, instance=1120 B; total 93416 B (91.23 KiB, excluding alignment, staging and stack). All-DTCM builds: state=0x20000000, instance=0x20014B60, weights=0x20014FC0. Last exclusive byte of weights=0x20016D00, so the occupied span is 93440 B including padding, leaving 37632 B to the end of DTCM before other allocations. SRAM history build: state=0x20021DA0, instance=0x20000000, weights=0x20000460. These address ranges confirm the intended placement.
+
+**Baseline conclusion:** FP32 A2-Lite B16 runs within the nominal 48 kHz isolated kernel budget on real F765 at both tested clocks, without changing model precision. At 240 MHz the observed peak narrowly exceeds the planned 80% target (64611 vs 64000); at 264 MHz there is 26.47% raw headroom (23296 cycles/block), or 5696 cycles below an 80% total budget. Do not equate this with available production effect capacity. At official 216 MHz the same observed 64611 cycles would imply 89.74% of the 72000-cycle budget, an extrapolation only. Normal firmware previously overflowed RAM when combined with the engine; full integration still needs a memory plan and paced DMA measurements.
+
 ## Next steps
 
-Measure the configurations first. Then add trained model conversion/reference checks (reuse our SHARC project), opt-in mono audio path, full DMA deadline counters. Investigate calibrated INT16 weights / INT32 history and SMLAWB/T, then SMLAD pair packing where dynamic range allows. Establish the 240 MHz baseline before trying the 264 MHz targets. Do not mix precision until baseline established.
+The synthetic FP32 baseline is established. Next: trained model conversion and independent reference checks (reuse our SHARC project); assess normal firmware RAM layout; opt-in mono audio path and full DMA deadline counters. For additional speed, compare hot code in ITCM against current Flash/I-cache, then investigate calibrated INT16 weights / INT32 history and SMLAWB/T, then SMLAD pair packing where dynamic range allows. Preserve the measured FP32 baseline and validate each numerical change. Before considering 264 MHz for normal operation, separately qualify clock, peripheral timing and sustained thermal/numerical stability.
 
 ## Reproduce the synthetic oracle and host C smoke test
 
@@ -56,4 +82,4 @@ The script checks the 19 baked values and compares all 48,000 samples of the nat
 
 ## Experimental clock
 
-The obsolete misnamed 216 MHz profile is renamed 240 MHz without changing register values. The broken inactive 300 MHz profile is replaced by 264 MHz: HSE 16 MHz, M=8, N=264, P=2, Q=11, VCO=528 MHz, nominal PLL48=48 MHz, AHB=/1, APB1=/8 (33 MHz), APB2=/4 (66 MHz), Flash wait_9, scale1/overdrive, caches enabled. VCO and HCLK exceed DS11532 ratings; PLL lock, Flash timing and numerical stability are unverified. PLLM also affects auxiliary PLL clocking, and the existing audio configuration assumes the old PLLM. 264 MHz is therefore compile-time restricted to the isolated NAM benchmark, which stops after the benchmark without calling normal init(). No USB/audio/RTOS operation is claimed. Keep SWD reset/recovery available; first test at 240 MHz, and recover using the normal profile if PLL startup hangs. The normal clock remains 240 MHz (itself already over specification). Bootloader unchanged.
+The obsolete misnamed 216 MHz profile is renamed 240 MHz without changing register values. The broken inactive 300 MHz profile is replaced by 264 MHz: HSE 16 MHz, M=8, N=264, P=2, Q=11, VCO=528 MHz, nominal PLL48=48 MHz, AHB=/1, APB1=/8 (33 MHz), APB2=/4 (66 MHz), Flash wait_9, scale1/overdrive, caches enabled. VCO and HCLK exceed DS11532 ratings; Initial PLL startup and synthetic calculation succeeded on the owner's board (see above); independent frequency measurement, sustained Flash timing and numerical stability remain unqualified. PLLM also affects auxiliary PLL clocking, and the existing audio configuration assumes the old PLLM. 264 MHz is therefore compile-time restricted to the isolated NAM benchmark, which stops after the benchmark without calling normal init(). No USB/audio/RTOS operation is claimed. Keep SWD reset/recovery available; first test at 240 MHz, and recover using the normal profile if PLL startup hangs. The normal clock remains 240 MHz (itself already over specification). Bootloader unchanged.
