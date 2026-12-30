@@ -236,6 +236,31 @@ Use corresponding names for crunch/highgain. Exactly 192000 bytes per model. The
 
 Host fixture preparation on 2026-12-30: all three generated C headers were compiled with native C11 and their CRCs verified against the manifest. Input CRC32 0x81585cfb; weight/oracle CRCs: clean 0x6bd479a6/0x06f50a02, crunch 0x50543eb1/0x22e21aac, highgain 0x62a397d1/0x0ed1db31. NumPy FP32 vs independent FP64 host sanity check (max absolute error / ESR): clean 2.98e-7 / 1.75e-13; crunch 9.28e-7 / 1.31e-12; highgain 6.82e-6 / 2.21e-11; zero sample tolerance failures. Comparison script self-test with identical raw/WAV fixture passed. These checks do not compile or execute the firmware engine or official Core. The local bundle contains the generator and comparator; neither private weights nor generated signals are committed. Full ARM link, MAP, board output and official Core render remain to be verified.
 
+### Trained-model MCU dump verification (owner files, 2026-12-30)
+
+The owner supplied clean_mcu.f32, crunch_mcu.f32 and high_gain_mcu.f32 from the trained test phase. Each file was exactly 192000 bytes (48000 little-endian FP32 words); all samples finite. Compared on the host using the fixture bundle's compare_outputs.py, against the independently generated chronological FP64 oracle rounded to FP32, with no delay/gain/DC fitting. Oracle CRCs matched the manifest. The following CRCs are calculated from the supplied dumps, not independently confirmed against the MCU report's folded_output_crc.
+
+| Model | Dump CRC32 | Max abs error | ESR | ESR dB | Error RMS dBFS | Sample failures |
+|---|---|---:|---:|---:|---:|---:|
+| Clean | 0xb55b0038 | 2.23517418e-7 | 1.13614914e-13 | -129.45 | -148.34 | 0 |
+| Crunch | 0x11778c51 | 5.66244125e-7 | 7.58362807e-13 | -121.20 | -140.04 | 0 |
+| High gain | 0x87266bbb | 5.89201227e-6 | 1.23816022e-11 | -109.07 | -124.74 | 0 |
+
+All 144000 samples pass the predetermined absolute+relative tolerance, and all three global ESR values pass 1e-8. Output peaks: 0.554308414, 0.509155810, 0.657337010. No bit-exact equality to the FP64 oracle is required.
+
+| Segment ESR (dB) | Clean | Crunch | High gain |
+|---|---:|---:|---:|
+| Silence | -75.26 | -90.51 | -90.98 |
+| Impulses | -112.55 | -110.16 | -107.24 |
+| Level steps | -128.82 | -120.01 | -111.77 |
+| Chirp/multitone | -131.68 | -128.94 | -125.02 |
+| Pluck | -130.15 | -118.77 | -111.83 |
+| Quiet decay | -102.67 | -97.98 | -100.42 |
+
+The clean silence ESR is worse than -80 dB because its reference energy is tiny; silence absolute max error is 3.42515705e-9, RMS error -169.31 dBFS, all samples pass. Per-segment ESR was diagnostic, not a gate. The worst high-gain sample is at frame 44250 (quiet decay), absolute error 5.89201227e-6. No normalization, clipping or gain adjustment applied to the comparison. Private host package contains matching 48 kHz mono float WAVs, unscaled differences, JSON reports, and probe WAV; not committed.
+
+**Numerical comparison of the supplied target outputs against the independent oracle: PASS.** This does not establish a Fold/Non-Fold comparison for these trained models: the raw dumps contain only the exported output, not the nonfold samples, report, timing counters or fixture CRC fields. Collect g_u2_nam_real for each target (status, variant[0..1], comparison[0..2][0], CRCs); verify folded_output_crc matches the dump. Official NAM Core comparison, actual guitar DI, audio DMA/deadline/memory integration and listening remain open. No kernel changes.
+
 ## Reproduce the synthetic oracle and host C smoke test
 
 From this directory on a PC with Python 3 and a native GCC/Clang:
