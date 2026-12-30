@@ -93,6 +93,35 @@ static void latch_fault(uint32_t code) {
     gpiod.pin7_reset();
     barrier();
 }
+/* Read the IRQ timestamp before CYCCNT. If preempted between reads,
+ * the snapshot is merely older, never in the future. Unsigned subtraction
+ * also handles normal 32-bit DWT wrap. Only a suspected timeout needs
+ * a short atomic recheck, to avoid racing a newly arrived IRQ. */
+static void check_audio_watchdog() {
+    volatile u2_nam_listen_report_t &r=g_u2_nam_listen;
+    if(!streams_started || r.fault) return;
+    const uint32_t last=r.last_irq_cycle;
+    const uint32_t now=cycles();
+    const uint32_t limit=r.cpu_hz/10u;
+    if((uint32_t)(now-last)<=limit) return;
+
+    const uint32_t p=irq_save();
+    const uint32_t confirmed_last=r.last_irq_cycle;
+    const uint32_t confirmed_now=cycles();
+    const uint32_t elapsed=confirmed_now-confirmed_last;
+    if(!r.fault && elapsed>limit) {
+        r.watchdog_now=confirmed_now;
+        r.watchdog_last_irq=confirmed_last;
+        r.watchdog_elapsed=elapsed;
+        r.watchdog_rx_flags=dma_reg(0x04)&DMA_FLAGS;
+        r.watchdog_tx_flags=dma_reg(0x00)&DMA_FLAGS;
+        r.watchdog_rx_ndtr=dma_reg(0x8c);
+        r.watchdog_tx_ndtr=dma_reg(0x2c);
+        latch_fault(8);
+    }
+    irq_restore(p);
+}
+
 static bool load_model(unsigned mode) {
     const uint32_t t=cycles();
     if(mode>=3) return false;
@@ -495,7 +524,7 @@ int main(void) {
     memset((void*)&r,0,sizeof(r));
     memset((void*)adc_data,0,sizeof(adc_data));
     memset((void*)dac_data,0,sizeof(dac_data));
-    r.version=1; r.phase=1; r.paused=1;
+    r.version=2; r.phase=1; r.paused=1;
     r.cpu_hz=rcc.sys_clock_freq(); r.budget_cycles=r.cpu_hz/3000u;
     r.state_bytes=sizeof(state); r.instance_bytes=sizeof(engine); r.weights_bytes=sizeof(model);
     r.rx_bytes=sizeof(adc_data); r.tx_bytes=sizeof(dac_data); r.output_gain=OUTPUT_GAIN;
@@ -519,12 +548,16 @@ int main(void) {
     }
     bool fault_shown=false;
     for(;;) {
-        if(streams_started && !r.fault &&
-           (uint32_t)(cycles()-r.last_irq_cycle)>r.cpu_hz/10u)latch_fault(8);
+        check_audio_watchdog();
         if(r.fault) {
             gpiod.pin7_reset();
             r.phase=4;
-            if(!fault_shown) { show_line("NAM AUDIO ERROR     "); fault_shown=true; }
+            if(!fault_shown) {
+                char message[]="NAM AUDIO ERROR 0   ";
+                message[16]=static_cast<char>('0'+r.fault);
+                show_line(message);
+                fault_shown=true;
+            }
             __asm__ volatile("nop");
             continue;
         }

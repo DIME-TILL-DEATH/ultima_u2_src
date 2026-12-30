@@ -27,6 +27,9 @@ typedef struct {
     uint32_t state_bytes, instance_bytes, weights_bytes, rx_bytes, tx_bytes;
     float output_gain;
     u2_nam_listen_mode_t mode[3];
+    /* v2: coherent fault-8 snapshot, zero unless watchdog really expires. */
+    uint32_t watchdog_now, watchdog_last_irq, watchdog_elapsed;
+    uint32_t watchdog_rx_flags, watchdog_tx_flags, watchdog_rx_ndtr, watchdog_tx_ndtr;
 } u2_nam_listen_report_t;
 extern volatile u2_nam_listen_report_t g_u2_nam_listen;
 #ifdef __cplusplus
