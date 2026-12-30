@@ -1,40 +1,7 @@
-/* NAM A2-Lite engine for Cortex-M7, tuned for 16-frame blocks. See ../README.md. */
+/* NAM A2-Lite engine for Cortex-M7, tuned for 16-frame blocks. See README.md. */
 #include "nam_a2lite.h"
 #include <math.h>
 #include <string.h>
-
-#ifndef NAM_U2_ITCM
-#define NAM_U2_ITCM 0
-#endif
-#ifndef NAM_U2_FUSED
-#define NAM_U2_FUSED 0
-#endif
-#ifndef NAM_U2_SCHED
-#define NAM_U2_SCHED 0
-#endif
-#ifndef NAM_U2_PIPE
-#define NAM_U2_PIPE 0
-#endif
-#ifndef NAM_U2_FOLD
-#define NAM_U2_FOLD 0
-#endif
-#ifndef NAM_U2_T8
-#define NAM_U2_T8 0
-#endif
-#if NAM_U2_T8 && (!NAM_U2_FOLD || !NAM_U2_SCHED || NAM_U2_PIPE)
-#error "T8 requires scheduled folding, without the rejected pipeline"
-#endif
-#if (NAM_U2_PIPE || NAM_U2_FOLD) && !NAM_U2_SCHED
-#error "Round 3 requires scheduled engine"
-#endif
-#if NAM_U2_SCHED && !NAM_U2_FUSED
-#error "Scheduled kernel requires fused mode"
-#endif
-#if NAM_U2_ITCM
-#define NAM_U2_HOT __attribute__((section(".itcm_data.nam_hot")))
-#else
-#define NAM_U2_HOT
-#endif
 
 #if defined(__GNUC__)
   #define NAM_NOINLINE __attribute__((noinline))
@@ -66,17 +33,10 @@
   #define NAM_PIN_FP 0
 #endif
 
-/* NAM_M7_ASM: Thumb-2/FPv5 tile kernels in assembly for
-   Cortex-M7. They use VMAXNM, which Cortex-M4F (FPv4) lacks: build with
-   -DNAM_M7_ASM=0 there. Other targets always use the C tiles. */
-#ifndef NAM_M7_ASM
-  #if defined(__GNUC__) && defined(__ARM_ARCH_7EM__) && defined(__ARM_FEATURE_FMA) && defined(__thumb2__)
-    #define NAM_M7_ASM 1
-  #else
-    #define NAM_M7_ASM 0
-  #endif
+/* Frozen Cortex-M7 FPv5-D16 / Thumb-2 FP32 kernel. */
+#if !defined(__GNUC__) || !defined(__ARM_ARCH_7EM__) || !defined(__ARM_FEATURE_FMA) || !defined(__thumb2__)
+#error "NAM A2-Lite requires Cortex-M7 Thumb-2 with hardware FMA (FPv5)"
 #endif
-#if NAM_M7_ASM
 /* Arguments of the Cortex-M7 tile kernels. Offsets are hard-coded
    in the asm below; do not reorder. */
 typedef struct {
@@ -95,28 +55,9 @@ typedef struct {
     float* om;                /* 48: mirror columns (== o when none) */
     float slope;              /* 52: LeakyReLU slope (0 for ReLU) */
 } nam_tile_args_t;
-#if NAM_U2_FUSED
-#if NAM_U2_SCHED
-#if NAM_U2_PIPE
-#include "nam_u2_pipelined_tile.h"
-#else
 #include "nam_u2_scheduled_tile.h"
-#endif
-#else
-#include "nam_u2_fused_tile.h"
-#endif
-#endif
-#if NAM_U2_FOLD
 #include "nam_u2_folded_tile.h"
-#endif
-#if NAM_U2_T8
-#include "nam_u2_t8_tile.h"
-#endif
 
-#endif
-#if NAM_U2_FOLD && !NAM_M7_ASM
-#error "Fold experiment requires M7 ASM"
-#endif
 
 /* The kernels below are written with every load run ahead of its FMAs.
    GCC's post-register-allocation scheduler would interleave them again,
@@ -147,548 +88,7 @@ static void nam_la0_hshift(float* h, int nf) {
 /* Layer array 0, kernel size 6: C=3 B=3.
  * Conv tile T=4 frames x O=3 outputs, J=2 input channels per load run;
  * residual 1x1 tile T=4 x O=3, J=2. */
-#if !NAM_M7_ASM
-static NAM_NOINLINE void nam_la0_layer_k6_c(
-    const float* restrict w, const float* restrict rb, int wp, int cols, int dil,
-    const float* restrict cond, float* restrict head,
-    float* restrict out, int out_lin, int out_cols, int nf)
-{
-    const float* tap[6];
-    for (int k = 0; k < 6; k++) {
-        int c = wp - (5 - k) * dil;
-        if (c < 0) c += cols;
-        tap[k] = rb + c * 3;
-    }
-    const float* restrict cb = w + 54;
-    const float* restrict mx = w + 57;
-    const float* restrict lw = w + 60;
-    const float* restrict lb = w + 69;
-    int f = 0;
-    for (; f + 4 <= nf; f += 4) {
-        float act[12];
-        const float cv0_0 = cond[(f + 0) * 1 + 0];
-        const float cv1_0 = cond[(f + 1) * 1 + 0];
-        const float cv2_0 = cond[(f + 2) * 1 + 0];
-        const float cv3_0 = cond[(f + 3) * 1 + 0];
-        float* restrict h = head + f * 3;
-        {
-            float a0_0 = cb[0];
-            float a0_1 = cb[1];
-            float a0_2 = cb[2];
-            float a1_0 = cb[0];
-            float a1_1 = cb[1];
-            float a1_2 = cb[2];
-            float a2_0 = cb[0];
-            float a2_1 = cb[1];
-            float a2_2 = cb[2];
-            float a3_0 = cb[0];
-            float a3_1 = cb[1];
-            float a3_2 = cb[2];
-            const float* restrict wk = w;
-            for (int k = 0; k < 6; k++) {
-                const float* restrict xk = tap[k] + f * 3;
-                {
-                    float x0_0 = xk[0];
-                    float x0_1 = xk[1];
-                    float x1_0 = xk[3];
-                    float x1_1 = xk[4];
-                    float x2_0 = xk[6];
-                    float x2_1 = xk[7];
-                    float x3_0 = xk[9];
-                    float x3_1 = xk[10];
-                    float w0_0 = wk[0];
-                    float w0_1 = wk[1];
-                    float w0_2 = wk[2];
-                    float w1_0 = wk[3];
-                    float w1_1 = wk[4];
-                    float w1_2 = wk[5];
-#if NAM_PIN_FP
-                    __asm__ volatile("" : "+w"(x0_0), "+w"(x0_1), "+w"(x1_0), "+w"(x1_1), "+w"(x2_0), "+w"(x2_1), "+w"(x3_0), "+w"(x3_1), "+w"(w0_0), "+w"(w0_1), "+w"(w0_2), "+w"(w1_0), "+w"(w1_1), "+w"(w1_2));
-#endif
-                    a0_0 = NAM_FMA(w0_0, x0_0, a0_0);
-                    a1_0 = NAM_FMA(w0_0, x1_0, a1_0);
-                    a2_0 = NAM_FMA(w0_0, x2_0, a2_0);
-                    a3_0 = NAM_FMA(w0_0, x3_0, a3_0);
-                    a0_1 = NAM_FMA(w0_1, x0_0, a0_1);
-                    a1_1 = NAM_FMA(w0_1, x1_0, a1_1);
-                    a2_1 = NAM_FMA(w0_1, x2_0, a2_1);
-                    a3_1 = NAM_FMA(w0_1, x3_0, a3_1);
-                    a0_2 = NAM_FMA(w0_2, x0_0, a0_2);
-                    a1_2 = NAM_FMA(w0_2, x1_0, a1_2);
-                    a2_2 = NAM_FMA(w0_2, x2_0, a2_2);
-                    a3_2 = NAM_FMA(w0_2, x3_0, a3_2);
-                    a0_0 = NAM_FMA(w1_0, x0_1, a0_0);
-                    a1_0 = NAM_FMA(w1_0, x1_1, a1_0);
-                    a2_0 = NAM_FMA(w1_0, x2_1, a2_0);
-                    a3_0 = NAM_FMA(w1_0, x3_1, a3_0);
-                    a0_1 = NAM_FMA(w1_1, x0_1, a0_1);
-                    a1_1 = NAM_FMA(w1_1, x1_1, a1_1);
-                    a2_1 = NAM_FMA(w1_1, x2_1, a2_1);
-                    a3_1 = NAM_FMA(w1_1, x3_1, a3_1);
-                    a0_2 = NAM_FMA(w1_2, x0_1, a0_2);
-                    a1_2 = NAM_FMA(w1_2, x1_1, a1_2);
-                    a2_2 = NAM_FMA(w1_2, x2_1, a2_2);
-                    a3_2 = NAM_FMA(w1_2, x3_1, a3_2);
-                }
-                {
-                    float x0_2 = xk[2];
-                    float x1_2 = xk[5];
-                    float x2_2 = xk[8];
-                    float x3_2 = xk[11];
-                    float w2_0 = wk[6];
-                    float w2_1 = wk[7];
-                    float w2_2 = wk[8];
-#if NAM_PIN_FP
-                    __asm__ volatile("" : "+w"(x0_2), "+w"(x1_2), "+w"(x2_2), "+w"(x3_2), "+w"(w2_0), "+w"(w2_1), "+w"(w2_2));
-#endif
-                    a0_0 = NAM_FMA(w2_0, x0_2, a0_0);
-                    a1_0 = NAM_FMA(w2_0, x1_2, a1_0);
-                    a2_0 = NAM_FMA(w2_0, x2_2, a2_0);
-                    a3_0 = NAM_FMA(w2_0, x3_2, a3_0);
-                    a0_1 = NAM_FMA(w2_1, x0_2, a0_1);
-                    a1_1 = NAM_FMA(w2_1, x1_2, a1_1);
-                    a2_1 = NAM_FMA(w2_1, x2_2, a2_1);
-                    a3_1 = NAM_FMA(w2_1, x3_2, a3_1);
-                    a0_2 = NAM_FMA(w2_2, x0_2, a0_2);
-                    a1_2 = NAM_FMA(w2_2, x1_2, a1_2);
-                    a2_2 = NAM_FMA(w2_2, x2_2, a2_2);
-                    a3_2 = NAM_FMA(w2_2, x3_2, a3_2);
-                }
-                wk += 9;
-            }
-            float m0_0 = mx[0];
-            float m0_1 = mx[1];
-            float m0_2 = mx[2];
-#if NAM_PIN_FP
-            __asm__ volatile("" : "+w"(m0_0), "+w"(m0_1), "+w"(m0_2));
-#endif
-            a0_0 = NAM_FMA(m0_0, cv0_0, a0_0);
-            a1_0 = NAM_FMA(m0_0, cv1_0, a1_0);
-            a2_0 = NAM_FMA(m0_0, cv2_0, a2_0);
-            a3_0 = NAM_FMA(m0_0, cv3_0, a3_0);
-            a0_1 = NAM_FMA(m0_1, cv0_0, a0_1);
-            a1_1 = NAM_FMA(m0_1, cv1_0, a1_1);
-            a2_1 = NAM_FMA(m0_1, cv2_0, a2_1);
-            a3_1 = NAM_FMA(m0_1, cv3_0, a3_1);
-            a0_2 = NAM_FMA(m0_2, cv0_0, a0_2);
-            a1_2 = NAM_FMA(m0_2, cv1_0, a1_2);
-            a2_2 = NAM_FMA(m0_2, cv2_0, a2_2);
-            a3_2 = NAM_FMA(m0_2, cv3_0, a3_2);
-            const float s_a0_0 = a0_0 * 0.01f;
-            const float s_a0_1 = a0_1 * 0.01f;
-            const float s_a0_2 = a0_2 * 0.01f;
-            const float s_a1_0 = a1_0 * 0.01f;
-            const float s_a1_1 = a1_1 * 0.01f;
-            const float s_a1_2 = a1_2 * 0.01f;
-            const float s_a2_0 = a2_0 * 0.01f;
-            const float s_a2_1 = a2_1 * 0.01f;
-            a0_0 = fmaxf(a0_0, s_a0_0);
-            a0_1 = fmaxf(a0_1, s_a0_1);
-            a0_2 = fmaxf(a0_2, s_a0_2);
-            a1_0 = fmaxf(a1_0, s_a1_0);
-            a1_1 = fmaxf(a1_1, s_a1_1);
-            a1_2 = fmaxf(a1_2, s_a1_2);
-            a2_0 = fmaxf(a2_0, s_a2_0);
-            a2_1 = fmaxf(a2_1, s_a2_1);
-            act[0] = a0_0;
-            act[1] = a0_1;
-            act[2] = a0_2;
-            act[3] = a1_0;
-            act[4] = a1_1;
-            act[5] = a1_2;
-            act[6] = a2_0;
-            act[7] = a2_1;
-            float h0_0 = h[0];
-            float h0_1 = h[1];
-            float h0_2 = h[2];
-            float h1_0 = h[3];
-            float h1_1 = h[4];
-            float h1_2 = h[5];
-            float h2_0 = h[6];
-            float h2_1 = h[7];
-#if NAM_PIN_FP
-            __asm__ volatile("" : "+w"(h0_0), "+w"(h0_1), "+w"(h0_2), "+w"(h1_0), "+w"(h1_1), "+w"(h1_2), "+w"(h2_0), "+w"(h2_1));
-#endif
-            h0_0 += a0_0;
-            h0_1 += a0_1;
-            h0_2 += a0_2;
-            h1_0 += a1_0;
-            h1_1 += a1_1;
-            h1_2 += a1_2;
-            h2_0 += a2_0;
-            h2_1 += a2_1;
-            h[0] = h0_0;
-            h[1] = h0_1;
-            h[2] = h0_2;
-            h[3] = h1_0;
-            h[4] = h1_1;
-            h[5] = h1_2;
-            h[6] = h2_0;
-            h[7] = h2_1;
-            const float s_a2_2 = a2_2 * 0.01f;
-            const float s_a3_0 = a3_0 * 0.01f;
-            const float s_a3_1 = a3_1 * 0.01f;
-            const float s_a3_2 = a3_2 * 0.01f;
-            a2_2 = fmaxf(a2_2, s_a2_2);
-            a3_0 = fmaxf(a3_0, s_a3_0);
-            a3_1 = fmaxf(a3_1, s_a3_1);
-            a3_2 = fmaxf(a3_2, s_a3_2);
-            act[8] = a2_2;
-            act[9] = a3_0;
-            act[10] = a3_1;
-            act[11] = a3_2;
-            float h2_2 = h[8];
-            float h3_0 = h[9];
-            float h3_1 = h[10];
-            float h3_2 = h[11];
-#if NAM_PIN_FP
-            __asm__ volatile("" : "+w"(h2_2), "+w"(h3_0), "+w"(h3_1), "+w"(h3_2));
-#endif
-            h2_2 += a2_2;
-            h3_0 += a3_0;
-            h3_1 += a3_1;
-            h3_2 += a3_2;
-            h[8] = h2_2;
-            h[9] = h3_0;
-            h[10] = h3_1;
-            h[11] = h3_2;
-        }
-        if (out) {
-            const float* restrict xin = tap[5] + f * 3;
-            float* restrict o = out + (out_lin + f) * 3;
-            int l0 = out_lin + f, p0 = 0, p1 = 0;
-            if (out_cols) {
-                p0 = l0 < NAM_A2LITE_MAX_BUFFER_SIZE ? out_cols : (l0 >= out_cols ? -out_cols : 0);
-                int l1 = l0 + 3;
-                p1 = l1 < NAM_A2LITE_MAX_BUFFER_SIZE ? out_cols : (l1 >= out_cols ? -out_cols : 0);
-            }
-            float r[12];
-            float* restrict om = o + p0 * 3;
-            {
-                float a0_0 = lb[0];
-                float a0_1 = lb[1];
-                float a0_2 = lb[2];
-                float a1_0 = lb[0];
-                float a1_1 = lb[1];
-                float a1_2 = lb[2];
-                float a2_0 = lb[0];
-                float a2_1 = lb[1];
-                float a2_2 = lb[2];
-                float a3_0 = lb[0];
-                float a3_1 = lb[1];
-                float a3_2 = lb[2];
-                {
-                    float x0_0 = act[0];
-                    float x0_1 = act[1];
-                    float x1_0 = act[3];
-                    float x1_1 = act[4];
-                    float x2_0 = act[6];
-                    float x2_1 = act[7];
-                    float x3_0 = act[9];
-                    float x3_1 = act[10];
-                    float w0_0 = lw[0];
-                    float w0_1 = lw[1];
-                    float w0_2 = lw[2];
-                    float w1_0 = lw[3];
-                    float w1_1 = lw[4];
-                    float w1_2 = lw[5];
-#if NAM_PIN_FP
-                    __asm__ volatile("" : "+w"(x0_0), "+w"(x0_1), "+w"(x1_0), "+w"(x1_1), "+w"(x2_0), "+w"(x2_1), "+w"(x3_0), "+w"(x3_1), "+w"(w0_0), "+w"(w0_1), "+w"(w0_2), "+w"(w1_0), "+w"(w1_1), "+w"(w1_2));
-#endif
-                    a0_0 = NAM_FMA(w0_0, x0_0, a0_0);
-                    a1_0 = NAM_FMA(w0_0, x1_0, a1_0);
-                    a2_0 = NAM_FMA(w0_0, x2_0, a2_0);
-                    a3_0 = NAM_FMA(w0_0, x3_0, a3_0);
-                    a0_1 = NAM_FMA(w0_1, x0_0, a0_1);
-                    a1_1 = NAM_FMA(w0_1, x1_0, a1_1);
-                    a2_1 = NAM_FMA(w0_1, x2_0, a2_1);
-                    a3_1 = NAM_FMA(w0_1, x3_0, a3_1);
-                    a0_2 = NAM_FMA(w0_2, x0_0, a0_2);
-                    a1_2 = NAM_FMA(w0_2, x1_0, a1_2);
-                    a2_2 = NAM_FMA(w0_2, x2_0, a2_2);
-                    a3_2 = NAM_FMA(w0_2, x3_0, a3_2);
-                    a0_0 = NAM_FMA(w1_0, x0_1, a0_0);
-                    a1_0 = NAM_FMA(w1_0, x1_1, a1_0);
-                    a2_0 = NAM_FMA(w1_0, x2_1, a2_0);
-                    a3_0 = NAM_FMA(w1_0, x3_1, a3_0);
-                    a0_1 = NAM_FMA(w1_1, x0_1, a0_1);
-                    a1_1 = NAM_FMA(w1_1, x1_1, a1_1);
-                    a2_1 = NAM_FMA(w1_1, x2_1, a2_1);
-                    a3_1 = NAM_FMA(w1_1, x3_1, a3_1);
-                    a0_2 = NAM_FMA(w1_2, x0_1, a0_2);
-                    a1_2 = NAM_FMA(w1_2, x1_1, a1_2);
-                    a2_2 = NAM_FMA(w1_2, x2_1, a2_2);
-                    a3_2 = NAM_FMA(w1_2, x3_1, a3_2);
-                }
-                {
-                    float x0_2 = act[2];
-                    float x1_2 = act[5];
-                    float x2_2 = act[8];
-                    float x3_2 = act[11];
-                    float w2_0 = lw[6];
-                    float w2_1 = lw[7];
-                    float w2_2 = lw[8];
-#if NAM_PIN_FP
-                    __asm__ volatile("" : "+w"(x0_2), "+w"(x1_2), "+w"(x2_2), "+w"(x3_2), "+w"(w2_0), "+w"(w2_1), "+w"(w2_2));
-#endif
-                    a0_0 = NAM_FMA(w2_0, x0_2, a0_0);
-                    a1_0 = NAM_FMA(w2_0, x1_2, a1_0);
-                    a2_0 = NAM_FMA(w2_0, x2_2, a2_0);
-                    a3_0 = NAM_FMA(w2_0, x3_2, a3_0);
-                    a0_1 = NAM_FMA(w2_1, x0_2, a0_1);
-                    a1_1 = NAM_FMA(w2_1, x1_2, a1_1);
-                    a2_1 = NAM_FMA(w2_1, x2_2, a2_1);
-                    a3_1 = NAM_FMA(w2_1, x3_2, a3_1);
-                    a0_2 = NAM_FMA(w2_2, x0_2, a0_2);
-                    a1_2 = NAM_FMA(w2_2, x1_2, a1_2);
-                    a2_2 = NAM_FMA(w2_2, x2_2, a2_2);
-                    a3_2 = NAM_FMA(w2_2, x3_2, a3_2);
-                }
-                float xi0_0 = xin[0];
-                float xi0_1 = xin[1];
-                float xi0_2 = xin[2];
-                float xi1_0 = xin[3];
-                float xi1_1 = xin[4];
-                float xi1_2 = xin[5];
-                float xi2_0 = xin[6];
-                float xi2_1 = xin[7];
-#if NAM_PIN_FP
-                __asm__ volatile("" : "+w"(xi0_0), "+w"(xi0_1), "+w"(xi0_2), "+w"(xi1_0), "+w"(xi1_1), "+w"(xi1_2), "+w"(xi2_0), "+w"(xi2_1));
-#endif
-                a0_0 += xi0_0;
-                a0_1 += xi0_1;
-                a0_2 += xi0_2;
-                a1_0 += xi1_0;
-                a1_1 += xi1_1;
-                a1_2 += xi1_2;
-                a2_0 += xi2_0;
-                a2_1 += xi2_1;
-                float xi2_2 = xin[8];
-                float xi3_0 = xin[9];
-                float xi3_1 = xin[10];
-                float xi3_2 = xin[11];
-#if NAM_PIN_FP
-                __asm__ volatile("" : "+w"(xi2_2), "+w"(xi3_0), "+w"(xi3_1), "+w"(xi3_2));
-#endif
-                a2_2 += xi2_2;
-                a3_0 += xi3_0;
-                a3_1 += xi3_1;
-                a3_2 += xi3_2;
-                if (p0 == p1) {
-                    o[0] = a0_0;
-                    o[1] = a0_1;
-                    o[2] = a0_2;
-                    o[3] = a1_0;
-                    o[4] = a1_1;
-                    o[5] = a1_2;
-                    o[6] = a2_0;
-                    o[7] = a2_1;
-                    o[8] = a2_2;
-                    o[9] = a3_0;
-                    o[10] = a3_1;
-                    o[11] = a3_2;
-                    if (p0) {
-                        om[0] = a0_0;
-                        om[1] = a0_1;
-                        om[2] = a0_2;
-                        om[3] = a1_0;
-                        om[4] = a1_1;
-                        om[5] = a1_2;
-                        om[6] = a2_0;
-                        om[7] = a2_1;
-                        om[8] = a2_2;
-                        om[9] = a3_0;
-                        om[10] = a3_1;
-                        om[11] = a3_2;
-                    }
-                } else {
-                    r[0] = a0_0;
-                    r[1] = a0_1;
-                    r[2] = a0_2;
-                    r[3] = a1_0;
-                    r[4] = a1_1;
-                    r[5] = a1_2;
-                    r[6] = a2_0;
-                    r[7] = a2_1;
-                    r[8] = a2_2;
-                    r[9] = a3_0;
-                    r[10] = a3_1;
-                    r[11] = a3_2;
-                }
-            }
-            if (p0 != p1) {
-                for (int t = 0; t < 4; t++) {
-                    int l = l0 + t;
-                    int p = l < NAM_A2LITE_MAX_BUFFER_SIZE ? out_cols : (l >= out_cols ? -out_cols : 0);
-                    for (int i = 0; i < 3; i++) {
-                        o[t * 3 + i] = r[t * 3 + i];
-                        if (p) o[(t + p) * 3 + i] = r[t * 3 + i];
-                    }
-                }
-            }
-        }
-    }
-    for (; f < nf; f++) {
-        float act[3];
-        const float cv0_0 = cond[(f + 0) * 1 + 0];
-        float* restrict h = head + f * 3;
-        {
-            float a0_0 = cb[0];
-            float a0_1 = cb[1];
-            float a0_2 = cb[2];
-            const float* restrict wk = w;
-            for (int k = 0; k < 6; k++) {
-                const float* restrict xk = tap[k] + f * 3;
-                {
-                    float x0_0 = xk[0];
-                    float x0_1 = xk[1];
-                    float w0_0 = wk[0];
-                    float w0_1 = wk[1];
-                    float w0_2 = wk[2];
-                    float w1_0 = wk[3];
-                    float w1_1 = wk[4];
-                    float w1_2 = wk[5];
-#if NAM_PIN_FP
-                    __asm__ volatile("" : "+w"(x0_0), "+w"(x0_1), "+w"(w0_0), "+w"(w0_1), "+w"(w0_2), "+w"(w1_0), "+w"(w1_1), "+w"(w1_2));
-#endif
-                    a0_0 = NAM_FMA(w0_0, x0_0, a0_0);
-                    a0_1 = NAM_FMA(w0_1, x0_0, a0_1);
-                    a0_2 = NAM_FMA(w0_2, x0_0, a0_2);
-                    a0_0 = NAM_FMA(w1_0, x0_1, a0_0);
-                    a0_1 = NAM_FMA(w1_1, x0_1, a0_1);
-                    a0_2 = NAM_FMA(w1_2, x0_1, a0_2);
-                }
-                {
-                    float x0_2 = xk[2];
-                    float w2_0 = wk[6];
-                    float w2_1 = wk[7];
-                    float w2_2 = wk[8];
-#if NAM_PIN_FP
-                    __asm__ volatile("" : "+w"(x0_2), "+w"(w2_0), "+w"(w2_1), "+w"(w2_2));
-#endif
-                    a0_0 = NAM_FMA(w2_0, x0_2, a0_0);
-                    a0_1 = NAM_FMA(w2_1, x0_2, a0_1);
-                    a0_2 = NAM_FMA(w2_2, x0_2, a0_2);
-                }
-                wk += 9;
-            }
-            float m0_0 = mx[0];
-            float m0_1 = mx[1];
-            float m0_2 = mx[2];
-#if NAM_PIN_FP
-            __asm__ volatile("" : "+w"(m0_0), "+w"(m0_1), "+w"(m0_2));
-#endif
-            a0_0 = NAM_FMA(m0_0, cv0_0, a0_0);
-            a0_1 = NAM_FMA(m0_1, cv0_0, a0_1);
-            a0_2 = NAM_FMA(m0_2, cv0_0, a0_2);
-            const float s_a0_0 = a0_0 * 0.01f;
-            const float s_a0_1 = a0_1 * 0.01f;
-            const float s_a0_2 = a0_2 * 0.01f;
-            a0_0 = fmaxf(a0_0, s_a0_0);
-            a0_1 = fmaxf(a0_1, s_a0_1);
-            a0_2 = fmaxf(a0_2, s_a0_2);
-            act[0] = a0_0;
-            act[1] = a0_1;
-            act[2] = a0_2;
-            float h0_0 = h[0];
-            float h0_1 = h[1];
-            float h0_2 = h[2];
-#if NAM_PIN_FP
-            __asm__ volatile("" : "+w"(h0_0), "+w"(h0_1), "+w"(h0_2));
-#endif
-            h0_0 += a0_0;
-            h0_1 += a0_1;
-            h0_2 += a0_2;
-            h[0] = h0_0;
-            h[1] = h0_1;
-            h[2] = h0_2;
-        }
-        if (out) {
-            const float* restrict xin = tap[5] + f * 3;
-            float* restrict o = out + (out_lin + f) * 3;
-            int l0 = out_lin + f, p0 = 0, p1 = 0;
-            if (out_cols) {
-                p0 = l0 < NAM_A2LITE_MAX_BUFFER_SIZE ? out_cols : (l0 >= out_cols ? -out_cols : 0);
-                int l1 = l0 + 0;
-                p1 = l1 < NAM_A2LITE_MAX_BUFFER_SIZE ? out_cols : (l1 >= out_cols ? -out_cols : 0);
-            }
-            float r[3];
-            float* restrict om = o + p0 * 3;
-            {
-                float a0_0 = lb[0];
-                float a0_1 = lb[1];
-                float a0_2 = lb[2];
-                {
-                    float x0_0 = act[0];
-                    float x0_1 = act[1];
-                    float w0_0 = lw[0];
-                    float w0_1 = lw[1];
-                    float w0_2 = lw[2];
-                    float w1_0 = lw[3];
-                    float w1_1 = lw[4];
-                    float w1_2 = lw[5];
-#if NAM_PIN_FP
-                    __asm__ volatile("" : "+w"(x0_0), "+w"(x0_1), "+w"(w0_0), "+w"(w0_1), "+w"(w0_2), "+w"(w1_0), "+w"(w1_1), "+w"(w1_2));
-#endif
-                    a0_0 = NAM_FMA(w0_0, x0_0, a0_0);
-                    a0_1 = NAM_FMA(w0_1, x0_0, a0_1);
-                    a0_2 = NAM_FMA(w0_2, x0_0, a0_2);
-                    a0_0 = NAM_FMA(w1_0, x0_1, a0_0);
-                    a0_1 = NAM_FMA(w1_1, x0_1, a0_1);
-                    a0_2 = NAM_FMA(w1_2, x0_1, a0_2);
-                }
-                {
-                    float x0_2 = act[2];
-                    float w2_0 = lw[6];
-                    float w2_1 = lw[7];
-                    float w2_2 = lw[8];
-#if NAM_PIN_FP
-                    __asm__ volatile("" : "+w"(x0_2), "+w"(w2_0), "+w"(w2_1), "+w"(w2_2));
-#endif
-                    a0_0 = NAM_FMA(w2_0, x0_2, a0_0);
-                    a0_1 = NAM_FMA(w2_1, x0_2, a0_1);
-                    a0_2 = NAM_FMA(w2_2, x0_2, a0_2);
-                }
-                float xi0_0 = xin[0];
-                float xi0_1 = xin[1];
-                float xi0_2 = xin[2];
-#if NAM_PIN_FP
-                __asm__ volatile("" : "+w"(xi0_0), "+w"(xi0_1), "+w"(xi0_2));
-#endif
-                a0_0 += xi0_0;
-                a0_1 += xi0_1;
-                a0_2 += xi0_2;
-                if (p0 == p1) {
-                    o[0] = a0_0;
-                    o[1] = a0_1;
-                    o[2] = a0_2;
-                    if (p0) {
-                        om[0] = a0_0;
-                        om[1] = a0_1;
-                        om[2] = a0_2;
-                    }
-                } else {
-                    r[0] = a0_0;
-                    r[1] = a0_1;
-                    r[2] = a0_2;
-                }
-            }
-            if (p0 != p1) {
-                for (int t = 0; t < 1; t++) {
-                    int l = l0 + t;
-                    int p = l < NAM_A2LITE_MAX_BUFFER_SIZE ? out_cols : (l >= out_cols ? -out_cols : 0);
-                    for (int i = 0; i < 3; i++) {
-                        o[t * 3 + i] = r[t * 3 + i];
-                        if (p) o[(t + p) * 3 + i] = r[t * 3 + i];
-                    }
-                }
-            }
-        }
-    }
-}
-#endif
 
-#if NAM_U2_SCHED && NAM_M7_ASM
 /* Full tiles write the contiguous primary span only. Finish mirror maintenance
  * once per layer, before the next layer consumes it. Live cols >= B+5, so
  * both copy ranges are disjoint. Non-multiple-of-four calls retain old path. */
@@ -702,39 +102,8 @@ static inline void nam_u2_mirror_block(nam_a2lite_layer_t *d, int nf)
     if (overflow > 0)
         memcpy(d->out, d->out + cols*3, (size_t)overflow*3*sizeof(float));
 }
-#endif
 
-#if NAM_U2_T8
-/* B16-only fast path for the 22 regular layers. The first folded layer,
- * scalar prewarm, shorter blocks and nonfold diagnostic replay stay T4.
- * Both tiles write the primary continuous span; mirror before next layer. */
-static NAM_NOINLINE void nam_u2_layer_t8(nam_a2lite_layer_t *d, const nam_blk_t *blk, int taps)
-{
-    const float *tap[15];
-    for (int k=0;k<taps;k++) {
-        int c=d->wp-(taps-1-k)*d->dil;
-        if(c<0) c+=d->cols;
-        tap[k]=d->rb+c*3;
-    }
-    const float *w=d->w;
-    nam_tile_args_t ta;
-    float scratch[12];
-    ta.tap=tap; ta.w=w; ta.cb=w+9*taps;
-    ta.mx=ta.cb+3; ta.lw=ta.mx+3; ta.lb=ta.lw+9;
-    ta.act=scratch; ta.slope=0.01f;
-    for(int f=0;f<16;f+=8) {
-        ta.foff=f*12; ta.cond=blk->cond+f; ta.head=blk->head+f*3;
-        ta.xin=tap[taps-1]+f*3;
-        ta.o=ta.om=d->out?d->out+(d[1].wp+f)*3:0;
-        nam_u2_tile8(&ta,taps);
-    }
-    if(d->out && d->out_cols) nam_u2_mirror_block(d,16);
-    const int n=d->wp+16;
-    d->wp=n>=d->cols?n-d->cols:n;
-}
-#endif
 
-#if NAM_U2_FOLD
 /* First-layer only: scalar history stored in the existing l0 ring allocation.
  * Residual still adds the original rechannel product, not the folded input. */
 static void nam_u2_first_folded(nam_a2lite_t *inst, const nam_blk_t *blk)
@@ -779,11 +148,9 @@ static void nam_u2_first_folded(nam_a2lite_t *inst, const nam_blk_t *blk)
     const int n=d->wp+blk->nf;
     d->wp=n>=d->cols?n-d->cols:n;
 }
-#endif
 
-static NAM_NOINLINE NAM_U2_HOT void nam_la0_layer_k6(nam_a2lite_layer_t* restrict d, const nam_blk_t* restrict blk)
+static NAM_NOINLINE void nam_la0_layer_k6(nam_a2lite_layer_t* restrict d, const nam_blk_t* restrict blk)
 {
-#if NAM_M7_ASM
     const float* restrict w = d->w;
     const float* restrict rb = d->rb;
     const int wp = d->wp, cols = d->cols, dil = d->dil;
@@ -798,7 +165,6 @@ static NAM_NOINLINE NAM_U2_HOT void nam_la0_layer_k6(nam_a2lite_layer_t* restric
     const float* restrict lw = w + 60;
     const float* restrict lb = w + 69;
     int f = 0;
-#if NAM_M7_ASM
     /* Cortex-M7 asm tile: T=4; conv O=3 J=2; residual O=3 J=2 */
     {
         nam_tile_args_t ta;
@@ -806,14 +172,11 @@ static NAM_NOINLINE NAM_U2_HOT void nam_la0_layer_k6(nam_a2lite_layer_t* restric
         int _rt, _rx, _rw, _rk, _rtmp;
         ta.tap = tap; ta.w = w; ta.cb = cb; ta.mx = mx; ta.act = act;
         ta.lw = lw; ta.lb = lb; ta.slope = 0.01f;
-#if NAM_U2_SCHED
         const int bulk_mirror = (blk->nf & 3) == 0 && d->out && d->out_cols;
-#endif
         for (; f + 4 <= blk->nf; f += 4) {
             ta.foff = f * 12;
             ta.cond = blk->cond + f * 1;
             ta.head = blk->head + f * 3;
-#if NAM_U2_FUSED
             /* Resolve residual destinations before entering fused tile.
              * The final layer has no residual destination. */
             int l0 = 0, p0 = 0, p1 = 0;
@@ -821,11 +184,7 @@ static NAM_NOINLINE NAM_U2_HOT void nam_la0_layer_k6(nam_a2lite_layer_t* restric
             ta.xin = 0;
             if (d->out) {
                 l0 = d[1].wp + f;
-#if NAM_U2_SCHED
                 if (!bulk_mirror && d->out_cols) {
-#else
-                if (d->out_cols) {
-#endif
                     p0 = l0 < NAM_A2LITE_MAX_BUFFER_SIZE ? d->out_cols : (l0 >= d->out_cols ? -d->out_cols : 0);
                     int l1 = l0 + 3;
                     p1 = l1 < NAM_A2LITE_MAX_BUFFER_SIZE ? d->out_cols : (l1 >= d->out_cols ? -d->out_cols : 0);
@@ -849,290 +208,10 @@ static NAM_NOINLINE NAM_U2_HOT void nam_la0_layer_k6(nam_a2lite_layer_t* restric
                     }
                 }
             }
-#else
-            __asm__ volatile(
-                "ldr %[rt], [%[a], #0]\n\t"
-                "ldr %[rw], [%[a], #8]\n\t"
-                "ldr %[rk], [%[a], #12]\n\t"
-                "vldr d0, [%[rk], #0]\n\t"
-                "vldr s2, [%[rk], #8]\n\t"
-                "vldr s3, [%[rk], #0]\n\t"
-                "vldr d2, [%[rk], #4]\n\t"
-                "vldr d3, [%[rk], #0]\n\t"
-                "vldr s8, [%[rk], #8]\n\t"
-                "vldr s9, [%[rk], #0]\n\t"
-                "vldr d5, [%[rk], #4]\n\t"
-                "mov %[rk], #6\n\t"
-                "1:\n\t"
-                "ldr %[rx], [%[rt]], #4\n\t"
-                "ldr %[rtmp], [%[a], #4]\n\t"
-                "add %[rx], %[rx], %[rtmp]\n\t"
-                "pld [%[rx], #48]\n\t"
-                "vldr d6, [%[rx], #0]\n\t"
-                "vldr d7, [%[rx], #12]\n\t"
-                "vldr d8, [%[rx], #24]\n\t"
-                "vldr d9, [%[rx], #36]\n\t"
-                "vldr d10, [%[rw], #0]\n\t"
-                "vldr d11, [%[rw], #8]\n\t"
-                "vldr d12, [%[rw], #16]\n\t"
-                "vfma.f32 s0, s20, s12\n\t"
-                "vfma.f32 s3, s20, s14\n\t"
-                "vfma.f32 s6, s20, s16\n\t"
-                "vfma.f32 s9, s20, s18\n\t"
-                "vfma.f32 s1, s21, s12\n\t"
-                "vfma.f32 s4, s21, s14\n\t"
-                "vfma.f32 s7, s21, s16\n\t"
-                "vfma.f32 s10, s21, s18\n\t"
-                "vfma.f32 s2, s22, s12\n\t"
-                "vfma.f32 s5, s22, s14\n\t"
-                "vfma.f32 s8, s22, s16\n\t"
-                "vfma.f32 s11, s22, s18\n\t"
-                "vfma.f32 s0, s23, s13\n\t"
-                "vfma.f32 s3, s23, s15\n\t"
-                "vfma.f32 s6, s23, s17\n\t"
-                "vfma.f32 s9, s23, s19\n\t"
-                "vfma.f32 s1, s24, s13\n\t"
-                "vfma.f32 s4, s24, s15\n\t"
-                "vfma.f32 s7, s24, s17\n\t"
-                "vfma.f32 s10, s24, s19\n\t"
-                "vfma.f32 s2, s25, s13\n\t"
-                "vfma.f32 s5, s25, s15\n\t"
-                "vfma.f32 s8, s25, s17\n\t"
-                "vfma.f32 s11, s25, s19\n\t"
-                "vldr s12, [%[rx], #8]\n\t"
-                "vldr s14, [%[rx], #20]\n\t"
-                "vldr s16, [%[rx], #32]\n\t"
-                "vldr s18, [%[rx], #44]\n\t"
-                "vldr d10, [%[rw], #24]\n\t"
-                "vldr s22, [%[rw], #32]\n\t"
-                "vfma.f32 s0, s20, s12\n\t"
-                "vfma.f32 s3, s20, s14\n\t"
-                "vfma.f32 s6, s20, s16\n\t"
-                "vfma.f32 s9, s20, s18\n\t"
-                "vfma.f32 s1, s21, s12\n\t"
-                "vfma.f32 s4, s21, s14\n\t"
-                "vfma.f32 s7, s21, s16\n\t"
-                "vfma.f32 s10, s21, s18\n\t"
-                "vfma.f32 s2, s22, s12\n\t"
-                "vfma.f32 s5, s22, s14\n\t"
-                "vfma.f32 s8, s22, s16\n\t"
-                "vfma.f32 s11, s22, s18\n\t"
-                "add %[rw], %[rw], #36\n\t"
-                "subs %[rk], %[rk], #1\n\t"
-                "bne 1b\n\t"
-                "ldr %[rx], [%[a], #16]\n\t"
-                "ldr %[rw], [%[a], #20]\n\t"
-                "vldr s15, [%[rx], #0]\n\t"
-                "vldr d8, [%[rx], #4]\n\t"
-                "vldr s18, [%[rx], #12]\n\t"
-                "vldr d6, [%[rw], #0]\n\t"
-                "vldr s14, [%[rw], #8]\n\t"
-                "vfma.f32 s0, s12, s15\n\t"
-                "vfma.f32 s3, s12, s16\n\t"
-                "vfma.f32 s6, s12, s17\n\t"
-                "vfma.f32 s9, s12, s18\n\t"
-                "vfma.f32 s1, s13, s15\n\t"
-                "vfma.f32 s4, s13, s16\n\t"
-                "vfma.f32 s7, s13, s17\n\t"
-                "vfma.f32 s10, s13, s18\n\t"
-                "vfma.f32 s2, s14, s15\n\t"
-                "vfma.f32 s5, s14, s16\n\t"
-                "vfma.f32 s8, s14, s17\n\t"
-                "vfma.f32 s11, s14, s18\n\t"
-                "vldr s12, [%[a], #52]\n\t"
-                "vmul.f32 s13, s0, s12\n\t"
-                "vmul.f32 s14, s1, s12\n\t"
-                "vmul.f32 s15, s2, s12\n\t"
-                "vmul.f32 s16, s3, s12\n\t"
-                "vmul.f32 s17, s4, s12\n\t"
-                "vmul.f32 s18, s5, s12\n\t"
-                "vmul.f32 s19, s6, s12\n\t"
-                "vmul.f32 s20, s7, s12\n\t"
-                "vmul.f32 s21, s8, s12\n\t"
-                "vmul.f32 s22, s9, s12\n\t"
-                "vmul.f32 s23, s10, s12\n\t"
-                "vmul.f32 s24, s11, s12\n\t"
-                "vmaxnm.f32 s0, s0, s13\n\t"
-                "vmaxnm.f32 s1, s1, s14\n\t"
-                "vmaxnm.f32 s2, s2, s15\n\t"
-                "vmaxnm.f32 s3, s3, s16\n\t"
-                "vmaxnm.f32 s4, s4, s17\n\t"
-                "vmaxnm.f32 s5, s5, s18\n\t"
-                "vmaxnm.f32 s6, s6, s19\n\t"
-                "vmaxnm.f32 s7, s7, s20\n\t"
-                "vmaxnm.f32 s8, s8, s21\n\t"
-                "vmaxnm.f32 s9, s9, s22\n\t"
-                "vmaxnm.f32 s10, s10, s23\n\t"
-                "vmaxnm.f32 s11, s11, s24\n\t"
-                "ldr %[rx], [%[a], #24]\n\t"
-                "vstr d0, [%[rx], #0]\n\t"
-                "vstr d1, [%[rx], #8]\n\t"
-                "vstr d2, [%[rx], #16]\n\t"
-                "vstr d3, [%[rx], #24]\n\t"
-                "vstr d4, [%[rx], #32]\n\t"
-                "vstr d5, [%[rx], #40]\n\t"
-                "ldr %[rw], [%[a], #28]\n\t"
-                "vldr d6, [%[rw], #0]\n\t"
-                "vldr d7, [%[rw], #8]\n\t"
-                "vldr d8, [%[rw], #16]\n\t"
-                "vldr d9, [%[rw], #24]\n\t"
-                "vldr d10, [%[rw], #32]\n\t"
-                "vldr d11, [%[rw], #40]\n\t"
-                "vadd.f32 s12, s12, s0\n\t"
-                "vadd.f32 s13, s13, s1\n\t"
-                "vadd.f32 s14, s14, s2\n\t"
-                "vadd.f32 s15, s15, s3\n\t"
-                "vadd.f32 s16, s16, s4\n\t"
-                "vadd.f32 s17, s17, s5\n\t"
-                "vadd.f32 s18, s18, s6\n\t"
-                "vadd.f32 s19, s19, s7\n\t"
-                "vadd.f32 s20, s20, s8\n\t"
-                "vadd.f32 s21, s21, s9\n\t"
-                "vadd.f32 s22, s22, s10\n\t"
-                "vadd.f32 s23, s23, s11\n\t"
-                "vstr d6, [%[rw], #0]\n\t"
-                "vstr d7, [%[rw], #8]\n\t"
-                "vstr d8, [%[rw], #16]\n\t"
-                "vstr d9, [%[rw], #24]\n\t"
-                "vstr d10, [%[rw], #32]\n\t"
-                "vstr d11, [%[rw], #40]\n\t"
-                : [rt] "=&r"(_rt), [rx] "=&r"(_rx), [rw] "=&r"(_rw), [rk] "=&r"(_rk), [rtmp] "=&r"(_rtmp)
-                : [a] "r"(&ta)
-                : "s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "s12", "s13", "s14", "s15", "s16", "s17", "s18", "s19", "s20", "s21", "s22", "s23", "s24", "s25", "s26", "s27", "s28", "s29", "s30", "s31", "cc", "memory");
-            if (d->out) {
-                int l0 = d[1].wp + f, p0 = 0, p1 = 0;
-                if (d->out_cols) {
-                    p0 = l0 < NAM_A2LITE_MAX_BUFFER_SIZE ? d->out_cols : (l0 >= d->out_cols ? -d->out_cols : 0);
-                    int l1 = l0 + 3;
-                    p1 = l1 < NAM_A2LITE_MAX_BUFFER_SIZE ? d->out_cols : (l1 >= d->out_cols ? -d->out_cols : 0);
-                }
-                ta.xin = tap[5] + f * 3;
-                if (p0 == p1) {
-                    ta.o = d->out + l0 * 3;
-                    ta.om = ta.o + p0 * 3;
-                } else {
-                    ta.o = ta.om = r;
-                }
-                __asm__ volatile(
-                    "ldr %[rx], [%[a], #24]\n\t"
-                    "ldr %[rw], [%[a], #32]\n\t"
-                    "ldr %[rt], [%[a], #36]\n\t"
-                    "ldr %[rk], [%[a], #40]\n\t"
-                    "vldr d0, [%[rt], #0]\n\t"
-                    "vldr s2, [%[rt], #8]\n\t"
-                    "vldr s3, [%[rt], #0]\n\t"
-                    "vldr d2, [%[rt], #4]\n\t"
-                    "vldr d3, [%[rt], #0]\n\t"
-                    "vldr s8, [%[rt], #8]\n\t"
-                    "vldr s9, [%[rt], #0]\n\t"
-                    "vldr d5, [%[rt], #4]\n\t"
-                    "vldr d6, [%[rx], #0]\n\t"
-                    "vldr d7, [%[rx], #12]\n\t"
-                    "vldr d8, [%[rx], #24]\n\t"
-                    "vldr d9, [%[rx], #36]\n\t"
-                    "vldr d10, [%[rw], #0]\n\t"
-                    "vldr d11, [%[rw], #8]\n\t"
-                    "vldr d12, [%[rw], #16]\n\t"
-                    "vfma.f32 s0, s20, s12\n\t"
-                    "vfma.f32 s3, s20, s14\n\t"
-                    "vfma.f32 s6, s20, s16\n\t"
-                    "vfma.f32 s9, s20, s18\n\t"
-                    "vfma.f32 s1, s21, s12\n\t"
-                    "vfma.f32 s4, s21, s14\n\t"
-                    "vfma.f32 s7, s21, s16\n\t"
-                    "vfma.f32 s10, s21, s18\n\t"
-                    "vfma.f32 s2, s22, s12\n\t"
-                    "vfma.f32 s5, s22, s14\n\t"
-                    "vfma.f32 s8, s22, s16\n\t"
-                    "vfma.f32 s11, s22, s18\n\t"
-                    "vfma.f32 s0, s23, s13\n\t"
-                    "vfma.f32 s3, s23, s15\n\t"
-                    "vfma.f32 s6, s23, s17\n\t"
-                    "vfma.f32 s9, s23, s19\n\t"
-                    "vfma.f32 s1, s24, s13\n\t"
-                    "vfma.f32 s4, s24, s15\n\t"
-                    "vfma.f32 s7, s24, s17\n\t"
-                    "vfma.f32 s10, s24, s19\n\t"
-                    "vfma.f32 s2, s25, s13\n\t"
-                    "vfma.f32 s5, s25, s15\n\t"
-                    "vfma.f32 s8, s25, s17\n\t"
-                    "vfma.f32 s11, s25, s19\n\t"
-                    "vldr s12, [%[rx], #8]\n\t"
-                    "vldr s14, [%[rx], #20]\n\t"
-                    "vldr s16, [%[rx], #32]\n\t"
-                    "vldr s18, [%[rx], #44]\n\t"
-                    "vldr d10, [%[rw], #24]\n\t"
-                    "vldr s22, [%[rw], #32]\n\t"
-                    "vfma.f32 s0, s20, s12\n\t"
-                    "vfma.f32 s3, s20, s14\n\t"
-                    "vfma.f32 s6, s20, s16\n\t"
-                    "vfma.f32 s9, s20, s18\n\t"
-                    "vfma.f32 s1, s21, s12\n\t"
-                    "vfma.f32 s4, s21, s14\n\t"
-                    "vfma.f32 s7, s21, s16\n\t"
-                    "vfma.f32 s10, s21, s18\n\t"
-                    "vfma.f32 s2, s22, s12\n\t"
-                    "vfma.f32 s5, s22, s14\n\t"
-                    "vfma.f32 s8, s22, s16\n\t"
-                    "vfma.f32 s11, s22, s18\n\t"
-                    "vldr d6, [%[rk], #0]\n\t"
-                    "vldr d7, [%[rk], #8]\n\t"
-                    "vldr d8, [%[rk], #16]\n\t"
-                    "vldr d9, [%[rk], #24]\n\t"
-                    "vldr d10, [%[rk], #32]\n\t"
-                    "vldr d11, [%[rk], #40]\n\t"
-                    "vadd.f32 s0, s0, s12\n\t"
-                    "vadd.f32 s1, s1, s13\n\t"
-                    "vadd.f32 s2, s2, s14\n\t"
-                    "vadd.f32 s3, s3, s15\n\t"
-                    "vadd.f32 s4, s4, s16\n\t"
-                    "vadd.f32 s5, s5, s17\n\t"
-                    "vadd.f32 s6, s6, s18\n\t"
-                    "vadd.f32 s7, s7, s19\n\t"
-                    "vadd.f32 s8, s8, s20\n\t"
-                    "vadd.f32 s9, s9, s21\n\t"
-                    "vadd.f32 s10, s10, s22\n\t"
-                    "vadd.f32 s11, s11, s23\n\t"
-                    "ldr %[rtmp], [%[a], #44]\n\t"
-                    "vstr d0, [%[rtmp], #0]\n\t"
-                    "vstr d1, [%[rtmp], #8]\n\t"
-                    "vstr d2, [%[rtmp], #16]\n\t"
-                    "vstr d3, [%[rtmp], #24]\n\t"
-                    "vstr d4, [%[rtmp], #32]\n\t"
-                    "vstr d5, [%[rtmp], #40]\n\t"
-                    "ldr %[rt], [%[a], #48]\n\t"
-                    "cmp %[rt], %[rtmp]\n\t"
-                    "beq 2f\n\t"
-                    "vstr d0, [%[rt], #0]\n\t"
-                    "vstr d1, [%[rt], #8]\n\t"
-                    "vstr d2, [%[rt], #16]\n\t"
-                    "vstr d3, [%[rt], #24]\n\t"
-                    "vstr d4, [%[rt], #32]\n\t"
-                    "vstr d5, [%[rt], #40]\n\t"
-                    "2:\n\t"
-                    "ldr %[rt], [%[a], #36]\n\t"
-                    : [rt] "=&r"(_rt), [rx] "=&r"(_rx), [rw] "=&r"(_rw), [rk] "=&r"(_rk), [rtmp] "=&r"(_rtmp)
-                    : [a] "r"(&ta)
-                    : "s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "s12", "s13", "s14", "s15", "s16", "s17", "s18", "s19", "s20", "s21", "s22", "s23", "s24", "s25", "s26", "s27", "s28", "s29", "s30", "s31", "cc", "memory");
-                if (p0 != p1) {
-                    for (int t = 0; t < 4; t++) {
-                        int l = l0 + t;
-                        int p = l < NAM_A2LITE_MAX_BUFFER_SIZE ? d->out_cols : (l >= d->out_cols ? -d->out_cols : 0);
-                        for (int i = 0; i < 3; i++) {
-                            d->out[l * 3 + i] = r[t * 3 + i];
-                            if (p) d->out[(l + p) * 3 + i] = r[t * 3 + i];
-                        }
-                    }
-                }
-            }
-#endif
         }
-#if NAM_U2_SCHED
         if (bulk_mirror) nam_u2_mirror_block(d, blk->nf);
-#endif
         (void)_rt; (void)_rx; (void)_rw; (void)_rk; (void)_rtmp;
     }
-#endif
     for (; f + 4 <= blk->nf; f += 4) {
         float act[12];
         const float cv0_0 = blk->cond[(f + 0) * 1 + 0];
@@ -1654,560 +733,15 @@ static NAM_NOINLINE NAM_U2_HOT void nam_la0_layer_k6(nam_a2lite_layer_t* restric
             }
         }
     }
-#else
-    nam_la0_layer_k6_c(d->w, d->rb, d->wp, d->cols, d->dil, blk->cond, blk->head,
-        d->out, d[1].wp, d->out_cols, blk->nf);
-#endif
     { const int n = d->wp + blk->nf; d->wp = n >= d->cols ? n - d->cols : n; }
 }
 
 /* Layer array 0, kernel size 15: C=3 B=3.
  * Conv tile T=4 frames x O=3 outputs, J=2 input channels per load run;
  * residual 1x1 tile T=4 x O=3, J=2. */
-#if !NAM_M7_ASM
-static NAM_NOINLINE void nam_la0_layer_k15_c(
-    const float* restrict w, const float* restrict rb, int wp, int cols, int dil,
-    const float* restrict cond, float* restrict head,
-    float* restrict out, int out_lin, int out_cols, int nf)
-{
-    const float* tap[15];
-    for (int k = 0; k < 15; k++) {
-        int c = wp - (14 - k) * dil;
-        if (c < 0) c += cols;
-        tap[k] = rb + c * 3;
-    }
-    const float* restrict cb = w + 135;
-    const float* restrict mx = w + 138;
-    const float* restrict lw = w + 141;
-    const float* restrict lb = w + 150;
-    int f = 0;
-    for (; f + 4 <= nf; f += 4) {
-        float act[12];
-        const float cv0_0 = cond[(f + 0) * 1 + 0];
-        const float cv1_0 = cond[(f + 1) * 1 + 0];
-        const float cv2_0 = cond[(f + 2) * 1 + 0];
-        const float cv3_0 = cond[(f + 3) * 1 + 0];
-        float* restrict h = head + f * 3;
-        {
-            float a0_0 = cb[0];
-            float a0_1 = cb[1];
-            float a0_2 = cb[2];
-            float a1_0 = cb[0];
-            float a1_1 = cb[1];
-            float a1_2 = cb[2];
-            float a2_0 = cb[0];
-            float a2_1 = cb[1];
-            float a2_2 = cb[2];
-            float a3_0 = cb[0];
-            float a3_1 = cb[1];
-            float a3_2 = cb[2];
-            const float* restrict wk = w;
-            for (int k = 0; k < 15; k++) {
-                const float* restrict xk = tap[k] + f * 3;
-                {
-                    float x0_0 = xk[0];
-                    float x0_1 = xk[1];
-                    float x1_0 = xk[3];
-                    float x1_1 = xk[4];
-                    float x2_0 = xk[6];
-                    float x2_1 = xk[7];
-                    float x3_0 = xk[9];
-                    float x3_1 = xk[10];
-                    float w0_0 = wk[0];
-                    float w0_1 = wk[1];
-                    float w0_2 = wk[2];
-                    float w1_0 = wk[3];
-                    float w1_1 = wk[4];
-                    float w1_2 = wk[5];
-#if NAM_PIN_FP
-                    __asm__ volatile("" : "+w"(x0_0), "+w"(x0_1), "+w"(x1_0), "+w"(x1_1), "+w"(x2_0), "+w"(x2_1), "+w"(x3_0), "+w"(x3_1), "+w"(w0_0), "+w"(w0_1), "+w"(w0_2), "+w"(w1_0), "+w"(w1_1), "+w"(w1_2));
-#endif
-                    a0_0 = NAM_FMA(w0_0, x0_0, a0_0);
-                    a1_0 = NAM_FMA(w0_0, x1_0, a1_0);
-                    a2_0 = NAM_FMA(w0_0, x2_0, a2_0);
-                    a3_0 = NAM_FMA(w0_0, x3_0, a3_0);
-                    a0_1 = NAM_FMA(w0_1, x0_0, a0_1);
-                    a1_1 = NAM_FMA(w0_1, x1_0, a1_1);
-                    a2_1 = NAM_FMA(w0_1, x2_0, a2_1);
-                    a3_1 = NAM_FMA(w0_1, x3_0, a3_1);
-                    a0_2 = NAM_FMA(w0_2, x0_0, a0_2);
-                    a1_2 = NAM_FMA(w0_2, x1_0, a1_2);
-                    a2_2 = NAM_FMA(w0_2, x2_0, a2_2);
-                    a3_2 = NAM_FMA(w0_2, x3_0, a3_2);
-                    a0_0 = NAM_FMA(w1_0, x0_1, a0_0);
-                    a1_0 = NAM_FMA(w1_0, x1_1, a1_0);
-                    a2_0 = NAM_FMA(w1_0, x2_1, a2_0);
-                    a3_0 = NAM_FMA(w1_0, x3_1, a3_0);
-                    a0_1 = NAM_FMA(w1_1, x0_1, a0_1);
-                    a1_1 = NAM_FMA(w1_1, x1_1, a1_1);
-                    a2_1 = NAM_FMA(w1_1, x2_1, a2_1);
-                    a3_1 = NAM_FMA(w1_1, x3_1, a3_1);
-                    a0_2 = NAM_FMA(w1_2, x0_1, a0_2);
-                    a1_2 = NAM_FMA(w1_2, x1_1, a1_2);
-                    a2_2 = NAM_FMA(w1_2, x2_1, a2_2);
-                    a3_2 = NAM_FMA(w1_2, x3_1, a3_2);
-                }
-                {
-                    float x0_2 = xk[2];
-                    float x1_2 = xk[5];
-                    float x2_2 = xk[8];
-                    float x3_2 = xk[11];
-                    float w2_0 = wk[6];
-                    float w2_1 = wk[7];
-                    float w2_2 = wk[8];
-#if NAM_PIN_FP
-                    __asm__ volatile("" : "+w"(x0_2), "+w"(x1_2), "+w"(x2_2), "+w"(x3_2), "+w"(w2_0), "+w"(w2_1), "+w"(w2_2));
-#endif
-                    a0_0 = NAM_FMA(w2_0, x0_2, a0_0);
-                    a1_0 = NAM_FMA(w2_0, x1_2, a1_0);
-                    a2_0 = NAM_FMA(w2_0, x2_2, a2_0);
-                    a3_0 = NAM_FMA(w2_0, x3_2, a3_0);
-                    a0_1 = NAM_FMA(w2_1, x0_2, a0_1);
-                    a1_1 = NAM_FMA(w2_1, x1_2, a1_1);
-                    a2_1 = NAM_FMA(w2_1, x2_2, a2_1);
-                    a3_1 = NAM_FMA(w2_1, x3_2, a3_1);
-                    a0_2 = NAM_FMA(w2_2, x0_2, a0_2);
-                    a1_2 = NAM_FMA(w2_2, x1_2, a1_2);
-                    a2_2 = NAM_FMA(w2_2, x2_2, a2_2);
-                    a3_2 = NAM_FMA(w2_2, x3_2, a3_2);
-                }
-                wk += 9;
-            }
-            float m0_0 = mx[0];
-            float m0_1 = mx[1];
-            float m0_2 = mx[2];
-#if NAM_PIN_FP
-            __asm__ volatile("" : "+w"(m0_0), "+w"(m0_1), "+w"(m0_2));
-#endif
-            a0_0 = NAM_FMA(m0_0, cv0_0, a0_0);
-            a1_0 = NAM_FMA(m0_0, cv1_0, a1_0);
-            a2_0 = NAM_FMA(m0_0, cv2_0, a2_0);
-            a3_0 = NAM_FMA(m0_0, cv3_0, a3_0);
-            a0_1 = NAM_FMA(m0_1, cv0_0, a0_1);
-            a1_1 = NAM_FMA(m0_1, cv1_0, a1_1);
-            a2_1 = NAM_FMA(m0_1, cv2_0, a2_1);
-            a3_1 = NAM_FMA(m0_1, cv3_0, a3_1);
-            a0_2 = NAM_FMA(m0_2, cv0_0, a0_2);
-            a1_2 = NAM_FMA(m0_2, cv1_0, a1_2);
-            a2_2 = NAM_FMA(m0_2, cv2_0, a2_2);
-            a3_2 = NAM_FMA(m0_2, cv3_0, a3_2);
-            const float s_a0_0 = a0_0 * 0.01f;
-            const float s_a0_1 = a0_1 * 0.01f;
-            const float s_a0_2 = a0_2 * 0.01f;
-            const float s_a1_0 = a1_0 * 0.01f;
-            const float s_a1_1 = a1_1 * 0.01f;
-            const float s_a1_2 = a1_2 * 0.01f;
-            const float s_a2_0 = a2_0 * 0.01f;
-            const float s_a2_1 = a2_1 * 0.01f;
-            a0_0 = fmaxf(a0_0, s_a0_0);
-            a0_1 = fmaxf(a0_1, s_a0_1);
-            a0_2 = fmaxf(a0_2, s_a0_2);
-            a1_0 = fmaxf(a1_0, s_a1_0);
-            a1_1 = fmaxf(a1_1, s_a1_1);
-            a1_2 = fmaxf(a1_2, s_a1_2);
-            a2_0 = fmaxf(a2_0, s_a2_0);
-            a2_1 = fmaxf(a2_1, s_a2_1);
-            act[0] = a0_0;
-            act[1] = a0_1;
-            act[2] = a0_2;
-            act[3] = a1_0;
-            act[4] = a1_1;
-            act[5] = a1_2;
-            act[6] = a2_0;
-            act[7] = a2_1;
-            float h0_0 = h[0];
-            float h0_1 = h[1];
-            float h0_2 = h[2];
-            float h1_0 = h[3];
-            float h1_1 = h[4];
-            float h1_2 = h[5];
-            float h2_0 = h[6];
-            float h2_1 = h[7];
-#if NAM_PIN_FP
-            __asm__ volatile("" : "+w"(h0_0), "+w"(h0_1), "+w"(h0_2), "+w"(h1_0), "+w"(h1_1), "+w"(h1_2), "+w"(h2_0), "+w"(h2_1));
-#endif
-            h0_0 += a0_0;
-            h0_1 += a0_1;
-            h0_2 += a0_2;
-            h1_0 += a1_0;
-            h1_1 += a1_1;
-            h1_2 += a1_2;
-            h2_0 += a2_0;
-            h2_1 += a2_1;
-            h[0] = h0_0;
-            h[1] = h0_1;
-            h[2] = h0_2;
-            h[3] = h1_0;
-            h[4] = h1_1;
-            h[5] = h1_2;
-            h[6] = h2_0;
-            h[7] = h2_1;
-            const float s_a2_2 = a2_2 * 0.01f;
-            const float s_a3_0 = a3_0 * 0.01f;
-            const float s_a3_1 = a3_1 * 0.01f;
-            const float s_a3_2 = a3_2 * 0.01f;
-            a2_2 = fmaxf(a2_2, s_a2_2);
-            a3_0 = fmaxf(a3_0, s_a3_0);
-            a3_1 = fmaxf(a3_1, s_a3_1);
-            a3_2 = fmaxf(a3_2, s_a3_2);
-            act[8] = a2_2;
-            act[9] = a3_0;
-            act[10] = a3_1;
-            act[11] = a3_2;
-            float h2_2 = h[8];
-            float h3_0 = h[9];
-            float h3_1 = h[10];
-            float h3_2 = h[11];
-#if NAM_PIN_FP
-            __asm__ volatile("" : "+w"(h2_2), "+w"(h3_0), "+w"(h3_1), "+w"(h3_2));
-#endif
-            h2_2 += a2_2;
-            h3_0 += a3_0;
-            h3_1 += a3_1;
-            h3_2 += a3_2;
-            h[8] = h2_2;
-            h[9] = h3_0;
-            h[10] = h3_1;
-            h[11] = h3_2;
-        }
-        if (out) {
-            const float* restrict xin = tap[14] + f * 3;
-            float* restrict o = out + (out_lin + f) * 3;
-            int l0 = out_lin + f, p0 = 0, p1 = 0;
-            if (out_cols) {
-                p0 = l0 < NAM_A2LITE_MAX_BUFFER_SIZE ? out_cols : (l0 >= out_cols ? -out_cols : 0);
-                int l1 = l0 + 3;
-                p1 = l1 < NAM_A2LITE_MAX_BUFFER_SIZE ? out_cols : (l1 >= out_cols ? -out_cols : 0);
-            }
-            float r[12];
-            float* restrict om = o + p0 * 3;
-            {
-                float a0_0 = lb[0];
-                float a0_1 = lb[1];
-                float a0_2 = lb[2];
-                float a1_0 = lb[0];
-                float a1_1 = lb[1];
-                float a1_2 = lb[2];
-                float a2_0 = lb[0];
-                float a2_1 = lb[1];
-                float a2_2 = lb[2];
-                float a3_0 = lb[0];
-                float a3_1 = lb[1];
-                float a3_2 = lb[2];
-                {
-                    float x0_0 = act[0];
-                    float x0_1 = act[1];
-                    float x1_0 = act[3];
-                    float x1_1 = act[4];
-                    float x2_0 = act[6];
-                    float x2_1 = act[7];
-                    float x3_0 = act[9];
-                    float x3_1 = act[10];
-                    float w0_0 = lw[0];
-                    float w0_1 = lw[1];
-                    float w0_2 = lw[2];
-                    float w1_0 = lw[3];
-                    float w1_1 = lw[4];
-                    float w1_2 = lw[5];
-#if NAM_PIN_FP
-                    __asm__ volatile("" : "+w"(x0_0), "+w"(x0_1), "+w"(x1_0), "+w"(x1_1), "+w"(x2_0), "+w"(x2_1), "+w"(x3_0), "+w"(x3_1), "+w"(w0_0), "+w"(w0_1), "+w"(w0_2), "+w"(w1_0), "+w"(w1_1), "+w"(w1_2));
-#endif
-                    a0_0 = NAM_FMA(w0_0, x0_0, a0_0);
-                    a1_0 = NAM_FMA(w0_0, x1_0, a1_0);
-                    a2_0 = NAM_FMA(w0_0, x2_0, a2_0);
-                    a3_0 = NAM_FMA(w0_0, x3_0, a3_0);
-                    a0_1 = NAM_FMA(w0_1, x0_0, a0_1);
-                    a1_1 = NAM_FMA(w0_1, x1_0, a1_1);
-                    a2_1 = NAM_FMA(w0_1, x2_0, a2_1);
-                    a3_1 = NAM_FMA(w0_1, x3_0, a3_1);
-                    a0_2 = NAM_FMA(w0_2, x0_0, a0_2);
-                    a1_2 = NAM_FMA(w0_2, x1_0, a1_2);
-                    a2_2 = NAM_FMA(w0_2, x2_0, a2_2);
-                    a3_2 = NAM_FMA(w0_2, x3_0, a3_2);
-                    a0_0 = NAM_FMA(w1_0, x0_1, a0_0);
-                    a1_0 = NAM_FMA(w1_0, x1_1, a1_0);
-                    a2_0 = NAM_FMA(w1_0, x2_1, a2_0);
-                    a3_0 = NAM_FMA(w1_0, x3_1, a3_0);
-                    a0_1 = NAM_FMA(w1_1, x0_1, a0_1);
-                    a1_1 = NAM_FMA(w1_1, x1_1, a1_1);
-                    a2_1 = NAM_FMA(w1_1, x2_1, a2_1);
-                    a3_1 = NAM_FMA(w1_1, x3_1, a3_1);
-                    a0_2 = NAM_FMA(w1_2, x0_1, a0_2);
-                    a1_2 = NAM_FMA(w1_2, x1_1, a1_2);
-                    a2_2 = NAM_FMA(w1_2, x2_1, a2_2);
-                    a3_2 = NAM_FMA(w1_2, x3_1, a3_2);
-                }
-                {
-                    float x0_2 = act[2];
-                    float x1_2 = act[5];
-                    float x2_2 = act[8];
-                    float x3_2 = act[11];
-                    float w2_0 = lw[6];
-                    float w2_1 = lw[7];
-                    float w2_2 = lw[8];
-#if NAM_PIN_FP
-                    __asm__ volatile("" : "+w"(x0_2), "+w"(x1_2), "+w"(x2_2), "+w"(x3_2), "+w"(w2_0), "+w"(w2_1), "+w"(w2_2));
-#endif
-                    a0_0 = NAM_FMA(w2_0, x0_2, a0_0);
-                    a1_0 = NAM_FMA(w2_0, x1_2, a1_0);
-                    a2_0 = NAM_FMA(w2_0, x2_2, a2_0);
-                    a3_0 = NAM_FMA(w2_0, x3_2, a3_0);
-                    a0_1 = NAM_FMA(w2_1, x0_2, a0_1);
-                    a1_1 = NAM_FMA(w2_1, x1_2, a1_1);
-                    a2_1 = NAM_FMA(w2_1, x2_2, a2_1);
-                    a3_1 = NAM_FMA(w2_1, x3_2, a3_1);
-                    a0_2 = NAM_FMA(w2_2, x0_2, a0_2);
-                    a1_2 = NAM_FMA(w2_2, x1_2, a1_2);
-                    a2_2 = NAM_FMA(w2_2, x2_2, a2_2);
-                    a3_2 = NAM_FMA(w2_2, x3_2, a3_2);
-                }
-                float xi0_0 = xin[0];
-                float xi0_1 = xin[1];
-                float xi0_2 = xin[2];
-                float xi1_0 = xin[3];
-                float xi1_1 = xin[4];
-                float xi1_2 = xin[5];
-                float xi2_0 = xin[6];
-                float xi2_1 = xin[7];
-#if NAM_PIN_FP
-                __asm__ volatile("" : "+w"(xi0_0), "+w"(xi0_1), "+w"(xi0_2), "+w"(xi1_0), "+w"(xi1_1), "+w"(xi1_2), "+w"(xi2_0), "+w"(xi2_1));
-#endif
-                a0_0 += xi0_0;
-                a0_1 += xi0_1;
-                a0_2 += xi0_2;
-                a1_0 += xi1_0;
-                a1_1 += xi1_1;
-                a1_2 += xi1_2;
-                a2_0 += xi2_0;
-                a2_1 += xi2_1;
-                float xi2_2 = xin[8];
-                float xi3_0 = xin[9];
-                float xi3_1 = xin[10];
-                float xi3_2 = xin[11];
-#if NAM_PIN_FP
-                __asm__ volatile("" : "+w"(xi2_2), "+w"(xi3_0), "+w"(xi3_1), "+w"(xi3_2));
-#endif
-                a2_2 += xi2_2;
-                a3_0 += xi3_0;
-                a3_1 += xi3_1;
-                a3_2 += xi3_2;
-                if (p0 == p1) {
-                    o[0] = a0_0;
-                    o[1] = a0_1;
-                    o[2] = a0_2;
-                    o[3] = a1_0;
-                    o[4] = a1_1;
-                    o[5] = a1_2;
-                    o[6] = a2_0;
-                    o[7] = a2_1;
-                    o[8] = a2_2;
-                    o[9] = a3_0;
-                    o[10] = a3_1;
-                    o[11] = a3_2;
-                    if (p0) {
-                        om[0] = a0_0;
-                        om[1] = a0_1;
-                        om[2] = a0_2;
-                        om[3] = a1_0;
-                        om[4] = a1_1;
-                        om[5] = a1_2;
-                        om[6] = a2_0;
-                        om[7] = a2_1;
-                        om[8] = a2_2;
-                        om[9] = a3_0;
-                        om[10] = a3_1;
-                        om[11] = a3_2;
-                    }
-                } else {
-                    r[0] = a0_0;
-                    r[1] = a0_1;
-                    r[2] = a0_2;
-                    r[3] = a1_0;
-                    r[4] = a1_1;
-                    r[5] = a1_2;
-                    r[6] = a2_0;
-                    r[7] = a2_1;
-                    r[8] = a2_2;
-                    r[9] = a3_0;
-                    r[10] = a3_1;
-                    r[11] = a3_2;
-                }
-            }
-            if (p0 != p1) {
-                for (int t = 0; t < 4; t++) {
-                    int l = l0 + t;
-                    int p = l < NAM_A2LITE_MAX_BUFFER_SIZE ? out_cols : (l >= out_cols ? -out_cols : 0);
-                    for (int i = 0; i < 3; i++) {
-                        o[t * 3 + i] = r[t * 3 + i];
-                        if (p) o[(t + p) * 3 + i] = r[t * 3 + i];
-                    }
-                }
-            }
-        }
-    }
-    for (; f < nf; f++) {
-        float act[3];
-        const float cv0_0 = cond[(f + 0) * 1 + 0];
-        float* restrict h = head + f * 3;
-        {
-            float a0_0 = cb[0];
-            float a0_1 = cb[1];
-            float a0_2 = cb[2];
-            const float* restrict wk = w;
-            for (int k = 0; k < 15; k++) {
-                const float* restrict xk = tap[k] + f * 3;
-                {
-                    float x0_0 = xk[0];
-                    float x0_1 = xk[1];
-                    float w0_0 = wk[0];
-                    float w0_1 = wk[1];
-                    float w0_2 = wk[2];
-                    float w1_0 = wk[3];
-                    float w1_1 = wk[4];
-                    float w1_2 = wk[5];
-#if NAM_PIN_FP
-                    __asm__ volatile("" : "+w"(x0_0), "+w"(x0_1), "+w"(w0_0), "+w"(w0_1), "+w"(w0_2), "+w"(w1_0), "+w"(w1_1), "+w"(w1_2));
-#endif
-                    a0_0 = NAM_FMA(w0_0, x0_0, a0_0);
-                    a0_1 = NAM_FMA(w0_1, x0_0, a0_1);
-                    a0_2 = NAM_FMA(w0_2, x0_0, a0_2);
-                    a0_0 = NAM_FMA(w1_0, x0_1, a0_0);
-                    a0_1 = NAM_FMA(w1_1, x0_1, a0_1);
-                    a0_2 = NAM_FMA(w1_2, x0_1, a0_2);
-                }
-                {
-                    float x0_2 = xk[2];
-                    float w2_0 = wk[6];
-                    float w2_1 = wk[7];
-                    float w2_2 = wk[8];
-#if NAM_PIN_FP
-                    __asm__ volatile("" : "+w"(x0_2), "+w"(w2_0), "+w"(w2_1), "+w"(w2_2));
-#endif
-                    a0_0 = NAM_FMA(w2_0, x0_2, a0_0);
-                    a0_1 = NAM_FMA(w2_1, x0_2, a0_1);
-                    a0_2 = NAM_FMA(w2_2, x0_2, a0_2);
-                }
-                wk += 9;
-            }
-            float m0_0 = mx[0];
-            float m0_1 = mx[1];
-            float m0_2 = mx[2];
-#if NAM_PIN_FP
-            __asm__ volatile("" : "+w"(m0_0), "+w"(m0_1), "+w"(m0_2));
-#endif
-            a0_0 = NAM_FMA(m0_0, cv0_0, a0_0);
-            a0_1 = NAM_FMA(m0_1, cv0_0, a0_1);
-            a0_2 = NAM_FMA(m0_2, cv0_0, a0_2);
-            const float s_a0_0 = a0_0 * 0.01f;
-            const float s_a0_1 = a0_1 * 0.01f;
-            const float s_a0_2 = a0_2 * 0.01f;
-            a0_0 = fmaxf(a0_0, s_a0_0);
-            a0_1 = fmaxf(a0_1, s_a0_1);
-            a0_2 = fmaxf(a0_2, s_a0_2);
-            act[0] = a0_0;
-            act[1] = a0_1;
-            act[2] = a0_2;
-            float h0_0 = h[0];
-            float h0_1 = h[1];
-            float h0_2 = h[2];
-#if NAM_PIN_FP
-            __asm__ volatile("" : "+w"(h0_0), "+w"(h0_1), "+w"(h0_2));
-#endif
-            h0_0 += a0_0;
-            h0_1 += a0_1;
-            h0_2 += a0_2;
-            h[0] = h0_0;
-            h[1] = h0_1;
-            h[2] = h0_2;
-        }
-        if (out) {
-            const float* restrict xin = tap[14] + f * 3;
-            float* restrict o = out + (out_lin + f) * 3;
-            int l0 = out_lin + f, p0 = 0, p1 = 0;
-            if (out_cols) {
-                p0 = l0 < NAM_A2LITE_MAX_BUFFER_SIZE ? out_cols : (l0 >= out_cols ? -out_cols : 0);
-                int l1 = l0 + 0;
-                p1 = l1 < NAM_A2LITE_MAX_BUFFER_SIZE ? out_cols : (l1 >= out_cols ? -out_cols : 0);
-            }
-            float r[3];
-            float* restrict om = o + p0 * 3;
-            {
-                float a0_0 = lb[0];
-                float a0_1 = lb[1];
-                float a0_2 = lb[2];
-                {
-                    float x0_0 = act[0];
-                    float x0_1 = act[1];
-                    float w0_0 = lw[0];
-                    float w0_1 = lw[1];
-                    float w0_2 = lw[2];
-                    float w1_0 = lw[3];
-                    float w1_1 = lw[4];
-                    float w1_2 = lw[5];
-#if NAM_PIN_FP
-                    __asm__ volatile("" : "+w"(x0_0), "+w"(x0_1), "+w"(w0_0), "+w"(w0_1), "+w"(w0_2), "+w"(w1_0), "+w"(w1_1), "+w"(w1_2));
-#endif
-                    a0_0 = NAM_FMA(w0_0, x0_0, a0_0);
-                    a0_1 = NAM_FMA(w0_1, x0_0, a0_1);
-                    a0_2 = NAM_FMA(w0_2, x0_0, a0_2);
-                    a0_0 = NAM_FMA(w1_0, x0_1, a0_0);
-                    a0_1 = NAM_FMA(w1_1, x0_1, a0_1);
-                    a0_2 = NAM_FMA(w1_2, x0_1, a0_2);
-                }
-                {
-                    float x0_2 = act[2];
-                    float w2_0 = lw[6];
-                    float w2_1 = lw[7];
-                    float w2_2 = lw[8];
-#if NAM_PIN_FP
-                    __asm__ volatile("" : "+w"(x0_2), "+w"(w2_0), "+w"(w2_1), "+w"(w2_2));
-#endif
-                    a0_0 = NAM_FMA(w2_0, x0_2, a0_0);
-                    a0_1 = NAM_FMA(w2_1, x0_2, a0_1);
-                    a0_2 = NAM_FMA(w2_2, x0_2, a0_2);
-                }
-                float xi0_0 = xin[0];
-                float xi0_1 = xin[1];
-                float xi0_2 = xin[2];
-#if NAM_PIN_FP
-                __asm__ volatile("" : "+w"(xi0_0), "+w"(xi0_1), "+w"(xi0_2));
-#endif
-                a0_0 += xi0_0;
-                a0_1 += xi0_1;
-                a0_2 += xi0_2;
-                if (p0 == p1) {
-                    o[0] = a0_0;
-                    o[1] = a0_1;
-                    o[2] = a0_2;
-                    if (p0) {
-                        om[0] = a0_0;
-                        om[1] = a0_1;
-                        om[2] = a0_2;
-                    }
-                } else {
-                    r[0] = a0_0;
-                    r[1] = a0_1;
-                    r[2] = a0_2;
-                }
-            }
-            if (p0 != p1) {
-                for (int t = 0; t < 1; t++) {
-                    int l = l0 + t;
-                    int p = l < NAM_A2LITE_MAX_BUFFER_SIZE ? out_cols : (l >= out_cols ? -out_cols : 0);
-                    for (int i = 0; i < 3; i++) {
-                        o[t * 3 + i] = r[t * 3 + i];
-                        if (p) o[(t + p) * 3 + i] = r[t * 3 + i];
-                    }
-                }
-            }
-        }
-    }
-}
-#endif
 
-static NAM_NOINLINE NAM_U2_HOT void nam_la0_layer_k15(nam_a2lite_layer_t* restrict d, const nam_blk_t* restrict blk)
+static NAM_NOINLINE void nam_la0_layer_k15(nam_a2lite_layer_t* restrict d, const nam_blk_t* restrict blk)
 {
-#if NAM_M7_ASM
     const float* restrict w = d->w;
     const float* restrict rb = d->rb;
     const int wp = d->wp, cols = d->cols, dil = d->dil;
@@ -2222,7 +756,6 @@ static NAM_NOINLINE NAM_U2_HOT void nam_la0_layer_k15(nam_a2lite_layer_t* restri
     const float* restrict lw = w + 141;
     const float* restrict lb = w + 150;
     int f = 0;
-#if NAM_M7_ASM
     /* Cortex-M7 asm tile: T=4; conv O=3 J=2; residual O=3 J=2 */
     {
         nam_tile_args_t ta;
@@ -2230,14 +763,11 @@ static NAM_NOINLINE NAM_U2_HOT void nam_la0_layer_k15(nam_a2lite_layer_t* restri
         int _rt, _rx, _rw, _rk, _rtmp;
         ta.tap = tap; ta.w = w; ta.cb = cb; ta.mx = mx; ta.act = act;
         ta.lw = lw; ta.lb = lb; ta.slope = 0.01f;
-#if NAM_U2_SCHED
         const int bulk_mirror = (blk->nf & 3) == 0 && d->out && d->out_cols;
-#endif
         for (; f + 4 <= blk->nf; f += 4) {
             ta.foff = f * 12;
             ta.cond = blk->cond + f * 1;
             ta.head = blk->head + f * 3;
-#if NAM_U2_FUSED
             /* Resolve residual destinations before entering fused tile.
              * The final layer has no residual destination. */
             int l0 = 0, p0 = 0, p1 = 0;
@@ -2245,11 +775,7 @@ static NAM_NOINLINE NAM_U2_HOT void nam_la0_layer_k15(nam_a2lite_layer_t* restri
             ta.xin = 0;
             if (d->out) {
                 l0 = d[1].wp + f;
-#if NAM_U2_SCHED
                 if (!bulk_mirror && d->out_cols) {
-#else
-                if (d->out_cols) {
-#endif
                     p0 = l0 < NAM_A2LITE_MAX_BUFFER_SIZE ? d->out_cols : (l0 >= d->out_cols ? -d->out_cols : 0);
                     int l1 = l0 + 3;
                     p1 = l1 < NAM_A2LITE_MAX_BUFFER_SIZE ? d->out_cols : (l1 >= d->out_cols ? -d->out_cols : 0);
@@ -2273,290 +799,10 @@ static NAM_NOINLINE NAM_U2_HOT void nam_la0_layer_k15(nam_a2lite_layer_t* restri
                     }
                 }
             }
-#else
-            __asm__ volatile(
-                "ldr %[rt], [%[a], #0]\n\t"
-                "ldr %[rw], [%[a], #8]\n\t"
-                "ldr %[rk], [%[a], #12]\n\t"
-                "vldr d0, [%[rk], #0]\n\t"
-                "vldr s2, [%[rk], #8]\n\t"
-                "vldr s3, [%[rk], #0]\n\t"
-                "vldr d2, [%[rk], #4]\n\t"
-                "vldr d3, [%[rk], #0]\n\t"
-                "vldr s8, [%[rk], #8]\n\t"
-                "vldr s9, [%[rk], #0]\n\t"
-                "vldr d5, [%[rk], #4]\n\t"
-                "mov %[rk], #15\n\t"
-                "1:\n\t"
-                "ldr %[rx], [%[rt]], #4\n\t"
-                "ldr %[rtmp], [%[a], #4]\n\t"
-                "add %[rx], %[rx], %[rtmp]\n\t"
-                "pld [%[rx], #48]\n\t"
-                "vldr d6, [%[rx], #0]\n\t"
-                "vldr d7, [%[rx], #12]\n\t"
-                "vldr d8, [%[rx], #24]\n\t"
-                "vldr d9, [%[rx], #36]\n\t"
-                "vldr d10, [%[rw], #0]\n\t"
-                "vldr d11, [%[rw], #8]\n\t"
-                "vldr d12, [%[rw], #16]\n\t"
-                "vfma.f32 s0, s20, s12\n\t"
-                "vfma.f32 s3, s20, s14\n\t"
-                "vfma.f32 s6, s20, s16\n\t"
-                "vfma.f32 s9, s20, s18\n\t"
-                "vfma.f32 s1, s21, s12\n\t"
-                "vfma.f32 s4, s21, s14\n\t"
-                "vfma.f32 s7, s21, s16\n\t"
-                "vfma.f32 s10, s21, s18\n\t"
-                "vfma.f32 s2, s22, s12\n\t"
-                "vfma.f32 s5, s22, s14\n\t"
-                "vfma.f32 s8, s22, s16\n\t"
-                "vfma.f32 s11, s22, s18\n\t"
-                "vfma.f32 s0, s23, s13\n\t"
-                "vfma.f32 s3, s23, s15\n\t"
-                "vfma.f32 s6, s23, s17\n\t"
-                "vfma.f32 s9, s23, s19\n\t"
-                "vfma.f32 s1, s24, s13\n\t"
-                "vfma.f32 s4, s24, s15\n\t"
-                "vfma.f32 s7, s24, s17\n\t"
-                "vfma.f32 s10, s24, s19\n\t"
-                "vfma.f32 s2, s25, s13\n\t"
-                "vfma.f32 s5, s25, s15\n\t"
-                "vfma.f32 s8, s25, s17\n\t"
-                "vfma.f32 s11, s25, s19\n\t"
-                "vldr s12, [%[rx], #8]\n\t"
-                "vldr s14, [%[rx], #20]\n\t"
-                "vldr s16, [%[rx], #32]\n\t"
-                "vldr s18, [%[rx], #44]\n\t"
-                "vldr d10, [%[rw], #24]\n\t"
-                "vldr s22, [%[rw], #32]\n\t"
-                "vfma.f32 s0, s20, s12\n\t"
-                "vfma.f32 s3, s20, s14\n\t"
-                "vfma.f32 s6, s20, s16\n\t"
-                "vfma.f32 s9, s20, s18\n\t"
-                "vfma.f32 s1, s21, s12\n\t"
-                "vfma.f32 s4, s21, s14\n\t"
-                "vfma.f32 s7, s21, s16\n\t"
-                "vfma.f32 s10, s21, s18\n\t"
-                "vfma.f32 s2, s22, s12\n\t"
-                "vfma.f32 s5, s22, s14\n\t"
-                "vfma.f32 s8, s22, s16\n\t"
-                "vfma.f32 s11, s22, s18\n\t"
-                "add %[rw], %[rw], #36\n\t"
-                "subs %[rk], %[rk], #1\n\t"
-                "bne 1b\n\t"
-                "ldr %[rx], [%[a], #16]\n\t"
-                "ldr %[rw], [%[a], #20]\n\t"
-                "vldr s15, [%[rx], #0]\n\t"
-                "vldr d8, [%[rx], #4]\n\t"
-                "vldr s18, [%[rx], #12]\n\t"
-                "vldr d6, [%[rw], #0]\n\t"
-                "vldr s14, [%[rw], #8]\n\t"
-                "vfma.f32 s0, s12, s15\n\t"
-                "vfma.f32 s3, s12, s16\n\t"
-                "vfma.f32 s6, s12, s17\n\t"
-                "vfma.f32 s9, s12, s18\n\t"
-                "vfma.f32 s1, s13, s15\n\t"
-                "vfma.f32 s4, s13, s16\n\t"
-                "vfma.f32 s7, s13, s17\n\t"
-                "vfma.f32 s10, s13, s18\n\t"
-                "vfma.f32 s2, s14, s15\n\t"
-                "vfma.f32 s5, s14, s16\n\t"
-                "vfma.f32 s8, s14, s17\n\t"
-                "vfma.f32 s11, s14, s18\n\t"
-                "vldr s12, [%[a], #52]\n\t"
-                "vmul.f32 s13, s0, s12\n\t"
-                "vmul.f32 s14, s1, s12\n\t"
-                "vmul.f32 s15, s2, s12\n\t"
-                "vmul.f32 s16, s3, s12\n\t"
-                "vmul.f32 s17, s4, s12\n\t"
-                "vmul.f32 s18, s5, s12\n\t"
-                "vmul.f32 s19, s6, s12\n\t"
-                "vmul.f32 s20, s7, s12\n\t"
-                "vmul.f32 s21, s8, s12\n\t"
-                "vmul.f32 s22, s9, s12\n\t"
-                "vmul.f32 s23, s10, s12\n\t"
-                "vmul.f32 s24, s11, s12\n\t"
-                "vmaxnm.f32 s0, s0, s13\n\t"
-                "vmaxnm.f32 s1, s1, s14\n\t"
-                "vmaxnm.f32 s2, s2, s15\n\t"
-                "vmaxnm.f32 s3, s3, s16\n\t"
-                "vmaxnm.f32 s4, s4, s17\n\t"
-                "vmaxnm.f32 s5, s5, s18\n\t"
-                "vmaxnm.f32 s6, s6, s19\n\t"
-                "vmaxnm.f32 s7, s7, s20\n\t"
-                "vmaxnm.f32 s8, s8, s21\n\t"
-                "vmaxnm.f32 s9, s9, s22\n\t"
-                "vmaxnm.f32 s10, s10, s23\n\t"
-                "vmaxnm.f32 s11, s11, s24\n\t"
-                "ldr %[rx], [%[a], #24]\n\t"
-                "vstr d0, [%[rx], #0]\n\t"
-                "vstr d1, [%[rx], #8]\n\t"
-                "vstr d2, [%[rx], #16]\n\t"
-                "vstr d3, [%[rx], #24]\n\t"
-                "vstr d4, [%[rx], #32]\n\t"
-                "vstr d5, [%[rx], #40]\n\t"
-                "ldr %[rw], [%[a], #28]\n\t"
-                "vldr d6, [%[rw], #0]\n\t"
-                "vldr d7, [%[rw], #8]\n\t"
-                "vldr d8, [%[rw], #16]\n\t"
-                "vldr d9, [%[rw], #24]\n\t"
-                "vldr d10, [%[rw], #32]\n\t"
-                "vldr d11, [%[rw], #40]\n\t"
-                "vadd.f32 s12, s12, s0\n\t"
-                "vadd.f32 s13, s13, s1\n\t"
-                "vadd.f32 s14, s14, s2\n\t"
-                "vadd.f32 s15, s15, s3\n\t"
-                "vadd.f32 s16, s16, s4\n\t"
-                "vadd.f32 s17, s17, s5\n\t"
-                "vadd.f32 s18, s18, s6\n\t"
-                "vadd.f32 s19, s19, s7\n\t"
-                "vadd.f32 s20, s20, s8\n\t"
-                "vadd.f32 s21, s21, s9\n\t"
-                "vadd.f32 s22, s22, s10\n\t"
-                "vadd.f32 s23, s23, s11\n\t"
-                "vstr d6, [%[rw], #0]\n\t"
-                "vstr d7, [%[rw], #8]\n\t"
-                "vstr d8, [%[rw], #16]\n\t"
-                "vstr d9, [%[rw], #24]\n\t"
-                "vstr d10, [%[rw], #32]\n\t"
-                "vstr d11, [%[rw], #40]\n\t"
-                : [rt] "=&r"(_rt), [rx] "=&r"(_rx), [rw] "=&r"(_rw), [rk] "=&r"(_rk), [rtmp] "=&r"(_rtmp)
-                : [a] "r"(&ta)
-                : "s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "s12", "s13", "s14", "s15", "s16", "s17", "s18", "s19", "s20", "s21", "s22", "s23", "s24", "s25", "s26", "s27", "s28", "s29", "s30", "s31", "cc", "memory");
-            if (d->out) {
-                int l0 = d[1].wp + f, p0 = 0, p1 = 0;
-                if (d->out_cols) {
-                    p0 = l0 < NAM_A2LITE_MAX_BUFFER_SIZE ? d->out_cols : (l0 >= d->out_cols ? -d->out_cols : 0);
-                    int l1 = l0 + 3;
-                    p1 = l1 < NAM_A2LITE_MAX_BUFFER_SIZE ? d->out_cols : (l1 >= d->out_cols ? -d->out_cols : 0);
-                }
-                ta.xin = tap[14] + f * 3;
-                if (p0 == p1) {
-                    ta.o = d->out + l0 * 3;
-                    ta.om = ta.o + p0 * 3;
-                } else {
-                    ta.o = ta.om = r;
-                }
-                __asm__ volatile(
-                    "ldr %[rx], [%[a], #24]\n\t"
-                    "ldr %[rw], [%[a], #32]\n\t"
-                    "ldr %[rt], [%[a], #36]\n\t"
-                    "ldr %[rk], [%[a], #40]\n\t"
-                    "vldr d0, [%[rt], #0]\n\t"
-                    "vldr s2, [%[rt], #8]\n\t"
-                    "vldr s3, [%[rt], #0]\n\t"
-                    "vldr d2, [%[rt], #4]\n\t"
-                    "vldr d3, [%[rt], #0]\n\t"
-                    "vldr s8, [%[rt], #8]\n\t"
-                    "vldr s9, [%[rt], #0]\n\t"
-                    "vldr d5, [%[rt], #4]\n\t"
-                    "vldr d6, [%[rx], #0]\n\t"
-                    "vldr d7, [%[rx], #12]\n\t"
-                    "vldr d8, [%[rx], #24]\n\t"
-                    "vldr d9, [%[rx], #36]\n\t"
-                    "vldr d10, [%[rw], #0]\n\t"
-                    "vldr d11, [%[rw], #8]\n\t"
-                    "vldr d12, [%[rw], #16]\n\t"
-                    "vfma.f32 s0, s20, s12\n\t"
-                    "vfma.f32 s3, s20, s14\n\t"
-                    "vfma.f32 s6, s20, s16\n\t"
-                    "vfma.f32 s9, s20, s18\n\t"
-                    "vfma.f32 s1, s21, s12\n\t"
-                    "vfma.f32 s4, s21, s14\n\t"
-                    "vfma.f32 s7, s21, s16\n\t"
-                    "vfma.f32 s10, s21, s18\n\t"
-                    "vfma.f32 s2, s22, s12\n\t"
-                    "vfma.f32 s5, s22, s14\n\t"
-                    "vfma.f32 s8, s22, s16\n\t"
-                    "vfma.f32 s11, s22, s18\n\t"
-                    "vfma.f32 s0, s23, s13\n\t"
-                    "vfma.f32 s3, s23, s15\n\t"
-                    "vfma.f32 s6, s23, s17\n\t"
-                    "vfma.f32 s9, s23, s19\n\t"
-                    "vfma.f32 s1, s24, s13\n\t"
-                    "vfma.f32 s4, s24, s15\n\t"
-                    "vfma.f32 s7, s24, s17\n\t"
-                    "vfma.f32 s10, s24, s19\n\t"
-                    "vfma.f32 s2, s25, s13\n\t"
-                    "vfma.f32 s5, s25, s15\n\t"
-                    "vfma.f32 s8, s25, s17\n\t"
-                    "vfma.f32 s11, s25, s19\n\t"
-                    "vldr s12, [%[rx], #8]\n\t"
-                    "vldr s14, [%[rx], #20]\n\t"
-                    "vldr s16, [%[rx], #32]\n\t"
-                    "vldr s18, [%[rx], #44]\n\t"
-                    "vldr d10, [%[rw], #24]\n\t"
-                    "vldr s22, [%[rw], #32]\n\t"
-                    "vfma.f32 s0, s20, s12\n\t"
-                    "vfma.f32 s3, s20, s14\n\t"
-                    "vfma.f32 s6, s20, s16\n\t"
-                    "vfma.f32 s9, s20, s18\n\t"
-                    "vfma.f32 s1, s21, s12\n\t"
-                    "vfma.f32 s4, s21, s14\n\t"
-                    "vfma.f32 s7, s21, s16\n\t"
-                    "vfma.f32 s10, s21, s18\n\t"
-                    "vfma.f32 s2, s22, s12\n\t"
-                    "vfma.f32 s5, s22, s14\n\t"
-                    "vfma.f32 s8, s22, s16\n\t"
-                    "vfma.f32 s11, s22, s18\n\t"
-                    "vldr d6, [%[rk], #0]\n\t"
-                    "vldr d7, [%[rk], #8]\n\t"
-                    "vldr d8, [%[rk], #16]\n\t"
-                    "vldr d9, [%[rk], #24]\n\t"
-                    "vldr d10, [%[rk], #32]\n\t"
-                    "vldr d11, [%[rk], #40]\n\t"
-                    "vadd.f32 s0, s0, s12\n\t"
-                    "vadd.f32 s1, s1, s13\n\t"
-                    "vadd.f32 s2, s2, s14\n\t"
-                    "vadd.f32 s3, s3, s15\n\t"
-                    "vadd.f32 s4, s4, s16\n\t"
-                    "vadd.f32 s5, s5, s17\n\t"
-                    "vadd.f32 s6, s6, s18\n\t"
-                    "vadd.f32 s7, s7, s19\n\t"
-                    "vadd.f32 s8, s8, s20\n\t"
-                    "vadd.f32 s9, s9, s21\n\t"
-                    "vadd.f32 s10, s10, s22\n\t"
-                    "vadd.f32 s11, s11, s23\n\t"
-                    "ldr %[rtmp], [%[a], #44]\n\t"
-                    "vstr d0, [%[rtmp], #0]\n\t"
-                    "vstr d1, [%[rtmp], #8]\n\t"
-                    "vstr d2, [%[rtmp], #16]\n\t"
-                    "vstr d3, [%[rtmp], #24]\n\t"
-                    "vstr d4, [%[rtmp], #32]\n\t"
-                    "vstr d5, [%[rtmp], #40]\n\t"
-                    "ldr %[rt], [%[a], #48]\n\t"
-                    "cmp %[rt], %[rtmp]\n\t"
-                    "beq 2f\n\t"
-                    "vstr d0, [%[rt], #0]\n\t"
-                    "vstr d1, [%[rt], #8]\n\t"
-                    "vstr d2, [%[rt], #16]\n\t"
-                    "vstr d3, [%[rt], #24]\n\t"
-                    "vstr d4, [%[rt], #32]\n\t"
-                    "vstr d5, [%[rt], #40]\n\t"
-                    "2:\n\t"
-                    "ldr %[rt], [%[a], #36]\n\t"
-                    : [rt] "=&r"(_rt), [rx] "=&r"(_rx), [rw] "=&r"(_rw), [rk] "=&r"(_rk), [rtmp] "=&r"(_rtmp)
-                    : [a] "r"(&ta)
-                    : "s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "s12", "s13", "s14", "s15", "s16", "s17", "s18", "s19", "s20", "s21", "s22", "s23", "s24", "s25", "s26", "s27", "s28", "s29", "s30", "s31", "cc", "memory");
-                if (p0 != p1) {
-                    for (int t = 0; t < 4; t++) {
-                        int l = l0 + t;
-                        int p = l < NAM_A2LITE_MAX_BUFFER_SIZE ? d->out_cols : (l >= d->out_cols ? -d->out_cols : 0);
-                        for (int i = 0; i < 3; i++) {
-                            d->out[l * 3 + i] = r[t * 3 + i];
-                            if (p) d->out[(l + p) * 3 + i] = r[t * 3 + i];
-                        }
-                    }
-                }
-            }
-#endif
         }
-#if NAM_U2_SCHED
         if (bulk_mirror) nam_u2_mirror_block(d, blk->nf);
-#endif
         (void)_rt; (void)_rx; (void)_rw; (void)_rk; (void)_rtmp;
     }
-#endif
     for (; f + 4 <= blk->nf; f += 4) {
         float act[12];
         const float cv0_0 = blk->cond[(f + 0) * 1 + 0];
@@ -3078,16 +1324,12 @@ static NAM_NOINLINE NAM_U2_HOT void nam_la0_layer_k15(nam_a2lite_layer_t* restri
             }
         }
     }
-#else
-    nam_la0_layer_k15_c(d->w, d->rb, d->wp, d->cols, d->dil, blk->cond, blk->head,
-        d->out, d[1].wp, d->out_cols, blk->nf);
-#endif
     { const int n = d->wp + blk->nf; d->wp = n >= d->cols ? n - d->cols : n; }
 }
 
 /* Layer array 0 head: 16-tap conv 3 -> 1 over the linear head buffer.
  * Tile T=8 x O=1, J=2. */
-static NAM_NOINLINE NAM_U2_HOT void nam_la0_head(const float* restrict hw,
+static NAM_NOINLINE void nam_la0_head(const float* restrict hw,
     const float* restrict hbuf, float* restrict y, int nf)
 {
     const float* restrict hbias = hw + 48;
@@ -3216,14 +1458,11 @@ static void nam_bind(nam_a2lite_t* inst) {
     nam_a2lite_state_t* const state = inst->state;
     const nam_a2lite_weights_t* const wt = inst->weights;
     (void)state; (void)wt;
-#if NAM_U2_FOLD
     for(int k=0;k<6;k++) for(int i=0;i<3;i++) {
         double a=0;
         for(int j=0;j<3;j++) a+=(double)wt->la0_w[j]*wt->la0_w[3+9*k+3*j+i];
         inst->fold_w[3*k+i]=(float)a;
     }
-    inst->fold_active=1;
-#endif
     { nam_a2lite_layer_t* const d = inst->la0_layers;
         d[0].w = wt->la0_w + 3; d[0].rb = state->la0_l0_rb; d[0].out = state->la0_l1_rb; d[0].cols = 5 + NAM_A2LITE_MAX_BUFFER_SIZE; d[0].dil = 1; d[0].out_cols = 15 + NAM_A2LITE_MAX_BUFFER_SIZE;
         d[1].w = wt->la0_w + 75; d[1].rb = state->la0_l1_rb; d[1].out = state->la0_l2_rb; d[1].cols = 15 + NAM_A2LITE_MAX_BUFFER_SIZE; d[1].dil = 3; d[1].out_cols = 35 + NAM_A2LITE_MAX_BUFFER_SIZE;
@@ -3270,7 +1509,7 @@ void nam_a2lite_init(nam_a2lite_t* inst, const nam_a2lite_weights_t* weights, na
     nam_a2lite_reset(inst);
 }
 
-NAM_U2_HOT void nam_a2lite_process(nam_a2lite_t* inst, const float* const* input, float* const* output, int num_frames) {
+void nam_a2lite_process(nam_a2lite_t* inst, const float* const* input, float* const* output, int num_frames) {
     nam_a2lite_state_t* const state = inst->state;
     const nam_a2lite_weights_t* const wt = inst->weights;
     const int nf = num_frames;
@@ -3283,8 +1522,7 @@ NAM_U2_HOT void nam_a2lite_process(nam_a2lite_t* inst, const float* const* input
     {
         const float* restrict W = wt->la0_w;
         NAM_OPAQUE(W);
-#if NAM_U2_FOLD
-        if(inst->fold_active) {
+        {
             float *rb=state->la0_l0_rb;
             const int cols=inst->la0_layers[0].cols;
             int col=inst->la0_layers[0].wp;
@@ -3293,42 +1531,10 @@ NAM_U2_HOT void nam_a2lite_process(nam_a2lite_t* inst, const float* const* input
                 if(col<NAM_A2LITE_MAX_BUFFER_SIZE) rb[col+cols]=cond[f];
                 if(++col==cols) col=0;
             }
-        } else
-#endif
-        /* Rechannel 1 -> 3 into layer 0's ring */
-        {
-            float* restrict rb = state->la0_l0_rb;
-            const int cols = (5 + NAM_A2LITE_MAX_BUFFER_SIZE);
-            int col = inst->la0_layers[0].wp;
-            for (int f = 0; f < nf; f++) {
-                const float* s = &cond[f * 1];
-                const float v0 = W[0] * s[0];
-                const float v1 = W[1] * s[0];
-                const float v2 = W[2] * s[0];
-                rb[col * 3 + 0] = v0;
-                rb[col * 3 + 1] = v1;
-                rb[col * 3 + 2] = v2;
-                if (col < NAM_A2LITE_MAX_BUFFER_SIZE) {
-                    rb[(col + cols) * 3 + 0] = v0;
-                    rb[(col + cols) * 3 + 1] = v1;
-                    rb[(col + cols) * 3 + 2] = v2;
-                }
-                if (++col == cols) col = 0;
-            }
         }
         memset(inst->la0_hbuf + 45, 0, (size_t)nf * 3 * sizeof(float));
         blk.head = inst->la0_hbuf + 45;
-#if NAM_U2_FOLD
-        if(inst->fold_active) nam_u2_first_folded(inst,&blk);
-        else
-#endif
-        nam_la0_layer_k6(&inst->la0_layers[0], &blk);
-#if NAM_U2_T8
-        if (inst->fold_active && nf==16) {
-            for(int l=1;l<23;l++)
-                nam_u2_layer_t8(&inst->la0_layers[l], &blk, (l==14 || l==15)?15:6);
-        } else
-#endif
+        nam_u2_first_folded(inst,&blk);
         {
             nam_la0_layer_k6(&inst->la0_layers[1], &blk);
             nam_la0_layer_k6(&inst->la0_layers[2], &blk);
@@ -3365,14 +1571,6 @@ NAM_U2_HOT void nam_a2lite_process(nam_a2lite_t* inst, const float* const* input
     }
 }
 
-#if defined(U2_NAM_BENCH) && U2_NAM_BENCH
-void nam_a2lite_hot_addresses(uint32_t addr[4]) {
-    addr[0] = (uint32_t)(uintptr_t)&nam_la0_layer_k6;
-    addr[1] = (uint32_t)(uintptr_t)&nam_la0_layer_k15;
-    addr[2] = (uint32_t)(uintptr_t)&nam_la0_head;
-    addr[3] = (uint32_t)(uintptr_t)&nam_a2lite_process;
-}
-#endif
 
 void nam_a2lite_prewarm(nam_a2lite_t* inst) {
     /* The network is feed-forward. For a held input every tap of a
@@ -3389,12 +1587,10 @@ void nam_a2lite_prewarm(nam_a2lite_t* inst) {
         nam_a2lite_layer_t* const d = &layers[l];
         for (int i = 1; i < d->cols + NAM_A2LITE_MAX_BUFFER_SIZE; ++i)
             memcpy(column + i * 3, column, sizeof(head));
-#if NAM_U2_FOLD
-        if(l==0 && inst->fold_active) {
+        if(l==0) {
             memset(column,0,(size_t)(d->cols+NAM_A2LITE_MAX_BUFFER_SIZE)*sizeof(float));
             nam_u2_first_folded(inst,&blk);
         } else
-#endif
         if (l == 14 || l == 15) nam_la0_layer_k15(d, &blk);
         else nam_la0_layer_k6(d, &blk);
         d->wp = NAM_A2LITE_PREWARM_SAMPLES % d->cols;

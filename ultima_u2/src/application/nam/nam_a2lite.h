@@ -7,17 +7,11 @@
 extern "C" {
 #endif
 
-/* 2: caller-owned instances (nam_a2lite_t, nam_a2lite_state_t, nam_a2lite_weights_t). */
-#define NAM_A2LITE_API_VERSION 2
+/* 3: fixed folded B16 ABI, caller-owned instance, state and packed weights. */
+#define NAM_A2LITE_API_VERSION 3
 
-#ifndef NAM_A2LITE_MAX_BUFFER_SIZE
 #define NAM_A2LITE_MAX_BUFFER_SIZE 16
-#endif
 
-/* NAM_WEIGHTS: section for the baked const capture (nam_a2lite_builtin_weights). */
-#ifndef NAM_WEIGHTS
-#define NAM_WEIGHTS
-#endif
 #ifndef NAM_ALIGNED
   #if defined(__GNUC__)
     #define NAM_ALIGNED(n) __attribute__((aligned(n)))
@@ -88,10 +82,7 @@ typedef struct NAM_ALIGNED(32) nam_a2lite_t {
     float la0_hout[1 * NAM_A2LITE_MAX_BUFFER_SIZE];
     const nam_a2lite_weights_t* weights;
     nam_a2lite_state_t* state;
-#if defined(NAM_U2_FOLD) && NAM_U2_FOLD
     float fold_w[18]; /* derived at bind; packed weights unchanged */
-    int fold_active;  /* diagnostic reference replay can disable folding */
-#endif
 } nam_a2lite_t;
 
 /* Bind an instance to a capture and a ring state, and reset it. */
@@ -109,11 +100,6 @@ void nam_a2lite_prewarm(nam_a2lite_t* inst);
 
 /* Process num_frames (<= NAM_A2LITE_MAX_BUFFER_SIZE) of audio */
 void nam_a2lite_process(nam_a2lite_t* inst, const float* const* input, float* const* output, int num_frames);
-
-#if defined(U2_NAM_BENCH) && U2_NAM_BENCH
-/* Diagnostic only: K6, K15, head, process Thumb function addresses. */
-void nam_a2lite_hot_addresses(uint32_t addr[4]);
-#endif
 
 /* Pack a flat weight array (C++ set_weights_ order) into dst.
    Returns 0 on success, -1 on weight count mismatch (dst untouched). */

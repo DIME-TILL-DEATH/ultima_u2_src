@@ -1,15 +1,3 @@
-#if defined(U2_NAM_BENCH) && U2_NAM_BENCH
-#include "appdefs.h"
-#include "nam/nam_bench.h"
-
-// No normal application initialization at either test frequency.
-// Keep the report alive for SWD after the isolated test completes.
-int main(void)
-{
-    u2_nam_bench_run(rcc.sys_clock_freq());
-    for (;;) __asm__ volatile ("nop");
-}
-#else
 #include "tasks/usb_task.h"
 #include "gui.h"
 //#include "display/sh1106.h"
@@ -49,4 +37,3 @@ int main(void)
 
 	return 0;
 }
-#endif
