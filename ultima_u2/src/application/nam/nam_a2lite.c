@@ -12,6 +12,15 @@
 #ifndef NAM_U2_SCHED
 #define NAM_U2_SCHED 0
 #endif
+#ifndef NAM_U2_PIPE
+#define NAM_U2_PIPE 0
+#endif
+#ifndef NAM_U2_FOLD
+#define NAM_U2_FOLD 0
+#endif
+#if (NAM_U2_PIPE || NAM_U2_FOLD) && !NAM_U2_SCHED
+#error "Round 3 requires scheduled engine"
+#endif
 #if NAM_U2_SCHED && !NAM_U2_FUSED
 #error "Scheduled kernel requires fused mode"
 #endif
@@ -82,12 +91,22 @@ typedef struct {
 } nam_tile_args_t;
 #if NAM_U2_FUSED
 #if NAM_U2_SCHED
+#if NAM_U2_PIPE
+#include "nam_u2_pipelined_tile.h"
+#else
 #include "nam_u2_scheduled_tile.h"
+#endif
 #else
 #include "nam_u2_fused_tile.h"
 #endif
 #endif
+#if NAM_U2_FOLD
+#include "nam_u2_folded_tile.h"
+#endif
 
+#endif
+#if NAM_U2_FOLD && !NAM_M7_ASM
+#error "Fold experiment requires M7 ASM"
 #endif
 
 /* The kernels below are written with every load run ahead of its FMAs.
@@ -673,6 +692,53 @@ static inline void nam_u2_mirror_block(nam_a2lite_layer_t *d, int nf)
     const int overflow = end - cols;
     if (overflow > 0)
         memcpy(d->out, d->out + cols*3, (size_t)overflow*3*sizeof(float));
+}
+#endif
+
+#if NAM_U2_FOLD
+/* First-layer only: scalar history stored in the existing l0 ring allocation.
+ * Residual still adds the original rechannel product, not the folded input. */
+static void nam_u2_first_folded(nam_a2lite_t *inst, const nam_blk_t *blk)
+{
+    nam_a2lite_layer_t *d = &inst->la0_layers[0];
+    const float *W = inst->weights->la0_w, *w = d->w;
+    const float *tap[6];
+    for (int k=0;k<6;k++) {
+        int c=d->wp-5+k;
+        if(c<0) c+=d->cols;
+        tap[k]=d->rb+c;
+    }
+    nam_tile_args_t ta;
+    ta.tap=tap; ta.w=inst->fold_w; ta.cb=w+54; ta.mx=w+57;
+    ta.lw=w+60; ta.lb=w+69; ta.slope=0.01f; ta.act=0;
+    int f=0;
+    for (;f+4<=blk->nf;f+=4) {
+        float xin[12];
+        for(int t=0;t<4;t++) for(int i=0;i<3;i++)
+            xin[t*3+i]=W[i]*blk->cond[f+t];
+        ta.foff=f*4; ta.cond=blk->cond+f; ta.head=blk->head+f*3;
+        ta.xin=xin; ta.o=ta.om=d->out+(d[1].wp+f)*3;
+        nam_u2_folded_tile(&ta);
+    }
+    for (;f<blk->nf;f++) {
+        float act[3];
+        for(int i=0;i<3;i++) {
+            float a=w[54+i];
+            for(int k=0;k<6;k++) a=NAM_FMA(inst->fold_w[3*k+i],tap[k][f],a);
+            a=NAM_FMA(w[57+i],blk->cond[f],a);
+            act[i]=a<0.0f?a*0.01f:a;
+            blk->head[3*f+i]+=act[i];
+        }
+        for(int i=0;i<3;i++) {
+            float a=w[69+i];
+            for(int j=0;j<3;j++) a=NAM_FMA(w[60+3*j+i],act[j],a);
+            const float x=W[i]*blk->cond[f];
+            d->out[(d[1].wp+f)*3+i]=a+x;
+        }
+    }
+    nam_u2_mirror_block(d,blk->nf);
+    const int n=d->wp+blk->nf;
+    d->wp=n>=d->cols?n-d->cols:n;
 }
 #endif
 
@@ -3111,6 +3177,14 @@ static void nam_bind(nam_a2lite_t* inst) {
     nam_a2lite_state_t* const state = inst->state;
     const nam_a2lite_weights_t* const wt = inst->weights;
     (void)state; (void)wt;
+#if NAM_U2_FOLD
+    for(int k=0;k<6;k++) for(int i=0;i<3;i++) {
+        double a=0;
+        for(int j=0;j<3;j++) a+=(double)wt->la0_w[j]*wt->la0_w[3+9*k+3*j+i];
+        inst->fold_w[3*k+i]=(float)a;
+    }
+    inst->fold_active=1;
+#endif
     { nam_a2lite_layer_t* const d = inst->la0_layers;
         d[0].w = wt->la0_w + 3; d[0].rb = state->la0_l0_rb; d[0].out = state->la0_l1_rb; d[0].cols = 5 + NAM_A2LITE_MAX_BUFFER_SIZE; d[0].dil = 1; d[0].out_cols = 15 + NAM_A2LITE_MAX_BUFFER_SIZE;
         d[1].w = wt->la0_w + 75; d[1].rb = state->la0_l1_rb; d[1].out = state->la0_l2_rb; d[1].cols = 15 + NAM_A2LITE_MAX_BUFFER_SIZE; d[1].dil = 3; d[1].out_cols = 35 + NAM_A2LITE_MAX_BUFFER_SIZE;
@@ -3170,6 +3244,18 @@ NAM_U2_HOT void nam_a2lite_process(nam_a2lite_t* inst, const float* const* input
     {
         const float* restrict W = wt->la0_w;
         NAM_OPAQUE(W);
+#if NAM_U2_FOLD
+        if(inst->fold_active) {
+            float *rb=state->la0_l0_rb;
+            const int cols=inst->la0_layers[0].cols;
+            int col=inst->la0_layers[0].wp;
+            for(int f=0;f<nf;f++) {
+                rb[col]=cond[f];
+                if(col<NAM_A2LITE_MAX_BUFFER_SIZE) rb[col+cols]=cond[f];
+                if(++col==cols) col=0;
+            }
+        } else
+#endif
         /* Rechannel 1 -> 3 into layer 0's ring */
         {
             float* restrict rb = state->la0_l0_rb;
@@ -3193,6 +3279,10 @@ NAM_U2_HOT void nam_a2lite_process(nam_a2lite_t* inst, const float* const* input
         }
         memset(inst->la0_hbuf + 45, 0, (size_t)nf * 3 * sizeof(float));
         blk.head = inst->la0_hbuf + 45;
+#if NAM_U2_FOLD
+        if(inst->fold_active) nam_u2_first_folded(inst,&blk);
+        else
+#endif
         nam_la0_layer_k6(&inst->la0_layers[0], &blk);
         nam_la0_layer_k6(&inst->la0_layers[1], &blk);
         nam_la0_layer_k6(&inst->la0_layers[2], &blk);
@@ -3252,6 +3342,12 @@ void nam_a2lite_prewarm(nam_a2lite_t* inst) {
         nam_a2lite_layer_t* const d = &layers[l];
         for (int i = 1; i < d->cols + NAM_A2LITE_MAX_BUFFER_SIZE; ++i)
             memcpy(column + i * 3, column, sizeof(head));
+#if NAM_U2_FOLD
+        if(l==0 && inst->fold_active) {
+            memset(column,0,(size_t)(d->cols+NAM_A2LITE_MAX_BUFFER_SIZE)*sizeof(float));
+            nam_u2_first_folded(inst,&blk);
+        } else
+#endif
         if (l == 14 || l == 15) nam_la0_layer_k15(d, &blk);
         else nam_la0_layer_k6(d, &blk);
         d->wp = NAM_A2LITE_PREWARM_SAMPLES % d->cols;

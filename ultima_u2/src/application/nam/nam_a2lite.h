@@ -88,6 +88,10 @@ typedef struct NAM_ALIGNED(32) nam_a2lite_t {
     float la0_hout[1 * NAM_A2LITE_MAX_BUFFER_SIZE];
     const nam_a2lite_weights_t* weights;
     nam_a2lite_state_t* state;
+#if defined(NAM_U2_FOLD) && NAM_U2_FOLD
+    float fold_w[18]; /* derived at bind; packed weights unchanged */
+    int fold_active;  /* diagnostic reference replay can disable folding */
+#endif
 } nam_a2lite_t;
 
 /* Bind an instance to a capture and a ring state, and reset it. */

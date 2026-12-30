@@ -22,6 +22,9 @@ typedef struct {
     uint32_t itcmcr_before, itcmcr_after, itcm_load_address, itcm_run_address, itcm_bytes;
     uint32_t itcm_mismatch_before, itcm_mismatch_after;
     uint32_t itcm_flash_hash, itcm_ram_hash;
+    /* Version 4: independent optimization flags and full replay comparison. */
+    uint32_t pipelined_enabled, folded_enabled, reference_hash, compared_samples;
+    float reference_max_abs_error, reference_esr;
 } u2_nam_bench_report_t;
 extern volatile u2_nam_bench_report_t g_u2_nam_bench;
 void u2_nam_bench_run(uint32_t cpu_hz);

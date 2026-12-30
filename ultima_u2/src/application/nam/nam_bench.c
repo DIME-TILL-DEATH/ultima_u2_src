@@ -21,6 +21,12 @@
 #ifndef NAM_U2_SCHED
 #define NAM_U2_SCHED 0
 #endif
+#ifndef NAM_U2_PIPE
+#define NAM_U2_PIPE 0
+#endif
+#ifndef NAM_U2_FOLD
+#define NAM_U2_FOLD 0
+#endif
 #define B 16
 #define BLOCKS 3000u
 #define DTCM __attribute__((section(".dtcm_bss.nam"),aligned(32)))
@@ -33,6 +39,10 @@ static nam_a2lite_weights_t model DTCM;
 static nam_a2lite_t engine DTCM;
 static nam_a2lite_state_t state HISTORY;
 static float raw[1871]; /* staging only, regular SRAM */
+#if NAM_U2_FOLD
+/* Fold-only diagnostic, not engine storage. SRAM (192000 bytes), not DTCM. */
+static float folded_output[BLOCKS*B];
+#endif
 volatile u2_nam_bench_report_t g_u2_nam_bench;
 #define CYCCNT (*(volatile uint32_t *)0xE0001004u)
 static uint32_t irq_save(void) {
@@ -112,7 +122,7 @@ static int prepare_itcm(volatile u2_nam_bench_report_t *r, const uint32_t addr[4
 void u2_nam_bench_run(uint32_t cpu_hz) {
     volatile u2_nam_bench_report_t *r = &g_u2_nam_bench;
     memset((void *)r, 0, sizeof(*r));
-    r->version=3; r->status=1; r->phase=1; r->scheduled_enabled=NAM_U2_SCHED; r->cpu_hz=cpu_hz;
+    r->version=4; r->status=1; r->pipelined_enabled=NAM_U2_PIPE; r->folded_enabled=NAM_U2_FOLD; r->phase=1; r->scheduled_enabled=NAM_U2_SCHED; r->cpu_hz=cpu_hz;
     r->block_frames=B; r->budget_cycles=cpu_hz/3000u;
     r->asm_enabled=NAM_M7_ASM; r->history_dtcm=U2_NAM_HISTORY_DTCM;
     r->state_bytes=sizeof(state); r->weights_bytes=sizeof(model); r->instance_bytes=sizeof(engine);
@@ -158,6 +168,9 @@ void u2_nam_bench_run(uint32_t cpu_hz) {
         else r->total_cycles+=dt;
         for(unsigned i=0;i<B;i++) {
             float y=out[i];
+#if NAM_U2_FOLD
+            folded_output[b*B+i]=y;
+#endif
             uint32_t word;
             memcpy(&word, &y, sizeof(word));
             output_hash=(output_hash ^ word)*16777619u;
@@ -177,6 +190,35 @@ void u2_nam_bench_run(uint32_t cpu_hz) {
         r->blocks=b+1;
     }
     r->output_hash=output_hash;
+#if NAM_U2_PIPE && !NAM_U2_FOLD
+    if(output_hash!=1064828003u) r->failed++;
+#endif
+#if NAM_U2_FOLD
+    /* Untimed replay with folding disabled, same model and kernel schedule. */
+    r->phase=7;
+    engine.fold_active=0;
+    nam_a2lite_reset(&engine);
+    nam_a2lite_prewarm(&engine);
+    double err2=0, ref2=0;
+    uint32_t rh=2166136261u;
+    for(uint32_t b=0;b<BLOCKS;b++) {
+        for(unsigned i=0;i<B;i++) in[i]=((int)(((b*B+i)*29u+17u)%257u)-128)*(1.0f/256.0f);
+        nam_a2lite_process(&engine,ip,op,B);
+        for(unsigned i=0;i<B;i++) {
+            float v=out[i], y=folded_output[b*B+i];
+            uint32_t word; memcpy(&word,&v,sizeof(word)); rh=(rh^word)*16777619u;
+            if(!finite32(v)||!finite32(y)) { r->failed++; continue; }
+            double e=(double)y-v, ae=e<0?-e:e;
+            if(ae>r->reference_max_abs_error) r->reference_max_abs_error=(float)ae;
+            err2+=e*e; ref2+=(double)v*v;
+            r->compared_samples++;
+        }
+    }
+    r->reference_hash=rh;
+    r->reference_esr=ref2>0?(float)(err2/ref2):1.0f;
+    if(r->compared_samples!=BLOCKS*B || r->reference_max_abs_error>0.00005f ||
+       r->reference_esr>1.0e-8f || rh!=1064828003u) r->failed++;
+#endif
     r->phase=6;
     r->mean_cycles=r->total_cycles/BLOCKS;
     r->status=(!r->failed && !r->nonfinite && !r->cycle_overflow &&

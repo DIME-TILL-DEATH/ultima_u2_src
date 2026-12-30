@@ -17,18 +17,18 @@ From ultima_u2 (project root) or ultima_u2/src, use the existing SDK/toolchain. 
 
 | Make target | MHz | Kernel | History |
 |---|---:|---|---|
-| nam_asm_dtcm | 240 | original ASM (reference) | DTCM |
-| nam_asm_dtcm_fused | 240 | selected fused ASM | DTCM |
-| nam_asm_dtcm_fused_264 | 264 | selected fused ASM | DTCM |
-| nam_asm_dtcm_fused_itcm | 240 | fused ASM, verified ITCM copy | DTCM |
-| nam_asm_dtcm_sched | 240 | scheduled ASM, bulk mirror | DTCM |
-| nam_asm_dtcm_sched_itcm | 240 | scheduled ASM, bulk mirror, ITCM | DTCM |
+| nam_asm_dtcm | 240 | original ASM reference | DTCM |
+| nam_asm_dtcm_sched | 240 | selected scheduled ASM | DTCM |
+| nam_asm_dtcm_sched_itcm | 240 | scheduled ASM, ITCM diagnostic | DTCM |
+| nam_asm_dtcm_pipe | 240 | scheduled + pipelined taps | DTCM |
+| nam_asm_dtcm_fold | 240 | scheduled + first-layer folding | DTCM |
+| nam_asm_dtcm_pipe_fold | 240 | pipelined + folding | DTCM |
 | nam_normal | 240 | disabled | normal firmware |
 
 Eclipse CDT: all NAM targets are registered in the tracked `ultima_u2/.cproject` (Build Targets under the project root), with the same Gnu Make Builder settings as `./alls`. Pull the branch and refresh the project (F5); if CDT retains its cached target list, close/reopen the project or restart Eclipse. Double-click one target to clean and build. Existing four targets are preserved. `.settings/` remains ignored. For a manually created target, use the exact name from the table as both the displayed name and make goal at the project root. For CLI: `make nam_asm_dtcm`. Use `make nam_normal` to restore the normal build instead of incremental alls after a benchmark. Check the linked MAP before flashing: all .dtcm_data/.dtcm_bss must fit 128 KiB; state/model/instance addresses must be inside 0x20000000..0x2001ffff for the all-DTCM configuration. Do not flash on linker overflow.
 Use your existing app flashing workflow (no new bootloader). On reset the benchmark runs as a standalone application at both 240 and 264 MHz. Only `main.cc`, `stdimpl.cc`, `nam/nam_a2lite.c` and `nam/nam_bench.c` are compiled from application; the existing SDK startup/runtime libraries remain unchanged; linker script exports the actual ITCM load address for the opt-in test. No normal init(), DMA/audio, GUI, USB, preset/FX storage or RTOS tasks are started. The application stays in a loop after publishing the report at either frequency. Set a breakpoint on the loop after `u2_nam_bench_run` or suspend after the test has finished; inspect `g_u2_nam_bench` via SWD (not USB). Restore the usual application with `nam_normal` and reflash. Do not single-step during timing. DWT must be running (existing _init enables it). No flash writes, no dynamic allocation by the benchmark, no user model, no audio output. SDK startup still initializes its normal heap; its existing SRAM pool is retained for now.
 
-Report version 3 (v1/v2 field order unchanged; new fields appended):
+Report version 4 (v1/v2/v3 field order unchanged; new fields appended):
 - status 2 = numerical synthetic checks passed, NOT real-time pass; 3 = numerical/overflow failure, 4 = timer unavailable, 5 = ITCM setup/verification failed.
 - cpu_hz from RCC calculation, budget_cycles = cpu_hz / 3000 for 16 frames at 48 kHz. Verify actual clock separately.
 - blocks = 3000, checked = 19, failed/nonfinite/cycle_overflow = 0 expected.
@@ -140,6 +140,10 @@ ITCMCR=0x73 before and after indicates ITCM was already enabled. Before explicit
 Scheduled Flash saves 2.11% mean and 2.67% maximum cycles compared with Fused Flash, 8.64% mean and 8.89% maximum compared with original v2 ASM. Fused ITCM saves about 0.23% mean and 0.20% maximum vs Fused Flash. Scheduled ITCM has about 0.028% higher mean and 0.12% lower observed max vs Scheduled Flash. These small differences do not establish a repeatable advantage or WCET bound. ITCM allocation is 45.8%/68.9% of 16 KiB, respectively.
 
 Selected next optimization baseline: **Scheduled Flash + DTCM**, mean 57845 (integer report field), observed max 58913, hash 1064828003. Preserve ITCM experiment for eventual mixed audio workload/cache-pressure comparison. No goals or engine source changes in this measurement update. At 264 MHz the projected peak is 66.95%, requiring 6113 fewer cycles/block (10.38%) to reach 60%; the scheduled kernel has not yet been measured at 264 MHz. At 240 MHz, reaching 60% requires 10913 fewer cycles (18.52%). Preserve FP32 and per-accumulator ordering where possible; use full-waveform tests for any rounding changes. All measurements are isolated, warm-cache synthetic kernel tests with IRQ masked during each timed block, not production audio timing.
+
+## FP32 optimization round 3
+
+Selected Scheduled Flash + DTCM. Pipeline experiment preloads next tap pointer and weight groups using freed FP registers during current tap FMAs, K-1 steady iterations plus final drain, no tap overread. Per-output FMA order unchanged; expected synthetic hash 1064828003 (pipeline-only test checks it explicitly). Next weight groups use VLDMIA with writeback, while the next tap input load remains at the end of the steady iteration. Weight and input loads remain partly serialized; extra instructions and FPU interlocks may offset the gain. Symbolic instruction-dataflow checks for K6 and K15 matched the scheduled accumulator expressions and checked every tap/weight read for bounds. The folded tile's 72 FMA expressions (four frames) matched the mono convolution formula. These are structural checks, not full ARM execution. First-layer folding computes 18 coefficients in double once at bind, then rounds to FP32: W'[k,i]=sum_j W[k,j,i]*R[j]. Mono history reuses existing l0 allocation, original rechannel product retained in residual; original weight format unchanged. First-layer convolution 54 to 18 MAC/sample, saves 576 MAC/block; additional instance storage ~96 B (check report). Fold may change FP32 rounding and output hash. Fold diagnostic stores all 48000 samples in ordinary SRAM (192000 B) and replays original first layer after timing; compare reference_hash=1064828003, compared_samples=48000, reference_max_abs_error<=5e-5, reference_esr<=1e-8 (energy ratio, -80 dB). Phase 7 is untimed reference replay. This extra buffer is diagnostic only; check MAP before flashing, no production RAM claim. Timed boundary unchanged; output store outside timing can affect cache conditions. All three new goals use Flash and 240 MHz, independently selectable. Retired earlier fused-only named goals; source and historical reports preserved. Manual benchmark defaults to scheduled. No target execution or measured speed yet.
 
 ## Next steps
 
