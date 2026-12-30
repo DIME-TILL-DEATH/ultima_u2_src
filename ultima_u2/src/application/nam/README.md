@@ -278,7 +278,38 @@ Read `g_u2_nam_listen` via SWD after a listening run (halting debugger while aud
 
 First live target run on e555254: report v1 phase=4 fault=8, rx_blocks=5, silent_blocks=2, last_irq_cycle=1479842, min/max IRQ interval=80199/80250, last IRQ cycles=59165, DMA errors=0, FIFO flags=1, missed_events=0, TX window errors=0, SAI errors=0, last RX/TX flags=1024/3072, last TX NDTR=71, min TX guard=38 words, model load=471514 cycles. Three active blocks completed, final C-handler timing 73.96% of nominal budget. The single FIFO flag remains diagnostic; long-run stability is not established.
 
-The v1 foreground expression cycles()-last_irq_cycle could read CYCCNT before an intervening RX ISR publishes a newer timestamp, producing a near-UINT32_MAX elapsed time and a false watchdog fault. This is a concrete race and a plausible explanation for the report, not yet hardware-confirmed. v2 explicitly reads last_irq_cycle first, then CYCCNT; a suspected timeout is rechecked with a short PRIMASK critical section before latching. Normal polling never masks IRQs; the 100 ms timeout and all other protections are unchanged. Unsigned elapsed arithmetic handles DWT wrap. New appended fields watchdog_now, watchdog_last_irq, watchdog_elapsed, watchdog_rx_flags, watchdog_tx_flags, watchdog_rx_ndtr, watchdog_tx_ndtr record a confirmed fault-8 snapshot (zero otherwise). OLED includes the numerical fault code. No kernel, model, clock, DMA layout, timing budget or target changes. Retry nam_listen with the same weights. Hardware verification pending.
+The v1 foreground expression cycles()-last_irq_cycle could read CYCCNT before an intervening RX ISR publishes a newer timestamp, producing a near-UINT32_MAX elapsed time and a false watchdog fault. This is a concrete race and a plausible explanation for the report, not yet hardware-confirmed. v2 explicitly reads last_irq_cycle first, then CYCCNT; a suspected timeout is rechecked with a short PRIMASK critical section before latching. Normal polling never masks IRQs; the 100 ms timeout and all other protections are unchanged. Unsigned elapsed arithmetic handles DWT wrap. New appended fields watchdog_now, watchdog_last_irq, watchdog_elapsed, watchdog_rx_flags, watchdog_tx_flags, watchdog_rx_ndtr, watchdog_tx_ndtr record a confirmed fault-8 snapshot (zero otherwise). OLED includes the numerical fault code. No kernel, model, clock, DMA layout, timing budget or target changes. Retry nam_listen with the same weights. Owner hardware verification follows.
+
+### Live guitar listening validation (owner report, 2026-12-30)
+
+Firmware [4d2c768](https://github.com/DIME-TILL-DEATH/ultima_u2_src/commit/4d2c76804b15d1e7b5aea616c7c5bc750053cb43), report v2. After the watchdog fix, the owner reports good sound, stable playback without clicks or other audible problems, and fast, clean model switching. This is a successful subjective live listening test, not a controlled level-matched Core ABX comparison.
+
+| Parameter | Result |
+|---|---:|
+| phase / fault | 2 / 0 |
+| cpu_hz / budget_cycles | 240000000 / 80000 |
+| active_mode / requested_mode / paused | 2 / 2 / 0 |
+| switches | 5 |
+| rx_blocks / silent_blocks | 2046673 / 37 |
+| last_irq_cycle | 1034070654 |
+| min/max IRQ interval (cycles) | 80207 / 80288 |
+| last IRQ cycles | 58562 |
+| DMA errors / FIFO flag count | 0 / 1 |
+| missed_events / tx_window_errors / sai_errors | 0 / 0 / 0 |
+| last_rx_flags / last_tx_flags | 1024 / 3072 |
+| last_tx_ndtr / min_tx_guard_words | 103 / 38 |
+| last_load_cycles / max_load_cycles | 471836 / 472980 |
+| state / instance / weights bytes | 84808 / 1216 / 7488 |
+| RX / TX bytes | 256 / 512 |
+| output_gain | 0.5 |
+
+All seven watchdog snapshot fields are zero. Array contents weights_crc[3] and mode[3] were not expanded in the supplied report, so per-model peak/mean timing, clipping counts and full CRC values are not available. Successful model loads are gated by CRC in firmware.
+
+Received 32746768 audio frames, of which 2046636 blocks ran NAM. Duration approximately 684 seconds (11 min 24 s) using measured IRQ intervals and RCC-reported clock, or 682.22 seconds at nominal 48 kHz. Last measured C-handler load 73.2025% of nominal budget, 21438 cycles remaining; not a maximum or formal WCET. Maximum model-load time 1.97075 ms at reported CPU clock, excluding fades and OLED update. Minimum TX guard 38 words (threshold 8). One nonfatal FIFO flag also appeared in the initial short test; startup origin is plausible but not proven. No further watchdog fault observed; this run validates the practical fix, not every possible ISR interleaving.
+
+IRQ interval 80207..80288 cycles vs nominal 80000 suggests actual frame rate about 47828..47876 Hz if CPU clock is exactly 240 MHz. The inherited SAI clock profile and actual MCLK/LRCLK should be checked when qualifying production audio. No clock changes in this documentation update.
+
+**Standalone NAM real-guitar listening: PASS (owner subjective assessment and observed DMA/SAI stability).** Retain frozen Scheduled Flash + DTCM + Fold + T4, B16, existing audio clock profile and all protections. No further kernel tuning or Fold/Non-Fold tests required for algorithm selection. Next stage is integration into normal Ultima U2 firmware: memory placement/reuse of existing effect buffers, full-chain timing with representative effects and UI traffic, NAM model storage/loading and preset/application controls. Official Core comparison and controlled recorded A/B remain unperformed. The standalone run does not qualify the full effects chain or establish maximum per-model CPU load. No source or build-target changes.
 
 ## Reproduce the synthetic oracle and host C smoke test
 
