@@ -64,17 +64,19 @@ const char* SubmenuParam::name()
 
 void SubmenuParam::showSubmenu()
 {
-	if(m_menu) m_menu->show();
+//	if(m_menu) m_menu->show();
+	showSubmenu(m_parentMenu);
 }
 
 void SubmenuParam::select(bool& encoderSelected)
 {
-	if(m_submenuCreationFunction)
-	{
-		AbstractMenu* newSubMenu = m_submenuCreationFunction(m_parentMenu);
-		currentMenu = newSubMenu;
-		newSubMenu->show();
-	}
+//	if(m_submenuCreationFunction)
+//	{
+//		AbstractMenu* newSubMenu = m_submenuCreationFunction(m_parentMenu);
+//		currentMenu = newSubMenu;
+//		newSubMenu->show();
+//	}
+	showSubmenu(m_parentMenu);
 }
 
 void SubmenuParam::showSubmenu(AbstractMenu* parent)
@@ -82,7 +84,8 @@ void SubmenuParam::showSubmenu(AbstractMenu* parent)
 	if(m_submenuCreationFunction)
 	{
 		AbstractMenu* newSubMenu = m_submenuCreationFunction(parent);
-		currentMenu = newSubMenu;
-		newSubMenu->show();
+//		currentMenu = newSubMenu;
+//		newSubMenu->show();
+		parent->showChild(newSubMenu);
 	}
 }

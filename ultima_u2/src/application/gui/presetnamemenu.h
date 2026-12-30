@@ -18,7 +18,8 @@ public:
 
 	void keyEditEsc() override;
 
-	bool editMode() { return m_editMode; } // temporaly while refactoring
+//	bool editMode() { return m_editMode; } // temporaly while refactoring
+
 
 private:
 	void redrawName();

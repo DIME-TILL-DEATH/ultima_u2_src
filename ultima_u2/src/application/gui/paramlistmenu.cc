@@ -52,9 +52,10 @@ void ParamListMenu::setParams(BaseParam** settlingParamList, uint8_t setlingPara
 
 void ParamListMenu::show(TShowMode showMode)
 {
-	blinkFlag = 1;
+//	blinkFlag = 1;
+	restartBlinking(1);
 
-	currentMenu = this;
+//	currentMenu = this;
 
 //	DisplayTask->Clear();
 
@@ -128,64 +129,107 @@ void ParamListMenu::encoderPressed()
 	restartBlinking(1);
 }
 
-void ParamListMenu::encoderClockwise()
-{
-	if(!m_encoderKnobSelected)
-	{
-		if(m_currentParamNum < m_lastSelectableParam) //(paramsCount - 1)
-		{
-			do{
-				m_currentParamNum++; // Порядок важен!
-			}while((m_paramsList[m_currentParamNum]->type() == BaseParam::GUI_PARAMETER_DUMMY
-					|| m_paramsList[m_currentParamNum]->type() == BaseParam::GUI_PARAMETER_STRING_OUT)
-					&& m_currentParamNum < m_lastSelectableParam);
-			printPage();
-			restartBlinking(0);
-		}
-	}
-	else
-	{
-		if(!m_paramsList[m_currentParamNum]->inverse()) m_paramsList[m_currentParamNum]->increaseParam();
-		else m_paramsList[m_currentParamNum]->decreaseParam();
+//void ParamListMenu::encoderClockwise()
+//{
+//	if(!m_encoderKnobSelected)
+//	{
+//		if(m_currentParamNum < m_lastSelectableParam) //(paramsCount - 1)
+//		{
+//			do{
+//				m_currentParamNum++; // Порядок важен!
+//			}while((m_paramsList[m_currentParamNum]->type() == BaseParam::GUI_PARAMETER_DUMMY
+//					|| m_paramsList[m_currentParamNum]->type() == BaseParam::GUI_PARAMETER_STRING_OUT)
+//					&& m_currentParamNum < m_lastSelectableParam);
+//			printPage();
+//			restartBlinking(0);
+//		}
+//	}
+//	else
+//	{
+//		if(!m_paramsList[m_currentParamNum]->inverse()) m_paramsList[m_currentParamNum]->increaseParam();
+//		else m_paramsList[m_currentParamNum]->decreaseParam();
 
-		m_paramsList[m_currentParamNum]->setData();
+//		m_paramsList[m_currentParamNum]->setData();
 
 		// Support CustomParam
-		if(m_paramsList[m_currentParamNum]->type() == BaseParam::GUI_PARAMETER_LIST)
-			printPage();	// whole page to show "disabled" param changes
-		else
-			m_paramsList[m_currentParamNum]->printParam(m_currentParamNum % paramsOnPage);
-	}
+//		if(m_paramsList[m_currentParamNum]->type() == BaseParam::GUI_PARAMETER_LIST)
+//			printPage();	// whole page to show "disabled" param changes
+//		else
+//			m_paramsList[m_currentParamNum]->printParam(m_currentParamNum % paramsOnPage);
+//	}
+//}
+
+//void ParamListMenu::encoderCounterClockwise()
+//{
+//	if(!m_encoderKnobSelected)
+//	{
+//		if(m_currentParamNum > m_firstSelectableParam)
+//		{
+//			do{
+//				m_currentParamNum--; // Порядок важен!
+//			}while((m_paramsList[m_currentParamNum]->type() == BaseParam::GUI_PARAMETER_DUMMY
+//					|| m_paramsList[m_currentParamNum]->type() == BaseParam::GUI_PARAMETER_STRING_OUT)
+//					&& m_currentParamNum > m_firstSelectableParam);
+//			printPage();
+//			restartBlinking(0);
+//		}
+//	}
+//	else
+//	{
+//		if(!m_paramsList[m_currentParamNum]->inverse()) m_paramsList[m_currentParamNum]->decreaseParam();
+//				else m_paramsList[m_currentParamNum]->increaseParam();
+
+
+//		m_paramsList[m_currentParamNum]->setData();
+
+//		if(m_paramsList[m_currentParamNum]->type() == BaseParam::GUI_PARAMETER_LIST)
+//			printPage();	// whole page to show "disabled" param changes
+//		else
+//			m_paramsList[m_currentParamNum]->printParam(m_currentParamNum % paramsOnPage);
+//	}
+//}
+
+
+void ParamListMenu::encoderClockwise()
+{
+	turn(true);
 }
 
 void ParamListMenu::encoderCounterClockwise()
 {
-	if(!m_encoderKnobSelected)
+	turn(false);
+}
+
+void ParamListMenu::turn(bool clockwise)
+{
+	if(m_encoderKnobSelected)
 	{
-		if(m_currentParamNum > m_firstSelectableParam)
-		{
-			do{
-				m_currentParamNum--; // Порядок важен!
-			}while((m_paramsList[m_currentParamNum]->type() == BaseParam::GUI_PARAMETER_DUMMY
-					|| m_paramsList[m_currentParamNum]->type() == BaseParam::GUI_PARAMETER_STRING_OUT)
-					&& m_currentParamNum > m_firstSelectableParam);
-			printPage();
-			restartBlinking(0);
-		}
+		adjust(clockwise);
+		return;
 	}
-	else
+
+	int next = m_currentParamNum;
+	for(;;)
 	{
-		if(!m_paramsList[m_currentParamNum]->inverse()) m_paramsList[m_currentParamNum]->decreaseParam();
-				else m_paramsList[m_currentParamNum]->increaseParam();
-
-
-		m_paramsList[m_currentParamNum]->setData();
-
-		if(m_paramsList[m_currentParamNum]->type() == BaseParam::GUI_PARAMETER_LIST)
-			printPage();	// whole page to show "disabled" param changes
-		else
-			m_paramsList[m_currentParamNum]->printParam(m_currentParamNum % paramsOnPage);
+		next += clockwise ? 1 : -1;
+		if(next < m_firstSelectableParam || next > m_lastSelectableParam) return;
+		if(!m_paramsCount) break; // Custom rows, no descriptor array
+		auto type = m_paramsList[next]->type();
+		if(type != BaseParam::GUI_PARAMETER_DUMMY && type != BaseParam::GUI_PARAMETER_STRING_OUT) break;
 	}
+	m_currentParamNum = next;
+	restartBlinking(1);
+	printPage();
+}
+
+void ParamListMenu::adjust(bool increase)
+{
+	BaseParam* param = m_paramsList[m_currentParamNum];
+	if(increase != param->inverse()) param->increaseParam();
+	else param->decreaseParam();
+	param->setData();
+	if(param->type() == BaseParam::GUI_PARAMETER_LIST) printPage();
+	else param->printParam(m_currentParamNum % paramsOnPage);
 }
 
 //void ParamListMenu::keyDown()

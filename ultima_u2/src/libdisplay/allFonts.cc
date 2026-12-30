@@ -323,7 +323,8 @@ void eff_ic_init(uint8_t adr)
 		else Arsys_ef(20,4,(uint8_t*)pr,0);
 		if(prog_data_t[amp_on + 30] || prog_data_t[Amp + 30])Arsys_ef(38,4,(uint8_t*)pa,1);
 		else Arsys_ef(38,4,(uint8_t*)pa,0);
-		if(eq_num && (prog_data_t[cab_on + 30] || prog_data_t[Cab + 30] == 2))Arsys_ef(56,4,(uint8_t*)ir,1);
+//		if(eq_num && (prog_data_t[cab_on + 30] || prog_data_t[Cab + 30] == 2))Arsys_ef(56,4,(uint8_t*)ir,1);
+		if(adr == 2 && (prog_data_t[cab_on + 30] || prog_data_t[Cab + 30] == 2))Arsys_ef(56,4,(uint8_t*)ir,1);
 		else Arsys_ef(56,4,(uint8_t*)ir,0);
 		Arsys_ef(74,4,(uint8_t*)eq,prog_data_t[eq_on + 30]);
 		if(prog_data_t[lop_on + 30] || prog_data_t[hip_on + 30] || prog_data_t[pr_on + 30])Arsys_ef(92,4,(uint8_t*)ft,1);

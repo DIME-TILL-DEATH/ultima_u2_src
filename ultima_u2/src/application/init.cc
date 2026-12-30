@@ -526,21 +526,22 @@ uint8_t tap_temp_global(void)
 		if(tap_global > 131071)
 			tap_global = 131071;
 		delay_time = tap_global / 48;
-		if(condish == start_screen && !indic_impul)
-		{
-			if(tap_fs_fl)
-			{
-				display_task->line_12x13_clean(35, 4, 54);
-				display_task->del_time_ind(35, 4, delay_time, 0);
-			}
-		}
-		else
-		{
-			if(condish == del_menu && !del_men_fl)
-				display_task->del_time_ind(60, 1, delay_time, 1);
-			else if(condish == tap_del_menu)
-				display_task->del_time_ind(60, 0, delay_time, 1);
-		}
+//		if(condish == start_screen && !indic_impul)
+//		{
+//			if(tap_fs_fl)
+//			{
+//				display_task->line_12x13_clean(35, 4, 54);
+//				display_task->del_time_ind(35, 4, delay_time, 0);
+//			}
+//		}
+//		else
+//		{
+//			if(condish == del_menu && !del_men_fl)
+//				display_task->del_time_ind(60, 1, delay_time, 1);
+//			else if(condish == tap_del_menu)
+//				display_task->del_time_ind(60, 0, delay_time, 1);
+//		}
+		gui_task->notifyTap();
 		a = 1;
 	}
 	tap_temp = 0;
@@ -564,6 +565,7 @@ IRQ_HANDLER(exti9_5)
 	{
 		exti.pin9_pending_clear();
 		m_vol_fl = 1;
+		gui_task->storageBusy();
 		fs_browser_task->stop();
 		usb_task->start();
 	}
@@ -718,13 +720,14 @@ IRQ_HANDLER(exti15_10)
 			{
 				if(system_file.fs_inver == 3)
 				{
-					if(condish == start_screen)
-					{
-						m_vol_fl = 1;
-						prog1 = prog_old;
-						encoder_but = 1;
-						gui_task->update();
-					}
+//					if(condish == start_screen)
+//					{
+//						m_vol_fl = 1;
+//						prog1 = prog_old;
+//						encoder_but = 1;
+//						gui_task->update();
+//					}
+					if(gui_task->selectingPreset()) gui_task->requestPreset(prog_old);
 				}
 				else
 				{
@@ -761,7 +764,8 @@ IRQ_HANDLER(exti15_10)
 						{
 							if(system_file.fs_inver != 4)
 							{
-								if(condish == start_screen)
+//								if(condish == start_screen)
+								if(gui_task->selectingPreset())
 								{
 									encoder_fl1 = 1;
 									if(!system_file.fs_inver)
@@ -846,7 +850,8 @@ IRQ_HANDLER(exti15_10)
 						{
 							if(system_file.fs_inver != 4)
 							{
-								if(condish == start_screen)
+//								if(condish == start_screen)
+								if(gui_task->selectingPreset())
 								{
 									encoder_fl1 = 1;
 									if(!system_file.fs_inver)
@@ -907,7 +912,8 @@ IRQ_HANDLER(tim2)
 		{
 			fs_but_fl = 0;
 			fs_but_fl1 = 1;
-			if(condish == start_screen && system_file.fs_inver != 4)
+//			if(condish == start_screen && system_file.fs_inver != 4)
+			if(gui_task->selectingPreset() && system_file.fs_inver != 4)
 			{
 				ext_but_long_fl = 1;
 				gui_task->left_ind_cl();

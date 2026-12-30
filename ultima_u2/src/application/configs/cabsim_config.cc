@@ -70,8 +70,11 @@ static void applyEqValues(TModuleDescriptor& module, const TCabsimConfig& config
 
 static void applyNoiseGateValues(TModuleDescriptor& module, const TCabsimConfig& config)
 {
-	setParameterValue(module, 0, config.Ng ? 1 : 0);
-	setParameterValue(module, 1, config.Ng_th);
+//	setParameterValue(module, 0, config.Ng ? 1 : 0);
+//	setParameterValue(module, 1, config.Ng_th);
+	// Ng/Ng_th are footswitch assignments, separate from the preset gate.
+	setParameterValue(module, 0, config.ga_on ? 1 : 0);
+	setParameterValue(module, 1, config.ga_th);
 	setParameterValue(module, 2, config.ga_at);
 	setParameterValue(module, 3, config.ga_de);
 }
@@ -269,9 +272,11 @@ static void addFlanger(TPreset& preset, uint8_t moduleId, const TCabsimConfig& c
 	moduleRuntime[moduleId].dirty = true;
 }
 
-TPreset makePresetFromCabsimConfig(const TCabsimConfig& config)
+//TPreset makePresetFromCabsimConfig(const TCabsimConfig& config)
+void loadCabsimConfig(TPreset& preset, const TCabsimConfig& config)
 {
-	TPreset preset;
+//	TPreset preset;
+
 	memset(&preset, 0, sizeof(preset));
 
 	strncpy(preset.name, "CabSim", sizeof(preset.name) - 1);
@@ -302,5 +307,6 @@ TPreset makePresetFromCabsimConfig(const TCabsimConfig& config)
 	addDelay(preset, moduleId++, config);
 
 	preset.moduleCount = moduleId;
-	return preset;
+//	return preset;
+
 }

@@ -24,7 +24,8 @@ public:
 	void printParam(uint8_t yPos) override;
 
 private:
-	char** m_strings{nullptr};
+//	char** m_strings{nullptr};
+	const char** m_strings{nullptr};
 	uint8_t m_stringCount;
 	uint8_t m_maxStringLength;
 

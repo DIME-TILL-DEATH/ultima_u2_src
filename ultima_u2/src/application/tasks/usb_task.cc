@@ -11,6 +11,7 @@ usb_task_t *usb_task;
 
 void usb_task_t::code()
 {
+	prev_device_state = undefined;
 	start();
 
 	while(1)
@@ -36,10 +37,15 @@ void usb_task_t::stop()
 	usbd_stop(&usbd);
 	usbd_deinit(&usbd);
 
-	fs_browser_task->start();
+	// At boot with VBUS present the browser task has never run. Its entry
+	// point mounts the volume before waiting for IR navigation requests.
+	if(task_utilities_t::task_state(fs_browser_task->get_handle()) == eSuspended)
+		fs_browser_task->resume();
+	else
+		fs_browser_task->start();
 	controls.usb_vbus_irq_enable();
-	gui_task->preset_check();
-	gui_task->prog_ch();
+//	gui_task->preset_check();
+//	gui_task->prog_ch();
 
 	suspend();
 
@@ -50,9 +56,10 @@ void usb_task_t::state_handler()
 	device_state_t curr_device_state = device_state();
 	if((curr_device_state == configured) && (prev_device_state != configured))
 	{
-		gui_task->suspend();
-		display_task->clear();
-		display_task->line_12x13(5, 0, "PC is connected", 0);
+//		gui_task->suspend();
+//		display_task->clear();
+//		display_task->line_12x13(5, 0, "PC is connected", 0);
+		gui_task->usbConnected();
 	}
 	if((curr_device_state != configured) && (prev_device_state == configured))
 	{

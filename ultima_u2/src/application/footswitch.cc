@@ -3,7 +3,8 @@
 #include "gui.h"
 #include "init.h"
 
-void controll_run(void)
+//void controll_run(void)
+bool controll_run(uint8_t f_sw_sel, uint8_t fs_but)
 {
 	for(uint8_t i = 0;i < 38;i++)
 	{
@@ -171,40 +172,40 @@ void controll_run(void)
 					break;
 				}
 				m_vol_fl = 0;
-				if(condish == men_edit)
-				{
-					if(prog_data[preamp_on] || prog_data[od_on])
-						display_task->QuadPrint(6, 2, 1);
-					else
-						display_task->QuadPrint(6, 2, 0);
-				}
-				if(condish == start_screen)
-					display_task->icon_eff(0);
+//				if(condish == men_edit)
+//				{
+//					if(prog_data[preamp_on] || prog_data[od_on])
+//						display_task->QuadPrint(6, 2, 1);
+//					else
+//						display_task->QuadPrint(6, 2, 0);
+//				}
+//				if(condish == start_screen)
+//					display_task->icon_eff(0);
 //				if(condish == preamp_menu)
 //					preamp_init_disp();
 			}
 			break;
-		case 1:
-			if(prog_data[sel_tun_on] == f_sw_sel)
-			{
-				if(condish == start_screen)
-				{
-					if(prog_data[Tun_on] == 1)
-					{
+//		case 1:
+//			if(prog_data[sel_tun_on] == f_sw_sel)
+//			{
+//				if(condish == start_screen)
+//				{
+//					if(prog_data[Tun_on] == 1)
+//					{
 //						if(fs_but)
 //							tun_init();
-					}
-					else
-					{
-						if(prog_data[Tun_on] == 2)
-						{
+//					}
+//					else
+//					{
+//						if(prog_data[Tun_on] == 2)
+//						{
 //							if(!fs_but)
 //								tun_init();
-						}
-					}
-				}
-			}
-			break;
+//						}
+//					}
+//				}
+//			}
+//			break;
 		case 2:
 			if(prog_data[sel_cl_vol] == f_sw_sel)
 			{
@@ -335,10 +336,10 @@ void controll_run(void)
 					prog_data[amp_on] = fs_but;
 				else
 					prog_data[amp_on] = 1 - fs_but;
-				if(condish == men_edit)
-					display_task->QuadPrint(6, 3, prog_data[amp_on]);
-				else if(condish == start_screen)
-					display_task->icon_eff(0);
+//				if(condish == men_edit)
+//					display_task->QuadPrint(6, 3, prog_data[amp_on]);
+//				else if(condish == start_screen)
+//					display_task->icon_eff(0);
 				m_vol_fl = 0;
 			}
 			break;
@@ -382,10 +383,10 @@ void controll_run(void)
 					prog_data[cab_on] = fs_but;
 				else
 					prog_data[cab_on] = 1 - fs_but;
-				if(condish == men_edit)
-					display_task->QuadPrint(6, 4, prog_data[cab_on]);
-				else if(condish == start_screen)
-					display_task->icon_eff(0);
+//				if(condish == men_edit)
+//					display_task->QuadPrint(6, 4, prog_data[cab_on]);
+//				else if(condish == start_screen)
+//					display_task->icon_eff(0);
 				m_vol_fl = 0;
 			}
 			break;
@@ -400,10 +401,10 @@ void controll_run(void)
 				else
 					prog_data[eq_on] = 1 - fs_but;
 				m_vol_fl = 0;
-				if(condish == start_screen)
-					display_task->icon_eff(0);
-				else if(condish == men_edit)
-					display_task->QuadPrint(6, 5, prog_data[eq_on]);
+//				if(condish == start_screen)
+//					display_task->icon_eff(0);
+//				else if(condish == men_edit)
+//					display_task->QuadPrint(6, 5, prog_data[eq_on]);
 			}
 			break;
 		case 16:
@@ -417,10 +418,10 @@ void controll_run(void)
 				else
 					prog_data[lop_on] = 1 - fs_but;
 				m_vol_fl = 0;
-				if(condish == men_edit)
-					display_task->QuadPrint(6, 6, prog_data[lop_on]);
-				else if(condish == start_screen)
-					display_task->icon_eff(0);
+//				if(condish == men_edit)
+//					display_task->QuadPrint(6, 6, prog_data[lop_on]);
+//				else if(condish == start_screen)
+//					display_task->icon_eff(0);
 			}
 			break;
 		case 17:
@@ -434,10 +435,10 @@ void controll_run(void)
 				else
 					prog_data[hip_on] = 1 - fs_but;
 				m_vol_fl = 0;
-				if(condish == men_edit)
-					display_task->QuadPrint(6, 6, prog_data[hip_on]);
-				else if(condish == start_screen)
-					display_task->icon_eff(0);
+//				if(condish == men_edit)
+//					display_task->QuadPrint(6, 6, prog_data[hip_on]);
+//				else if(condish == start_screen)
+//					display_task->icon_eff(0);
 			}
 			break;
 		case 18:
@@ -451,10 +452,10 @@ void controll_run(void)
 				else
 					prog_data[pr_on] = 1 - fs_but;
 				m_vol_fl = 0;
-				if(condish == men_edit)
-					display_task->QuadPrint(6, 6, prog_data[pr_on]);
-				else if(condish == start_screen)
-					display_task->icon_eff(0);
+//				if(condish == men_edit)
+//					display_task->QuadPrint(6, 6, prog_data[pr_on]);
+//				else if(condish == start_screen)
+//					display_task->icon_eff(0);
 			}
 			break;
 		case 19:
@@ -464,10 +465,10 @@ void controll_run(void)
 					prog_data[er_on] = fs_but;
 				else
 					prog_data[er_on] = 1 - fs_but;
-				if(condish == men_edit)
-					display_task->QuadPrint(6, 7, prog_data[er_on]);
-				else if(condish == start_screen)
-					display_task->icon_eff(0);
+//				if(condish == men_edit)
+//					display_task->QuadPrint(6, 7, prog_data[er_on]);
+//				else if(condish == start_screen)
+//					display_task->icon_eff(0);
 			}
 			break;
 		case 20:
@@ -536,10 +537,10 @@ void controll_run(void)
 					prog_data[compr_on] = fs_but;
 				else
 					prog_data[compr_on] = 1 - fs_but;
-				if(condish == men_edit)
-					display_task->QuadPrint(6, 1, prog_data[compr_on]);
-				else if(condish == start_screen)
-					display_task->icon_eff(0);
+//				if(condish == men_edit)
+//					display_task->QuadPrint(6, 1, prog_data[compr_on]);
+//				else if(condish == start_screen)
+//					display_task->icon_eff(0);
 			}
 			break;
 		case 25:
@@ -549,10 +550,10 @@ void controll_run(void)
 					prog_data[ga_on] = fs_but;
 				else
 					prog_data[ga_on] = 1 - fs_but;
-				if(condish == men_edit)
-					display_task->QuadPrint(6, 0, prog_data[ga_on]);
-				else if(condish == start_screen)
-					display_task->icon_eff(0);
+//				if(condish == men_edit)
+//					display_task->QuadPrint(6, 0, prog_data[ga_on]);
+//				else if(condish == start_screen)
+//					display_task->icon_eff(0);
 			}
 			break;
 		case 26:
@@ -591,10 +592,10 @@ void controll_run(void)
 						prog_data[phaz_on] = 2;
 					break;
 				}
-				if(condish == men_edit)
-					display_task->QuadPrint(6, 2, prog_data[phaz_on]);
-				else if(condish == start_screen)
-					display_task->icon_eff(0);
+//				if(condish == men_edit)
+//					display_task->QuadPrint(6, 2, prog_data[phaz_on]);
+//				else if(condish == start_screen)
+//					display_task->icon_eff(0);
 			}
 			break;
 		case 28:
@@ -621,10 +622,10 @@ void controll_run(void)
 						prog_data[flan_on] = 2;
 					break;
 				}
-				if(condish == men_edit)
-					display_task->QuadPrint(6, 3, prog_data[flan_on]);
-				else if(condish == start_screen)
-					display_task->icon_eff(0);
+//				if(condish == men_edit)
+//					display_task->QuadPrint(6, 3, prog_data[flan_on]);
+//				else if(condish == start_screen)
+//					display_task->icon_eff(0);
 			}
 			break;
 		case 29:
@@ -824,29 +825,31 @@ void controll_run(void)
 		case 37:
 			if(prog_data[sel_tu] == f_sw_sel)
 			{
-				m_vol_fl = 1;
-				while(m_vol_fl != 2)
-					;
-				ind_clean = 1;
-				while(!ind_clean1)
-					;
-				tuner_use = 1;
-				proc_run = 0;
-				ind_clean = 1;
-				display_task->TunInit();
-				prog_data_t[1] = prog_data[compr_on];
-				prog_data[compr_on] = 1;
+//				m_vol_fl = 1;
+//				while(m_vol_fl != 2)
+//					;
+//				ind_clean = 1;
+//				while(!ind_clean1)
+//					;
+//				tuner_use = 1;
+//				proc_run = 0;
+//				ind_clean = 1;
+//				display_task->TunInit();
+//				prog_data_t[1] = prog_data[compr_on];
+//				prog_data[compr_on] = 1;
 
 //				extern CompressorStage compr;
 //				compr.comp_par(1 | 50 << 8);
 //				compr.comp_par(2 | 30 << 8);
-				p_vol = 0.0f;
-				m_vol_fl = 0;
-				condish = tuner;
+//				p_vol = 0.0f;
+//				m_vol_fl = 0;
+//				condish = tuner;
+				return true;
 			}
 			break;
 		}
 	}
-	f_sw_sel = 7;
-	foot_sw_dub_short = 0;
+//	f_sw_sel = 7;
+//	foot_sw_dub_short = 0;
+	return false;
 }

@@ -2,7 +2,7 @@
 #include "SystemFont5x7.h"
 #include "par_bitmap.h"
 
-extern uint8_t edit_fl;
+//extern uint8_t edit_fl;
 extern uint8_t prog_cur;
 extern uint8_t zero_buf[];
 extern uint8_t font_buf[];
@@ -10,7 +10,7 @@ extern volatile uint8_t dma_complete_fl;
 
 void vol_indic();
 void menu_init(void);
-void main_screen(uint8_t type);
+//void main_screen(uint8_t type);
 void clear_str(uint8_t col , uint8_t pag , uint8_t font , uint8_t count);
 void Arsys_ef(uint8_t col , uint8_t pag , uint8_t* adr ,uint8_t curs);
 void disp_contr(uint8_t val);

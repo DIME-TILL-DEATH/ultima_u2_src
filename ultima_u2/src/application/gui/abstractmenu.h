@@ -15,6 +15,7 @@ enum gui_menu_type
 	MENU_FLANGER,
 	MENU_PRESET_NAME,
 	MENU_METRONOME,
+	MENU_IR_BROWSER,
 	MENU_ABSTRACT = 255
 };
 
@@ -29,13 +30,30 @@ public:
 
 	enum TReturnMode
 	{
-		KeepChild,
+//		KeepChild,
+
 		DeleteChild,
 		ReturnToRoot
 	};
 
-	AbstractMenu() {};
-	virtual ~AbstractMenu() {};
+//	AbstractMenu() {};
+//	virtual ~AbstractMenu() {};
+	AbstractMenu() = default;
+	AbstractMenu(const AbstractMenu&) = delete;
+	AbstractMenu& operator=(const AbstractMenu&) = delete;
+	virtual ~AbstractMenu();
+
+	// GUI task owns the root. Only finishEvent() destroys a returning screen.
+	AbstractMenu& activeMenu();
+	void finishEvent();
+	bool transitionPending() const;
+	void closeChildren();
+	void returnToRoot();
+	virtual bool usesMeters() const { return false; }
+	virtual void tapChanged() {}
+	virtual void expressionChanged() {}
+	virtual void footswitchLongPressed() {}
+	virtual void footswitchPressed() { refresh(); }
 
 	virtual void show(TShowMode swhoMode = FirstShow) {};
 	virtual void refresh() {};
@@ -66,11 +84,16 @@ protected:
 
 	gui_menu_type m_menuType{MENU_ABSTRACT};
 
-	static uint8_t subMenusToRoot;
-	static bool blinkFlag;
+//	static uint8_t subMenusToRoot;
+//	static bool blinkFlag;
+	static volatile bool blinkFlag;
+
+private:
+	bool closing = false;
 };
 
-extern AbstractMenu* currentMenu;
+//extern AbstractMenu* currentMenu;
+
 
 
 #endif /* _ABSTRACTMENU_H_ */

@@ -48,7 +48,10 @@ protected:
 
 	bool m_encoderKnobSelected{false};
 
-	void printPage(bool forceDrawIcon = false);
+//	void printPage(bool forceDrawIcon = false);
+	virtual void printPage(bool forceDrawIcon = false);
+	virtual void adjust(bool increase);
+	void turn(bool clockwise);
 };
 
 

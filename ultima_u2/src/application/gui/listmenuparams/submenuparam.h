@@ -25,7 +25,8 @@ public:
 	void select(bool& encoderSelected) override;
 
 private:
-	AbstractMenu* m_menu;
+//	AbstractMenu* m_menu;
+
 	AbstractMenu* m_parentMenu;
 
 	const char* m_menuName;

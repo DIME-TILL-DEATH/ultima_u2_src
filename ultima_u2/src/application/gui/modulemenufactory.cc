@@ -6,6 +6,8 @@
 
 AbstractMenu* ModuleMenuFactory::createModuleMenu(AbstractMenu* parent, TModuleRuntime* module)
 {
+//	switch (module->descriptor->type)
+	if(!module || !module->descriptor) return nullptr;
 	switch (module->descriptor->type)
  	{
 		case NG_MODULE:
@@ -93,7 +95,7 @@ AbstractMenu* ModuleMenuFactory::createAmpMenu(AbstractMenu* parent, TModuleRunt
 			{"Default   ", "PP 6L6    ", "PP EL34   ", "SE 6L6    ", "SE EL34   ", "AMT TC-3  ",
 			"California", "British M ", "British L ", "Calif Mod ", "Calif Vint",
 			"PVH PR0RS0", "PVH PR5RS5", "PVH PR8RS7", "PVH PR9RS8"} , 10);
-	paramCount++;
+//	paramCount++;
 
 	menu->setParams(paramList, paramCount);
 	return menu;

@@ -392,7 +392,8 @@ void audioProcessBlock()
 				ind_out_l[1] = ind_out_l[0];
 			if(ind_out_r[0] > ind_out_r[1])
 				ind_out_r[1] = ind_out_r[0];
-			if((condish == volum || condish == cab_vol_ind) && ind_poin++ == 2000 && !tuner_use)
+//			if((condish == volum || condish == cab_vol_ind) && ind_poin++ == 2000 && !tuner_use)
+			if(gui_task && gui_task->metersEnabled() && ind_poin++ == 2000 && !tuner_use)
 			{
 				ind_poin = 0;
 				display_task->VolInd();

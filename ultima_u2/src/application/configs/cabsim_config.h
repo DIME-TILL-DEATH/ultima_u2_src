@@ -8,7 +8,8 @@ struct TCabsimFile;
 typedef struct TCabsimFile TCabsimFile;
 typedef TCabsimFile TCabsimConfig;
 
-TPreset makePresetFromCabsimConfig(const TCabsimConfig& config);
+//TPreset makePresetFromCabsimConfig(const TCabsimConfig& config);
+void loadCabsimConfig(TPreset& preset, const TCabsimConfig& config);
 
 typedef struct TCabsimFile
 {

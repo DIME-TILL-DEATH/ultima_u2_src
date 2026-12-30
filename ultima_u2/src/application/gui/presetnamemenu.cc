@@ -27,11 +27,14 @@ PresetNameMenu::PresetNameMenu(AbstractMenu* parent, uint8_t* presetName, uint8_
 
 void PresetNameMenu::show(TShowMode showMode)
 {
-	currentMenu = this;
-	blinkFlag = 1;
+//	currentMenu = this;
+
+//	blinkFlag = 1;
+	restartBlinking(1);
 	display_task->clear();
 	redrawName();
 	drawKeyboard();
+	task();
 }
 
 void PresetNameMenu::task()
@@ -80,7 +83,9 @@ void PresetNameMenu::encoderPressed()
 		commitCurrentSymbol();
 	}
 	
-	restartBlinking(0);
+//	restartBlinking(0);
+	restartBlinking(1);
+	task();
 }
 
 void PresetNameMenu::keyEditEsc()
@@ -92,6 +97,8 @@ void PresetNameMenu::keyEditEsc()
 		display_task->line_5x7(0, 3, (char*)(m_shift ? ascii_hig2 : ascii_low2), 0);
 		m_tempChar = m_shift ? ((m_symbolIndex < 21) ? ascii_hig1[m_symbolIndex] : ascii_hig2[m_symbolIndex - 21])
 						  : ((m_symbolIndex < 21) ? ascii_low1[m_symbolIndex] : ascii_low2[m_symbolIndex - 21]);
+		restartBlinking(1);
+		redrawSelector();
 	}
 	else
 	{
@@ -107,17 +114,23 @@ void PresetNameMenu::encoderClockwise()
 		{
 			if(m_cursor > 13)
 			{
-				display_task->sym_5x7((m_cursor - 14) * 6 + 2, 1, m_altName[(m_cursor++ - 14)], 0);
+//				display_task->sym_5x7((m_cursor - 14) * 6 + 2, 1, m_altName[(m_cursor++ - 14)], 0);
+				display_task->sym_5x7((m_cursor - 14) * 6 + 2, 1, m_altName[(m_cursor - 14)], 0);
+				++m_cursor;
 				display_task->sym_5x7((m_cursor - 14) * 6 + 2, 1, m_altName[(m_cursor - 14)], 2);
 			}
 			if(m_cursor == 13)
 			{
-				display_task->sym_5x7(m_cursor * 6 + 2, 0, m_name[m_cursor++], 0);
+//				display_task->sym_5x7(m_cursor * 6 + 2, 0, m_name[m_cursor++], 0);
+				display_task->sym_5x7(m_cursor * 6 + 2, 0, m_name[m_cursor], 0);
+				++m_cursor;
 				display_task->sym_5x7((m_cursor - 14) * 6 + 2, 1, m_altName[(m_cursor - 14)], 2);
 			}
 			if(m_cursor < 13)
 			{
-				display_task->sym_5x7(m_cursor * 6 + 2, 0, m_name[m_cursor++], 0);
+//				display_task->sym_5x7(m_cursor * 6 + 2, 0, m_name[m_cursor++], 0);
+				display_task->sym_5x7(m_cursor * 6 + 2, 0, m_name[m_cursor], 0);
+				++m_cursor;
 				display_task->sym_5x7(m_cursor * 6 + 2, 0, m_name[m_cursor], 2);
 			}
 		}
@@ -128,13 +141,17 @@ void PresetNameMenu::encoderClockwise()
 		{
 			if(!m_shift)
 			{
-				display_task->sym_5x7(m_symbolIndex * 6, 2, ascii_low1[m_symbolIndex++], 0);
+//				display_task->sym_5x7(m_symbolIndex * 6, 2, ascii_low1[m_symbolIndex++], 0);
+				display_task->sym_5x7(m_symbolIndex * 6, 2, ascii_low1[m_symbolIndex], 0);
+				++m_symbolIndex;
 				display_task->sym_5x7(m_symbolIndex * 6, 2, ascii_low1[m_symbolIndex], 0);
 				m_tempChar = ascii_low1[m_symbolIndex];
 			}
 			else
 			{
-				display_task->sym_5x7(m_symbolIndex * 6, 2, ascii_hig1[m_symbolIndex++], 0);
+//				display_task->sym_5x7(m_symbolIndex * 6, 2, ascii_hig1[m_symbolIndex++], 0);
+				display_task->sym_5x7(m_symbolIndex * 6, 2, ascii_hig1[m_symbolIndex], 0);
+				++m_symbolIndex;
 				display_task->sym_5x7(m_symbolIndex * 6, 2, ascii_hig1[m_symbolIndex], 0);
 				m_tempChar = ascii_hig1[m_symbolIndex];
 			}
@@ -153,9 +170,12 @@ void PresetNameMenu::encoderClockwise()
 				else
 				{
 					if(m_symbolIndex == 20)
-						display_task->sym_5x7(m_symbolIndex * 6, 2, ascii_low1[m_symbolIndex++], 0);
+//						display_task->sym_5x7(m_symbolIndex * 6, 2, ascii_low1[m_symbolIndex++], 0);
+						display_task->sym_5x7(m_symbolIndex * 6, 2, ascii_low1[m_symbolIndex], 0);
 					else
-						display_task->sym_5x7((m_symbolIndex - 21) * 6, 3, ascii_low2[m_symbolIndex++ - 21], 0);
+//						display_task->sym_5x7((m_symbolIndex - 21) * 6, 3, ascii_low2[m_symbolIndex++ - 21], 0);
+						display_task->sym_5x7((m_symbolIndex - 21) * 6, 3, ascii_low2[m_symbolIndex - 21], 0);
+					++m_symbolIndex;
 					display_task->sym_5x7((m_symbolIndex - 21) * 6, 3, ascii_low2[m_symbolIndex - 21], 0);
 					m_tempChar = ascii_low2[m_symbolIndex - 21];
 				}
@@ -172,9 +192,12 @@ void PresetNameMenu::encoderClockwise()
 				else
 				{
 					if(m_symbolIndex == 20)
-						display_task->sym_5x7(m_symbolIndex * 6, 2, ascii_hig1[m_symbolIndex++], 0);
+//						display_task->sym_5x7(m_symbolIndex * 6, 2, ascii_hig1[m_symbolIndex++], 0);
+						display_task->sym_5x7(m_symbolIndex * 6, 2, ascii_hig1[m_symbolIndex], 0);
 					else
-						display_task->sym_5x7((m_symbolIndex - 21) * 6, 3, ascii_hig2[m_symbolIndex++ - 21], 0);
+//						display_task->sym_5x7((m_symbolIndex - 21) * 6, 3, ascii_hig2[m_symbolIndex++ - 21], 0);
+						display_task->sym_5x7((m_symbolIndex - 21) * 6, 3, ascii_hig2[m_symbolIndex - 21], 0);
+					++m_symbolIndex;
 					display_task->sym_5x7((m_symbolIndex - 21) * 6, 3, ascii_hig2[m_symbolIndex - 21], 0);
 					m_tempChar = ascii_hig2[m_symbolIndex - 21];
 				}
@@ -182,7 +205,9 @@ void PresetNameMenu::encoderClockwise()
 		}
 	}
 
-	restartBlinking(0);
+//	restartBlinking(0);
+	restartBlinking(1);
+	redrawSelector();
 }
 
 void PresetNameMenu::encoderCounterClockwise()
@@ -193,17 +218,23 @@ void PresetNameMenu::encoderCounterClockwise()
 		{
 			if(m_cursor < 14)
 			{
-				display_task->sym_5x7(m_cursor * 6 + 2, 0, m_name[m_cursor--], 0);
+//				display_task->sym_5x7(m_cursor * 6 + 2, 0, m_name[m_cursor--], 0);
+				display_task->sym_5x7(m_cursor * 6 + 2, 0, m_name[m_cursor], 0);
+				--m_cursor;
 				display_task->sym_5x7(m_cursor * 6 + 2, 0, m_name[m_cursor], 2);
 			}
 			if(m_cursor == 14)
 			{
-				display_task->sym_5x7((m_cursor - 14) * 6 + 2, 1, m_altName[(m_cursor-- - 14)], 0);
+//				display_task->sym_5x7((m_cursor - 14) * 6 + 2, 1, m_altName[(m_cursor-- - 14)], 0);
+				display_task->sym_5x7((m_cursor - 14) * 6 + 2, 1, m_altName[(m_cursor - 14)], 0);
+				--m_cursor;
 				display_task->sym_5x7(m_cursor * 6 + 2, 0, m_name[m_cursor], 2);
 			}
 			if(m_cursor > 14)
 			{
-				display_task->sym_5x7((m_cursor - 14) * 6 + 2, 1, m_altName[(m_cursor-- - 14)], 0);
+//				display_task->sym_5x7((m_cursor - 14) * 6 + 2, 1, m_altName[(m_cursor-- - 14)], 0);
+				display_task->sym_5x7((m_cursor - 14) * 6 + 2, 1, m_altName[(m_cursor - 14)], 0);
+				--m_cursor;
 				display_task->sym_5x7((m_cursor - 14) * 6 + 2, 1, m_altName[(m_cursor - 14)], 2);
 			}
 		}
@@ -223,7 +254,9 @@ void PresetNameMenu::encoderCounterClockwise()
 				}
 				else
 				{
-					display_task->sym_5x7(m_symbolIndex * 6, 2, ascii_low1[m_symbolIndex--], 0);
+//					display_task->sym_5x7(m_symbolIndex * 6, 2, ascii_low1[m_symbolIndex--], 0);
+					display_task->sym_5x7(m_symbolIndex * 6, 2, ascii_low1[m_symbolIndex], 0);
+					--m_symbolIndex;
 					display_task->sym_5x7(m_symbolIndex * 6, 2, ascii_low1[m_symbolIndex], 0);
 					m_tempChar = ascii_low1[m_symbolIndex];
 				}
@@ -239,7 +272,9 @@ void PresetNameMenu::encoderCounterClockwise()
 				}
 				else
 				{
-					display_task->sym_5x7(m_symbolIndex * 6, 2, ascii_hig1[m_symbolIndex--], 0);
+//					display_task->sym_5x7(m_symbolIndex * 6, 2, ascii_hig1[m_symbolIndex--], 0);
+					display_task->sym_5x7(m_symbolIndex * 6, 2, ascii_hig1[m_symbolIndex], 0);
+					--m_symbolIndex;
 					display_task->sym_5x7(m_symbolIndex * 6, 2, ascii_hig1[m_symbolIndex], 0);
 					m_tempChar = ascii_hig1[m_symbolIndex];
 				}
@@ -253,13 +288,17 @@ void PresetNameMenu::encoderCounterClockwise()
 				{
 					if(m_symbolIndex == 21)
 					{
-						display_task->sym_5x7((m_symbolIndex - 21) * 6, 3, ascii_low2[m_symbolIndex-- - 21], 0);
+//						display_task->sym_5x7((m_symbolIndex - 21) * 6, 3, ascii_low2[m_symbolIndex-- - 21], 0);
+						display_task->sym_5x7((m_symbolIndex - 21) * 6, 3, ascii_low2[m_symbolIndex - 21], 0);
+						--m_symbolIndex;
 						display_task->sym_5x7(m_symbolIndex * 6, 2, ascii_low1[m_symbolIndex], 1);
 						m_tempChar = ascii_low1[m_symbolIndex];
 					}
 					else
 					{
-						display_task->sym_5x7((m_symbolIndex - 21) * 6, 3, ascii_low2[m_symbolIndex-- - 21], 0);
+//						display_task->sym_5x7((m_symbolIndex - 21) * 6, 3, ascii_low2[m_symbolIndex-- - 21], 0);
+						display_task->sym_5x7((m_symbolIndex - 21) * 6, 3, ascii_low2[m_symbolIndex - 21], 0);
+						--m_symbolIndex;
 						display_task->sym_5x7((m_symbolIndex - 21) * 6, 3, ascii_low2[m_symbolIndex - 21], 1);
 						m_tempChar = ascii_low2[m_symbolIndex - 21];
 					}
@@ -268,13 +307,17 @@ void PresetNameMenu::encoderCounterClockwise()
 				{
 					if(m_symbolIndex == 21)
 					{
-						display_task->sym_5x7((m_symbolIndex - 21) * 6, 3, ascii_hig2[m_symbolIndex-- - 21], 0);
+//						display_task->sym_5x7((m_symbolIndex - 21) * 6, 3, ascii_hig2[m_symbolIndex-- - 21], 0);
+						display_task->sym_5x7((m_symbolIndex - 21) * 6, 3, ascii_hig2[m_symbolIndex - 21], 0);
+						--m_symbolIndex;
 						display_task->sym_5x7(m_symbolIndex * 6, 2, ascii_hig1[m_symbolIndex], 1);
 						m_tempChar = ascii_hig1[m_symbolIndex];
 					}
 					else
 					{
-						display_task->sym_5x7((m_symbolIndex - 21) * 6, 3, ascii_hig2[m_symbolIndex-- - 21], 0);
+//						display_task->sym_5x7((m_symbolIndex - 21) * 6, 3, ascii_hig2[m_symbolIndex-- - 21], 0);
+						display_task->sym_5x7((m_symbolIndex - 21) * 6, 3, ascii_hig2[m_symbolIndex - 21], 0);
+						--m_symbolIndex;
 						display_task->sym_5x7((m_symbolIndex - 21) * 6, 3, ascii_hig2[m_symbolIndex - 21], 0);
 						m_tempChar = ascii_hig2[m_symbolIndex - 21];
 					}
@@ -283,7 +326,9 @@ void PresetNameMenu::encoderCounterClockwise()
 		}
 	}
 
-	restartBlinking(0);
+//	restartBlinking(0);
+	restartBlinking(1);
+	redrawSelector();
 }
 
 void PresetNameMenu::redrawName()

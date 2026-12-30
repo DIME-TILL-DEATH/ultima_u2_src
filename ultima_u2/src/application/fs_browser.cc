@@ -139,7 +139,8 @@ void fs_browser_task_t::fscheck()
 	browser.play_list_folder = emb_string("/Impulses");
 	enter_dir("/Impulses", "", true);
 
-	gui_task->resume();
+//	gui_task->resume();
+	gui_task->storageReady();
 	controls.usb_vbus_irq_enable();
 }
 

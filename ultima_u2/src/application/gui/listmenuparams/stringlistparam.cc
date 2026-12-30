@@ -12,32 +12,41 @@ StringListParam::StringListParam(TParamDescriptor* paramDesc,
 	m_stringCount = stringList.size();
 	m_maxStringLength = maxStringLength;
 
-	m_strings = new char*[m_stringCount];
-	for(int i = 0; i<m_stringCount; i++)
-		m_strings[i] = new char[m_maxStringLength];
+//	m_strings = new char*[m_stringCount];
+//	for(int i = 0; i<m_stringCount; i++)
+//		m_strings[i] = new char[m_maxStringLength];
 
-	uint8_t strCounter = 0;
-	for(auto strIter = stringList.begin(); strIter != stringList.end(); ++strIter)
-	{
-		strcpy(m_strings[strCounter], *strIter);
-		strCounter++;
-	}
+//	uint8_t strCounter = 0;
+//	for(auto strIter = stringList.begin(); strIter != stringList.end(); ++strIter)
+//	{
+//		strcpy(m_strings[strCounter], *strIter);
+//		strCounter++;
+//	}
 
+
+	// Factory labels are string literals. Only the pointer array is owned.
+	m_strings = new const char*[m_stringCount];
+	uint8_t index = 0;
+	for(const char* label : stringList) m_strings[index++] = label;
 	m_maxValue = m_stringCount - 1;
 }
 
 StringListParam::~StringListParam()
 {
-	if(m_strings)
-	{
-		for(int i = 0; i<m_stringCount; i++)
-				delete[] m_strings[i];
-	}
+//	if(m_strings)
+//	{
+//		for(int i = 0; i<m_stringCount; i++)
+//				delete[] m_strings[i];
+//	}
 
+
+	delete[] m_strings;
 	if(m_disableMask)
 	{
 		for(int i = 0; i<m_stringCount; i++)
-				delete[] m_disableMask[i];
+//				delete[] m_disableMask[i];
+			delete[] m_disableMask[i];
+		delete[] m_disableMask;
 	}
 }
 
@@ -81,7 +90,8 @@ uint8_t* StringListParam::getDisableMask()
 {
 	if(!m_disableMask) return nullptr;
 
-	return m_disableMask[value()];
+//	return m_disableMask[value()];
+	return value() < m_stringCount ? m_disableMask[value()] : nullptr;
 }
 
 void StringListParam::increaseParam()
@@ -118,6 +128,7 @@ void StringListParam::printParam(uint8_t yDisplayPosition)
 {
 	if(m_disabled) return;
 
-	if(m_descriptor->value < m_stringCount)
+//	if(m_descriptor->value < m_stringCount)
+	if(value() < m_stringCount)
 		display_task->line_5x7(m_xDisplayPosition, yDisplayPosition, getString(m_descriptor->value), Font::fnsNormal);
 }
