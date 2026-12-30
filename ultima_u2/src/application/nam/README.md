@@ -97,11 +97,53 @@ Three new Eclipse/Make goals at 240 MHz: `nam_asm_dtcm_fused_itcm` (same round-1
 
 Scheduled tile: hoist foff load out of each tap loop, remove PLD on TCM history, load eight weights with VLDMIA and ninth into s24 after its first group is consumed, move integer pointer/loop update before final FMA group. Per-accumulator FMA order unchanged. Full four-frame tiles write the contiguous primary output span; after the layer completes, copy the low prefix to mirror and wrapped suffix to primary once. Non-multiple-of-four blocks use original mirror logic; scalar tails and prewarm unchanged. No weight/state size changes.
 
-ITCM: symbols are defined in the canonical SDK template `SDK_embedded/scripts/ld/ld_flash.m4` inside the `ITCM_SRAM_SIZE` block and mirrored in the generated application `.ld`. SDK `cleans` removes the generated script, so editing only the `.ld` does not survive a named target clean/build. Linker symbol `__nam_itcm_load__ = LOADADDR(.itcm_data)` gives actual LMA; ADDR and SIZEOF define the entire runtime section including any linker-generated padding/stubs. Before any hot function call, benchmark validates bounds/Thumb addresses, sets ITCMCR.EN, explicitly copies each word from Flash to ITCM via register-addressed assembly (including VMA zero), synchronizes DSB/ISB and invalidates I-cache, then compares every word and hashes the two spans. No normal startup or clock modification. `status=5` on validation/copy mismatch. If a hardware fault still occurs inspect phase, ITCMCR, addresses, CFSR/HFSR and stacked PC/LR. `phase`: 1 report setup, 2 ITCM preparation, 3 fixture load/init, 4 prewarm, 5 timed blocks, 6 finished. `itcm_mismatch_before` can be nonzero (startup did not copy); `itcm_mismatch_after=0`, matching flash/ram hashes, and ITCMCR bit0=1 are required. The report's output_hash should remain 1064828003 for the synthetic fixture; check all usual metrics. Host-side structural checks: weight/FMA dependency trace identical for convolution and residual, 9540 combinations of valid ring write positions and complete-tile sizes tested against per-frame mirror logic. No complete ARM build, target execution or speed claim yet.
+ITCM: symbols are defined in the canonical SDK template `SDK_embedded/scripts/ld/ld_flash.m4` inside the `ITCM_SRAM_SIZE` block and mirrored in the generated application `.ld`. SDK `cleans` removes the generated script, so editing only the `.ld` does not survive a named target clean/build. Linker symbol `__nam_itcm_load__ = LOADADDR(.itcm_data)` gives actual LMA; ADDR and SIZEOF define the entire runtime section including any linker-generated padding/stubs. Before any hot function call, benchmark validates bounds/Thumb addresses, sets ITCMCR.EN, explicitly copies each word from Flash to ITCM via register-addressed assembly (including VMA zero), synchronizes DSB/ISB and invalidates I-cache, then compares every word and hashes the two spans. No normal startup or clock modification. `status=5` on validation/copy mismatch. If a hardware fault still occurs inspect phase, ITCMCR, addresses, CFSR/HFSR and stacked PC/LR. `phase`: 1 report setup, 2 ITCM preparation, 3 fixture load/init, 4 prewarm, 5 timed blocks, 6 finished. `itcm_mismatch_before` can be nonzero (startup did not copy); `itcm_mismatch_after=0`, matching flash/ram hashes, and ITCMCR bit0=1 are required. The report's output_hash should remain 1064828003 for the synthetic fixture; check all usual metrics. Host-side structural checks: weight/FMA dependency trace identical for convolution and residual, 9540 combinations of valid ring write positions and complete-tile sizes tested against per-frame mirror logic. At implementation time, no complete ARM build or target execution had been performed. Owner hardware results follow.
+
+### Round 2 hardware results (owner reports, 2026-12-30)
+
+Firmware [663b1f3](https://github.com/DIME-TILL-DEATH/ultima_u2_src/commit/663b1f35ada58b8ef784795c74f7d165d0cd3597) includes the linker-template fix. All three new v3 tests completed on the owner's F765 board at RCC-reported 240 MHz, B16, DTCM data, 3000 blocks, nominal budget 80000 cycles/block. Same synthetic weights and input as round 1.
+
+| Target | Min | Max | Total cycles | Mean (integer field) | Over budget | Hash |
+|---|---:|---:|---:|---:|---:|---:|
+| nam_asm_dtcm_sched | 57168 | 58913 | 173537561 | 57845 | 0 | 1064828003 |
+| nam_asm_dtcm_fused_itcm | 57908 | 60405 | 176883417 | 58961 | 0 | 1064828003 |
+| nam_asm_dtcm_sched_itcm | 57212 | 58842 | 173586695 | 57862 | 0 | 1064828003 |
+
+All three: version=3, status=2, phase=6, cpu_hz=240000000, block_frames=16, budget_cycles=80000, asm_enabled=1, history_dtcm=1, fused_enabled=1, state_bytes=84808, weights_bytes=7488, instance_bytes=1120, state_address=536870912, weights_address=536956864, instance_address=536955744, blocks=3000, checked=19, failed=0, nonfinite=0, cycle_overflow=0, peak=0.0858652219, max_abs_error=3.91155481e-08. Scheduled flag 1/0/1 and ITCM flag 0/1/1 in table order.
+
+| Diagnostic | Scheduled Flash | Fused ITCM | Scheduled ITCM |
+|---|---:|---:|---:|
+| k6_address | 134220229 | 4009 | 729 |
+| k15_address | 134224773 | 729 | 5273 |
+| head_address | 134219501 | 1 | 1 |
+| process_address | 134229929 | 6653 | 10429 |
+| itcmcr_before | 0 (not sampled) | 115 | 115 |
+| itcmcr_after | 0 (not sampled) | 115 | 115 |
+| itcm_load_address | 0 | 134251088 | 134251552 |
+| itcm_run_address | 0 | 0 | 0 |
+| itcm_bytes | 0 | 7504 | 11288 |
+| itcm_mismatch_before | 0 | 1876 | 2637 |
+| itcm_mismatch_after | 0 | 0 | 0 |
+| itcm_flash_hash | 0 | 1116080273 | 1042675798 |
+| itcm_ram_hash | 0 | 1116080273 | 1042675798 |
+
+ITCMCR=0x73 before and after indicates ITCM was already enabled. Before explicit copying, 1876/1876 and 2637/2822 words differed from the Flash image. After copying all words match and both tests pass, strongly supporting missing/incorrect startup relocation as the previous fault cause. Thumb function addresses (including low bit) verify placement; head_address=1 means execution at address zero in Thumb state. ITCM fields are not sampled in Flash tests. The local loader is validated on this fixture, not a general SDK startup fix.
+
+| Configuration | Mean cycles/sample | Mean CPU at 240 MHz | Observed peak CPU at 240 MHz | Projected peak CPU at 264 MHz |
+|---|---:|---:|---:|---:|
+| Original Flash (v2) | 3957.16 | 79.14% | 80.83% | 73.48% |
+| Fused Flash (v2) | 3693.44 | 73.87% | 75.66% | 68.78% |
+| Fused ITCM | 3685.07 | 73.70% | 75.51% | 68.64% |
+| Scheduled Flash | 3615.37 | 72.31% | 73.64% | 66.95% |
+| Scheduled ITCM | 3616.39 | 72.33% | 73.55% | 66.87% |
+
+Scheduled Flash saves 2.11% mean and 2.67% maximum cycles compared with Fused Flash, 8.64% mean and 8.89% maximum compared with original v2 ASM. Fused ITCM saves about 0.23% mean and 0.20% maximum vs Fused Flash. Scheduled ITCM has about 0.028% higher mean and 0.12% lower observed max vs Scheduled Flash. These small differences do not establish a repeatable advantage or WCET bound. ITCM allocation is 45.8%/68.9% of 16 KiB, respectively.
+
+Selected next optimization baseline: **Scheduled Flash + DTCM**, mean 57845 (integer report field), observed max 58913, hash 1064828003. Preserve ITCM experiment for eventual mixed audio workload/cache-pressure comparison. No goals or engine source changes in this measurement update. At 264 MHz the projected peak is 66.95%, requiring 6113 fewer cycles/block (10.38%) to reach 60%; the scheduled kernel has not yet been measured at 264 MHz. At 240 MHz, reaching 60% requires 10913 fewer cycles (18.52%). Preserve FP32 and per-accumulator ordering where possible; use full-waveform tests for any rounding changes. All measurements are isolated, warm-cache synthetic kernel tests with IRQ masked during each timed block, not production audio timing.
 
 ## Next steps
 
-Continue with the fastest verified FP32 kernel. Profile hot paths and inspect disassembly to select scheduling, address/mirror, head and first-layer folding improvements. Investigate ITCM separately if useful, after startup diagnosis. Keep original numerical baseline. After performance tuning, test trained clean/crunch/high-gain models against an independent NAM reference with the same warmup and inputs; compare full output ESR, max error, weak signals, impulses, transients, silence and ring wraps. Finally perform paced DMA/audio tests, listening A/B with matched levels and latency, memory integration and peripheral clock qualification. Fixed-point deferred while FP32 can meet the target.
+Continue with the selected Scheduled Flash + DTCM kernel. Profile hot paths and inspect disassembly; prioritize convolution throughput (larger tiles with register-pressure analysis, fewer load/address instructions) and first-layer folding, then head FIR. Treat folding as an FP32 rounding change and validate against the original. Retain the verified ITCM loader for mixed-workload cache-pressure tests. Keep original numerical baseline. After performance tuning, test trained clean/crunch/high-gain models against an independent NAM reference with the same warmup and inputs; compare full output ESR, max error, weak signals, impulses, transients, silence and ring wraps. Finally perform paced DMA/audio tests, listening A/B with matched levels and latency, memory integration and peripheral clock qualification. Fixed-point deferred while FP32 can meet the target.
 
 ## Reproduce the synthetic oracle and host C smoke test
 
