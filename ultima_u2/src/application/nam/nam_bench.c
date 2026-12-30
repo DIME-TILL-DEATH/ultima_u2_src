@@ -27,6 +27,9 @@
 #ifndef NAM_U2_FOLD
 #define NAM_U2_FOLD 0
 #endif
+#ifndef NAM_U2_T8
+#define NAM_U2_T8 0
+#endif
 #define B 16
 #define BLOCKS 3000u
 #define DTCM __attribute__((section(".dtcm_bss.nam"),aligned(32)))
@@ -122,7 +125,7 @@ static int prepare_itcm(volatile u2_nam_bench_report_t *r, const uint32_t addr[4
 void u2_nam_bench_run(uint32_t cpu_hz) {
     volatile u2_nam_bench_report_t *r = &g_u2_nam_bench;
     memset((void *)r, 0, sizeof(*r));
-    r->version=4; r->status=1; r->pipelined_enabled=NAM_U2_PIPE; r->folded_enabled=NAM_U2_FOLD; r->phase=1; r->scheduled_enabled=NAM_U2_SCHED; r->cpu_hz=cpu_hz;
+    r->version=5; r->status=1; r->tile_frames=NAM_U2_T8?8:4; r->t8_layers_per_block=NAM_U2_T8?22:0; r->pipelined_enabled=NAM_U2_PIPE; r->folded_enabled=NAM_U2_FOLD; r->phase=1; r->scheduled_enabled=NAM_U2_SCHED; r->cpu_hz=cpu_hz;
     r->block_frames=B; r->budget_cycles=cpu_hz/3000u;
     r->asm_enabled=NAM_M7_ASM; r->history_dtcm=U2_NAM_HISTORY_DTCM;
     r->state_bytes=sizeof(state); r->weights_bytes=sizeof(model); r->instance_bytes=sizeof(engine);
@@ -194,7 +197,8 @@ void u2_nam_bench_run(uint32_t cpu_hz) {
     if(output_hash!=1064828003u) r->failed++;
 #endif
 #if NAM_U2_FOLD
-    /* Untimed replay with folding disabled, same model and kernel schedule. */
+    /* Untimed replay with folding disabled, same model. T8 dispatch also
+     * turns off when fold_active is zero, so the reference is T4. */
     r->phase=7;
     engine.fold_active=0;
     nam_a2lite_reset(&engine);

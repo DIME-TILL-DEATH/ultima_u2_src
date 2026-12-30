@@ -18,6 +18,12 @@
 #ifndef NAM_U2_FOLD
 #define NAM_U2_FOLD 0
 #endif
+#ifndef NAM_U2_T8
+#define NAM_U2_T8 0
+#endif
+#if NAM_U2_T8 && (!NAM_U2_FOLD || !NAM_U2_SCHED || NAM_U2_PIPE)
+#error "T8 requires scheduled folding, without the rejected pipeline"
+#endif
 #if (NAM_U2_PIPE || NAM_U2_FOLD) && !NAM_U2_SCHED
 #error "Round 3 requires scheduled engine"
 #endif
@@ -102,6 +108,9 @@ typedef struct {
 #endif
 #if NAM_U2_FOLD
 #include "nam_u2_folded_tile.h"
+#endif
+#if NAM_U2_T8
+#include "nam_u2_t8_tile.h"
 #endif
 
 #endif
@@ -692,6 +701,36 @@ static inline void nam_u2_mirror_block(nam_a2lite_layer_t *d, int nf)
     const int overflow = end - cols;
     if (overflow > 0)
         memcpy(d->out, d->out + cols*3, (size_t)overflow*3*sizeof(float));
+}
+#endif
+
+#if NAM_U2_T8
+/* B16-only fast path for the 22 regular layers. The first folded layer,
+ * scalar prewarm, shorter blocks and nonfold diagnostic replay stay T4.
+ * Both tiles write the primary continuous span; mirror before next layer. */
+static NAM_NOINLINE void nam_u2_layer_t8(nam_a2lite_layer_t *d, const nam_blk_t *blk, int taps)
+{
+    const float *tap[15];
+    for (int k=0;k<taps;k++) {
+        int c=d->wp-(taps-1-k)*d->dil;
+        if(c<0) c+=d->cols;
+        tap[k]=d->rb+c*3;
+    }
+    const float *w=d->w;
+    nam_tile_args_t ta;
+    float scratch[12];
+    ta.tap=tap; ta.w=w; ta.cb=w+9*taps;
+    ta.mx=ta.cb+3; ta.lw=ta.mx+3; ta.lb=ta.lw+9;
+    ta.act=scratch; ta.slope=0.01f;
+    for(int f=0;f<16;f+=8) {
+        ta.foff=f*12; ta.cond=blk->cond+f; ta.head=blk->head+f*3;
+        ta.xin=tap[taps-1]+f*3;
+        ta.o=ta.om=d->out?d->out+(d[1].wp+f)*3:0;
+        nam_u2_tile8(&ta,taps);
+    }
+    if(d->out && d->out_cols) nam_u2_mirror_block(d,16);
+    const int n=d->wp+16;
+    d->wp=n>=d->cols?n-d->cols:n;
 }
 #endif
 
@@ -3284,28 +3323,36 @@ NAM_U2_HOT void nam_a2lite_process(nam_a2lite_t* inst, const float* const* input
         else
 #endif
         nam_la0_layer_k6(&inst->la0_layers[0], &blk);
-        nam_la0_layer_k6(&inst->la0_layers[1], &blk);
-        nam_la0_layer_k6(&inst->la0_layers[2], &blk);
-        nam_la0_layer_k6(&inst->la0_layers[3], &blk);
-        nam_la0_layer_k6(&inst->la0_layers[4], &blk);
-        nam_la0_layer_k6(&inst->la0_layers[5], &blk);
-        nam_la0_layer_k6(&inst->la0_layers[6], &blk);
-        nam_la0_layer_k6(&inst->la0_layers[7], &blk);
-        nam_la0_layer_k6(&inst->la0_layers[8], &blk);
-        nam_la0_layer_k6(&inst->la0_layers[9], &blk);
-        nam_la0_layer_k6(&inst->la0_layers[10], &blk);
-        nam_la0_layer_k6(&inst->la0_layers[11], &blk);
-        nam_la0_layer_k6(&inst->la0_layers[12], &blk);
-        nam_la0_layer_k6(&inst->la0_layers[13], &blk);
-        nam_la0_layer_k15(&inst->la0_layers[14], &blk);
-        nam_la0_layer_k15(&inst->la0_layers[15], &blk);
-        nam_la0_layer_k6(&inst->la0_layers[16], &blk);
-        nam_la0_layer_k6(&inst->la0_layers[17], &blk);
-        nam_la0_layer_k6(&inst->la0_layers[18], &blk);
-        nam_la0_layer_k6(&inst->la0_layers[19], &blk);
-        nam_la0_layer_k6(&inst->la0_layers[20], &blk);
-        nam_la0_layer_k6(&inst->la0_layers[21], &blk);
-        nam_la0_layer_k6(&inst->la0_layers[22], &blk);
+#if NAM_U2_T8
+        if (inst->fold_active && nf==16) {
+            for(int l=1;l<23;l++)
+                nam_u2_layer_t8(&inst->la0_layers[l], &blk, (l==14 || l==15)?15:6);
+        } else
+#endif
+        {
+            nam_la0_layer_k6(&inst->la0_layers[1], &blk);
+            nam_la0_layer_k6(&inst->la0_layers[2], &blk);
+            nam_la0_layer_k6(&inst->la0_layers[3], &blk);
+            nam_la0_layer_k6(&inst->la0_layers[4], &blk);
+            nam_la0_layer_k6(&inst->la0_layers[5], &blk);
+            nam_la0_layer_k6(&inst->la0_layers[6], &blk);
+            nam_la0_layer_k6(&inst->la0_layers[7], &blk);
+            nam_la0_layer_k6(&inst->la0_layers[8], &blk);
+            nam_la0_layer_k6(&inst->la0_layers[9], &blk);
+            nam_la0_layer_k6(&inst->la0_layers[10], &blk);
+            nam_la0_layer_k6(&inst->la0_layers[11], &blk);
+            nam_la0_layer_k6(&inst->la0_layers[12], &blk);
+            nam_la0_layer_k6(&inst->la0_layers[13], &blk);
+            nam_la0_layer_k15(&inst->la0_layers[14], &blk);
+            nam_la0_layer_k15(&inst->la0_layers[15], &blk);
+            nam_la0_layer_k6(&inst->la0_layers[16], &blk);
+            nam_la0_layer_k6(&inst->la0_layers[17], &blk);
+            nam_la0_layer_k6(&inst->la0_layers[18], &blk);
+            nam_la0_layer_k6(&inst->la0_layers[19], &blk);
+            nam_la0_layer_k6(&inst->la0_layers[20], &blk);
+            nam_la0_layer_k6(&inst->la0_layers[21], &blk);
+            nam_la0_layer_k6(&inst->la0_layers[22], &blk);
+        }
         nam_la0_head(W + 1821, inst->la0_hbuf, inst->la0_hout, nf);
         nam_la0_hshift(inst->la0_hbuf, nf);
     }

@@ -25,6 +25,8 @@ typedef struct {
     /* Version 4: independent optimization flags and full replay comparison. */
     uint32_t pipelined_enabled, folded_enabled, reference_hash, compared_samples;
     float reference_max_abs_error, reference_esr;
+    /* Version 5: B16 regular-layer tile width; first folded layer stays T4. */
+    uint32_t tile_frames, t8_layers_per_block;
 } u2_nam_bench_report_t;
 extern volatile u2_nam_bench_report_t g_u2_nam_bench;
 void u2_nam_bench_run(uint32_t cpu_hz);
