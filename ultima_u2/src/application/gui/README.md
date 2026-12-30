@@ -1,30 +1,31 @@
-# Menu API migration
+# GUI Ultima U2
 
-## IR browser
+Этот раздел описывает код после переноса в `dev` на `c5a4f38`. Дальнейшие изменения описаны в [плане](../../../../ROADMAP.md) и [контракте DSP](../../../../docs/dsp-framework.md).
 
-`IrBrowserMenu` implements the former `browser_menu` state through
-`AbstractMenu`. The legacy entry in CabSim opens it with `showChild()`.
-The parent is still the legacy Cab screen; the GUI dispatcher redraws it
-at item 2 after the child returns and consumes that event before processing
-the legacy switch. The old browser initialization and event handler are
-retained as comments in `gui.cc` for comparison.
+## Как определяется активный экран
 
-- Rotation uses the existing filesystem browser notifications and auditions the
-  selected file via `wav_read()`. The initial file and files reached after
-  entering a directory are also auditioned before they can be selected.
-- Click enters a directory or confirms a valid file (`load_i = 1`). Invalid
-  files stay in the browser and display the existing WAV error.
-- Edit/Esc restores the saved preset impulse (`load_imp()`, `load_i = 0`).
-- The existing filesystem API, WAV format requirements, preset save logic,
-  and folded path presentation remain unchanged. The audio mute/processing
-  handshake protects preview and restore. The root parent entry is skipped.
+В [gui_task_t::code()](../gui.cc#L1292) объект `MainMenu root` создаётся один раз до цикла задачи. У каждого [AbstractMenu](abstractmenu.cc) есть не более одного открытого дочернего меню. Родитель владеет им через `shownChildMenu`. Обратная ссылка `topLevelMenu` не владеет родителем.
 
-Hardware regression checklist: open CabSim > browser, move both directions,
-enter/leave directories (including an empty directory), preview a supported
-48 kHz/24-bit mono WAV, reject an invalid WAV, confirm and save/reload the
-preset, cancel a preview, and verify that the closing click/Edit event does
-not affect the Cab screen. Check the footswitch tuner transition while the
-browser is open.
+При открытом браузере цепочка выглядит так.
 
-The next migration step is to make the Cab screen itself an AbstractMenu
-descendant, removing the remaining legacy return bridge.
+```text
+MainMenu → PresetEditMenu → CabMenu → IrBrowserMenu
+```
+
+1. `showChild()` устанавливает связь и вызывает `show()` дочернего экрана. Родитель остаётся жив со своей страницей, курсором и режимом.
+2. `root.activeMenu()` идёт по `shownChildMenu` до последнего объекта. Если цепочка пуста, возвращается сам корень. Обход занимает O(глубина) времени и O(1) дополнительной памяти. Отдельного стека и глобального `currentMenu` нет.
+3. Диспетчер берёт ссылку на активный экран для текущей обработки. `transitionPending()` останавливает передачу оставшихся событий после открытия ребёнка или запроса возврата. Запрос перезагрузки или выбора пресета также прерывает передачу.
+4. `returnToParent()` просит родителя закрыть ребёнка. `returnToRoot()` ставит такой запрос корню. После выхода из обработчика `root.finishEvent()` удаляет закрываемую ветвь и вызывает `show(ReturnShow)` у оставшегося родителя. Отложено именно удаление при возврате. Ссылку на экран нельзя сохранять между событиями.
+5. При принудительной смене пресета, входе в тюнер по назначенному футсвитчу или подключении USB задача сама закрывает ветвь через `closeChildren()`. Внешние подсистемы передают запросы и читают нужные признаки, например `metersEnabled()`. Им не нужно знать класс открытого меню.
+
+При выборе WAV в [IrBrowserMenu](irbrowsermenu.cc) сохраняется признак выбора предпрослушанного IR. При Edit/Esc восстанавливается сохранённый импульс. Оба пути возвращаются в существующий [CabMenu](cabmenu.cc) на пункт WAV Browser. Временный вызов `cab_init(2)` больше не нужен. При сохранении пресета выбранный IR обрабатывает [PresetIO](../preset_io.cc).
+
+## Где остаётся дублирование
+
+[ModuleMenuFactory](modulemenufactory.cc) уже обслуживает Gate обоих уровней, Compressor, Phaser, Flanger, PowerAmp и Metronome. [PanelListMenu](panellistmenu.cc) разделяет навигацию с [ParamListMenu](paramlistmenu.cc), но часть экранов вручную определяет строки, значения и действия через `label()`, `drawValue()`, `adjust()` и `prog_data[]`. [Screens](screens.h) создаёт и модульные, и немодульные экраны. Это текущее состояние, которое предстоит унифицировать. Для новых параметров действуют [правила проекта](../../../../AGENTS.md).
+
+## Проверка на приборе
+
+- Вращать энкодер в обе стороны, включая границу страниц. Новый пункт подсвечен весь первый интервал TIM4. В режиме редактирования подсветка постоянна.
+- Открыть браузер, проверить пустую и вложенную папки, неверный WAV и моно PCM 48 кГц / 24 бит. Проверить прослушивание, подтверждение, отмену и повторную загрузку после сохранения.
+- Убедиться, что закрывающее нажатие не открывает браузер снова. Из вложенного меню проверить футсвитч тюнера, MIDI Program Change и подключение USB. Проверить возврат, звук и отсутствие зависания.
