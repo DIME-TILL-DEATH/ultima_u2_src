@@ -31,3 +31,12 @@ CUSTOM_RM_FILES=$(OUT_DIR)/image.*
 
 
 
+
+# Opt-in NAM kernel-only hardware benchmark (clean before changing flags).
+NAM_BENCH ?= 0
+NAM_BENCH_HISTORY_DTCM ?= 1
+NAM_BENCH_ASM ?= 1
+NAM_FLAGS = -DU2_NAM_BENCH=$(NAM_BENCH) -DU2_NAM_HISTORY_DTCM=$(NAM_BENCH_HISTORY_DTCM) -DNAM_M7_ASM=$(NAM_BENCH_ASM)
+CFLAGS += $(NAM_FLAGS)
+CXXFLAGS += $(NAM_FLAGS)
+nam/nam_a2lite.o: CFLAGS += -O2

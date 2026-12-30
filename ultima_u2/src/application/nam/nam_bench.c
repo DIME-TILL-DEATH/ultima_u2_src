@@ -1,0 +1,103 @@
+#include "nam_bench.h"
+#ifndef U2_NAM_BENCH
+#define U2_NAM_BENCH 0
+#endif
+#if U2_NAM_BENCH
+#include "nam_a2lite.h"
+#include <string.h>
+#include "nam_bench_golden.h"
+#ifndef U2_NAM_HISTORY_DTCM
+#define U2_NAM_HISTORY_DTCM 1
+#endif
+#ifndef NAM_M7_ASM
+#define NAM_M7_ASM 1
+#endif
+#define B 16
+#define BLOCKS 3000u
+#define DTCM __attribute__((section(".dtcm_bss.nam"),aligned(32)))
+#if U2_NAM_HISTORY_DTCM
+#define HISTORY DTCM
+#else
+#define HISTORY __attribute__((aligned(32)))
+#endif
+static nam_a2lite_weights_t model DTCM;
+static nam_a2lite_t engine DTCM;
+static nam_a2lite_state_t state HISTORY;
+static float raw[1871]; /* staging only, regular SRAM */
+volatile u2_nam_bench_report_t g_u2_nam_bench;
+#define CYCCNT (*(volatile uint32_t *)0xE0001004u)
+static uint32_t irq_save(void) {
+    uint32_t p;
+    __asm__ volatile("mrs %0, primask\n\tcpsid i" : "=r"(p) :: "memory");
+    return p;
+}
+static void irq_restore(uint32_t p) {
+    __asm__ volatile("msr primask, %0" :: "r"(p) : "memory");
+}
+static uint32_t cycles(void) {
+    __asm__ volatile("" ::: "memory");
+    uint32_t n = CYCCNT;
+    __asm__ volatile("" ::: "memory");
+    return n;
+}
+static int finite32(float v) {
+    uint32_t bits;
+    memcpy(&bits, &v, sizeof(bits));
+    return (bits & 0x7f800000u) != 0x7f800000u;
+}
+void u2_nam_bench_run(uint32_t cpu_hz) {
+    volatile u2_nam_bench_report_t *r = &g_u2_nam_bench;
+    memset((void *)r, 0, sizeof(*r));
+    r->version=1; r->status=1; r->cpu_hz=cpu_hz;
+    r->block_frames=B; r->budget_cycles=cpu_hz/3000u;
+    r->asm_enabled=NAM_M7_ASM; r->history_dtcm=U2_NAM_HISTORY_DTCM;
+    r->state_bytes=sizeof(state); r->weights_bytes=sizeof(model); r->instance_bytes=sizeof(engine);
+    r->state_address=(uint32_t)(uintptr_t)&state;
+    r->weights_address=(uint32_t)(uintptr_t)&model;
+    r->instance_address=(uint32_t)(uintptr_t)&engine;
+    r->min_cycles=0xffffffffu;
+    uint32_t start=cycles();
+    for(unsigned i=0;i<64;i++) __asm__ volatile("nop");
+    if(cycles()==start || !r->budget_cycles) { r->status=4; return; }
+    for(unsigned i=0;i<1870;i++) raw[i]=((int)((i*37u+13u)%127u)-63)*(1.0f/512.0f);
+    raw[1870]=0.5f;
+    if(nam_a2lite_load_weights(&model,raw,1871)!=0) { r->status=3; return; }
+    nam_a2lite_init(&engine,&model,&state);
+    nam_a2lite_prewarm(&engine);
+    float in[B], out[B];
+    const float *ip[]={in};
+    float *op[]={out};
+    unsigned check=0;
+    for(uint32_t b=0;b<BLOCKS;b++) {
+        for(unsigned i=0;i<B;i++) in[i]=((int)(((b*B+i)*29u+17u)%257u)-128)*(1.0f/256.0f);
+        uint32_t p=irq_save(), t=cycles();
+        nam_a2lite_process(&engine,ip,op,B);
+        uint32_t dt=cycles()-t;
+        irq_restore(p);
+        if(dt<r->min_cycles) r->min_cycles=dt;
+        if(dt>r->max_cycles) r->max_cycles=dt;
+        if(dt>=r->budget_cycles) r->over_budget++;
+        if(dt>0xffffffffu-r->total_cycles) r->cycle_overflow=1;
+        else r->total_cycles+=dt;
+        for(unsigned i=0;i<B;i++) {
+            float y=out[i];
+            if(!finite32(y)) { r->nonfinite++; }
+            else {
+                float a=y<0.0f?-y:y;
+                if(a>r->peak) r->peak=a;
+            }
+            if(check<sizeof(golden)/sizeof(golden[0]) && b*B+i==golden[check].index) {
+                float e=y-golden[check].value;
+                if(e<0.0f) e=-e;
+                if(!finite32(y) || e>0.00005f) r->failed++;
+                if(finite32(y) && e>r->max_abs_error) r->max_abs_error=e;
+                r->checked++; check++;
+            }
+        }
+        r->blocks=b+1;
+    }
+    r->mean_cycles=r->total_cycles/BLOCKS;
+    r->status=(!r->failed && !r->nonfinite && !r->cycle_overflow &&
+        r->checked==sizeof(golden)/sizeof(golden[0]) && r->peak>0.0f)?2u:3u;
+}
+#endif

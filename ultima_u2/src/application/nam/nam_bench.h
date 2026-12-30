@@ -1,0 +1,22 @@
+#ifndef U2_NAM_BENCH_H
+#define U2_NAM_BENCH_H
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+/* status: 0 not run, 1 running, 2 synthetic checks pass, 3 fail, 4 DWT unavailable.
+ * Read only after status >= 2. Kernel-only timing, before audio/RTOS start. */
+typedef struct {
+    uint32_t version, status, cpu_hz, block_frames, budget_cycles;
+    uint32_t asm_enabled, history_dtcm, state_bytes, weights_bytes, instance_bytes;
+    uint32_t state_address, weights_address, instance_address;
+    uint32_t blocks, min_cycles, max_cycles, total_cycles, mean_cycles, over_budget;
+    uint32_t checked, failed, nonfinite, cycle_overflow;
+    float peak, max_abs_error;
+} u2_nam_bench_report_t;
+extern volatile u2_nam_bench_report_t g_u2_nam_bench;
+void u2_nam_bench_run(uint32_t cpu_hz);
+#ifdef __cplusplus
+}
+#endif
+#endif

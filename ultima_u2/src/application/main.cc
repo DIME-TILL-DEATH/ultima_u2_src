@@ -10,11 +10,17 @@
 #include "tasks/dsp_task.h"
 
 #include "preset.h"
+#if U2_NAM_BENCH
+#include "nam/nam_bench.h"
+#endif
 
 void init(void);
 //----------------------------------------------------------------------------
 int main(void)
 {
+	#if U2_NAM_BENCH
+	u2_nam_bench_run(rcc.sys_clock_freq());
+	#endif
 	init();
 
 	memset(&currentPreset, 0, sizeof(currentPreset));
