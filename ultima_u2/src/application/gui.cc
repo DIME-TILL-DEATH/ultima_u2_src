@@ -1391,7 +1391,6 @@ void gui_task_t::code()
 			if(event.foot)
 			{
 				openTuner = controll_run(event.selector, event.position) && !tuner_use;
-				syncSwitches();
 			}
 
 			if(openTuner)

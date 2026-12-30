@@ -45,3 +45,25 @@ inline float fast_exp(float x) { return expf(x); }
 inline float dB2rap(float x) { return powf(10, x / 20); }
 inline float rap2dB(float x) { return 20 * log10f(x); }
 inline float pow_temp = 1.f / (127 * 127);
+inline float fast_cosf(float x) { return cosf(x); }
+inline float sound_amp(float x, float y) { return powf(x,y); }
+constexpr float FILT_PI = 3.141592653589793f;
+inline float coeff_eq[25], coeff_preamp[30], pr_ga, pream_vol, od_volume;
+struct FirstOrderFilter;
+struct Distor { void applyFilters(const FirstOrderFilter&, const FirstOrderFilter&) {} };
+inline Distor dist;
+inline uint8_t prog_data[256];
+constexpr unsigned od_on = 0;
+inline struct { uint8_t gat_on, gat_thresh, gat_att, gat_dec; } system_file;
+inline struct {
+	bool clean = true, lead = false;
+	void pin2_set() { clean = true; }
+	void pin2_reset() { clean = false; }
+	void pin3_set() { lead = true; }
+	void pin3_reset() { lead = false; }
+} gpioc;
+inline struct {
+	int state = 0;
+	operator int() const { return state; }
+	void operator=(int value) { state = value == 1 ? 2 : value; }
+} m_vol_fl;

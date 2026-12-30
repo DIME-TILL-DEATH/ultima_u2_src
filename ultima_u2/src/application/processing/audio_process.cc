@@ -1,3 +1,4 @@
+#include "tone_stages.h"
 #include <u2_system.h>
 #include "audio_process.h"
 
@@ -33,7 +34,7 @@ DSP_DTCM float inp_sampleR[AbstractStage::audioBlockSize];
 float c3[AbstractStage::audioBlockSize];
 
 
-TModuleRuntime moduleRuntime[MAX_PRESET_MODULES];
+TModuleRuntime moduleRuntime[MAX_PRESET_MODULES] __attribute__((section(".itcm_data.runtime")));
 
 GateStage gate_pres;
 GateStage gate_glob;
@@ -239,6 +240,7 @@ void audioProcessBlock()
 {
 	if(proc_run)
 	{
+		preampStage.applyModulation();
 		gate_pres.sense(inp_sampleL);
 		gate_glob.sense(inp_sampleL);
 
@@ -262,25 +264,25 @@ void audioProcessBlock()
 //				flanger.flanger(inp_sampleL + i);
 		}
 
-		if(prog_data[od_on])
+		if(preampStage.mode >= 2)
 		{
 			for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
-				AbstractStage::dsp_scratch[i] = dist.soft_clip(inp_sampleL[i] * pr_ga * expan.expander(inp_sampleR[i]), prog_data[pr_over_cl + prog_data[preamp_on] - 1])
+				AbstractStage::dsp_scratch[i] = dist.soft_clip(inp_sampleL[i] * pr_ga * expan.expander(inp_sampleR[i]), preampStage.model)
 					* od_volume;
 			arm_biquad_cascade_df1_f32(&preamp_instance, AbstractStage::dsp_scratch, inp_sampleL, AbstractStage::audioBlockSize );
 		}
 
-		if(!prog_data[eq_po])
+		if(!eqStage.post)
 		{
 			arm_biquad_cascade_df1_f32(&eq_instance, inp_sampleL, AbstractStage::dsp_scratch, AbstractStage::audioBlockSize );
-			if(prog_data[eq_on])
+			if(eqStage.enabled)
 				arm_copy_f32(AbstractStage::dsp_scratch, inp_sampleL, AbstractStage::audioBlockSize );
 		}
 
-		if(prog_data[preamp_on] && !prog_data[od_on])
+		if(preampStage.mode == 1)
 		{
 			for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
-				AbstractStage::dsp_scratch[i] = dist.soft_clip(inp_sampleL[i] * pr_ga * expan.expander(inp_sampleR[i]), prog_data[pr_over_cl]) * pream_vol;
+				AbstractStage::dsp_scratch[i] = dist.soft_clip(inp_sampleL[i] * pr_ga * expan.expander(inp_sampleR[i]), preampStage.model) * pream_vol;
 			arm_biquad_cascade_df1_f32(&preamp_instance, AbstractStage::dsp_scratch, inp_sampleL, AbstractStage::audioBlockSize );
 		}
 
@@ -291,10 +293,10 @@ void audioProcessBlock()
 			for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
 				inp_sampleL[i] = hpFilt.filter(inp_sampleL[i], prog_data[hip_on]);
 
-		if(prog_data[eq_po])
+		if(eqStage.post)
 		{
 			arm_biquad_cascade_df1_f32(&eq_instance, inp_sampleL, AbstractStage::dsp_scratch, AbstractStage::audioBlockSize );
-			if(prog_data[eq_on])
+			if(eqStage.enabled)
 				arm_copy_f32(AbstractStage::dsp_scratch, inp_sampleL, AbstractStage::audioBlockSize );
 		}
 		if(prog_data[lop_on])

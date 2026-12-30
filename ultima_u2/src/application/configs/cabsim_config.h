@@ -9,6 +9,8 @@ typedef struct TCabsimFile TCabsimFile;
 typedef TCabsimFile TCabsimConfig;
 
 //TPreset makePresetFromCabsimConfig(const TCabsimConfig& config);
+int presetOffset(TModuleType type, unsigned field);
+void bindPreset(const TCabsimConfig &config);
 void loadCabsimConfig(TPreset& preset, const TCabsimConfig& config);
 
 typedef struct TCabsimFile

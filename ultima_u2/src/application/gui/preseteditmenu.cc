@@ -1,3 +1,4 @@
+#include "preset_io.h"
 #include "screens.h"
 #include "panellistmenu.h"
 #include "modulemenufactory.h"
@@ -10,22 +11,17 @@ namespace
 class PresetEditMenu final : public PanelListMenu
 {
 public:
+	static constexpr TModuleType types[] = {NG_MODULE, CM_MODULE, PH_MODULE, FL_MODULE, PR_MODULE, PA_MODULE, IR_MODULE, EQ_MODULE};
 	PresetEditMenu() : PanelListMenu(16) {}
 
 	void encoderPressed() override
 	{
 		switch(selected())
 		{
-			case 0:
-			case 1:
-			case 2:
-			case 3:
-			case 5:
-				showChild(ModuleMenuFactory::createModuleMenu(this, &moduleRuntime[selected()]));
+			case 0: case 1: case 2: case 3: case 4: case 5: case 7:
+				showChild(ModuleMenuFactory::createModuleMenu(this, presetRuntime(types[selected()])));
 				break;
-			case 4: showChild(Screens::preamp()); break;
 			case 6: showChild(Screens::cab()); break;
-			case 7: showChild(Screens::equalizer()); break;
 			case 8: showChild(Screens::filters()); break;
 			case 9: showChild(Screens::effects()); break;
 			case 10: showChild(Screens::presetLevel()); break;
@@ -79,10 +75,13 @@ private:
 
 	void drawValue(uint8_t index, uint8_t row) override
 	{
-		static const uint8_t enabled[] = { ga_on, compr_on, phaz_on, flan_on, preamp_on, amp_on, cab_on, eq_on };
 		static const char* const switches[] = { "A1", "A2", "B1", "B2" };
 		if(index < 8)
-			display_task->QuadPrint(6, row, (index != 6 || impulse_flag) && prog_data[enabled[index]]);
+		{
+			auto *runtime = presetRuntime(types[index]);
+			bool on = runtime ? runtime->descriptor->parameter[0].value != 0 : (index == 6 && impulse_flag && prog_data[cab_on]);
+			display_task->QuadPrint(6, row, on);
+		}
 		else if(index == 8)
 			display_task->QuadPrint(6, row, prog_data[hip_on] || prog_data[lop_on] || prog_data[pr_on]);
 		else if(index == 9) display_task->QuadPrint(6, row, prog_data[er_on]);

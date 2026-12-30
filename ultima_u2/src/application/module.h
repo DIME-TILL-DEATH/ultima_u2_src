@@ -35,7 +35,7 @@ enum TModuleChannel
 
 typedef void (*updateModuleParametersHandler)(void);
 
-#define MAX_MODULE_PARAMS 16
+#define MAX_MODULE_PARAMS 19
 typedef struct
 {
 	TModuleType type;
@@ -61,27 +61,13 @@ TModuleDescriptor makeReverbModule(uint8_t moduleId, uint8_t instanceId, TModule
 TModuleDescriptor makeDelayModule(uint8_t moduleId, uint8_t instanceId, TModuleChannel channel = MONO_CHANNEL);
 TModuleDescriptor makeMetronomeModule(uint8_t moduleId, uint8_t instanceId, TModuleChannel channel = MONO_CHANNEL);
 
-typedef struct
+// Descriptor indices only. The three banks live in the preset.
+struct TPreampModule
 {
-	uint8_t gain_clean;
-	uint8_t gain_crunch;
-	uint8_t gain_lead;
-	uint8_t volume_clean;
-	uint8_t volume_crunch;
-	uint8_t volume_lead;
-	uint8_t low_clean;
-	uint8_t mid_clean;
-	uint8_t high_clean;
-	uint8_t low_crunch;
-	uint8_t mid_crunch;
-	uint8_t high_crunch;
-	uint8_t low_lead;
-	uint8_t mid_lead;
-	uint8_t high_lead;
-} TPreampModule;
+	unsigned bank;
+	unsigned volume;
+};
 
-TPreampModule makePreampModuleState(void);
-
-void preampChangeType(TModuleDescriptor &module, const TPreampModule &state, uint8_t type);
+TPreampModule preampChangeType(unsigned mode);
 
 #endif /* _MODULE_H_ */

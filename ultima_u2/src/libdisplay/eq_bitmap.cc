@@ -120,16 +120,10 @@ void eq_init(void)
               }
           }
       }
-   uint8_t curs = 27;
-   for(uint8_t i = 0 ; i < 5 ; i++)curs = eq_ind(curs , 4 , prog_data[eq1 + i],0);
    Arsys_sym_up(96,5,100,0);
    Arsys_sym_down(96,6,100,0);
    Arsys_sym_up(102,5,66,0);
    Arsys_sym_down(102,6,66,0);
    Arsys_line(0,0,(uint8_t*)eq_list,0);
    Arsys_line(0,1,(uint8_t*)eq_list + 10,0);
-   if(prog_data[eq_on])Arsys_line(72,0,(uint8_t*)"On ",0);
-   else Arsys_line(72,0,(uint8_t*)"Off",0);
-   if(!prog_data[eq_po])Arsys_line(72,1,(uint8_t*)"Pre ",0);
-   else Arsys_line(72,1,(uint8_t*)"Post",0);
 }

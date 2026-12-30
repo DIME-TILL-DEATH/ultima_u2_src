@@ -1,9 +1,19 @@
+#include "preset_io.h"
+#include "processing/tone_stages.h"
 #include "footswitch.h"
 
 #include "gui.h"
 #include "init.h"
 
-//void controll_run(void)
+namespace
+{
+void switchModule(TModuleType type, int value)
+{
+	if(auto *runtime = presetRuntime(type))
+		setParameter(parameterAddress(*runtime, 0), value, ParamSource::Footswitch);
+}
+}
+
 bool controll_run(uint8_t f_sw_sel, uint8_t fs_but)
 {
 	for(uint8_t i = 0;i < 38;i++)
@@ -13,208 +23,24 @@ bool controll_run(uint8_t f_sw_sel, uint8_t fs_but)
 		case 0:
 			if(prog_data[sel_pr] == f_sw_sel)
 			{
-				m_vol_fl = 1;
-				while(m_vol_fl != 2)
-					;
-				switch(prog_data[Pr])
-				{
-				case 0:
-					break;
-				case 1:
-					prog_data[preamp_on] = fs_but;
-					prog_data[od_on] = 0;
-					gpioc.pin2_set();
-					break;
-				case 2:
-					prog_data[preamp_on] = 1 - fs_but;
-					prog_data[od_on] = 0;
-					gpioc.pin2_set();
-					break;
-				case 3:
-					prog_data[od_on] = fs_but;
-					gpioc.pin3_reset();
-					if(fs_but)
-					{
-						gpioc.pin2_reset();
-						prog_data[preamp_on] = 2;
-					}
-					else
-					{
-						prog_data[preamp_on] = 0;
-						gpioc.pin2_set();
-					}
-					break;
-				case 4:
-					prog_data[od_on] = 1 - fs_but;
-					gpioc.pin3_reset();
-					if(fs_but)
-					{
-						prog_data[preamp_on] = 0;
-						gpioc.pin2_set();
-					}
-					else
-					{
-						prog_data[preamp_on] = 2;
-						gpioc.pin2_reset();
-					}
-					break;
-				case 5:
-					prog_data[od_on] = fs_but;
-					gpioc.pin3_set();
-					if(fs_but)
-					{
-						gpioc.pin2_reset();
-						prog_data[preamp_on] = 3;
-					}
-					else
-					{
-						prog_data[preamp_on] = 0;
-						gpioc.pin2_set();
-					}
-					break;
-				case 6:
-					prog_data[od_on] = 1 - fs_but;
-					gpioc.pin3_set();
-					if(fs_but)
-					{
-						prog_data[preamp_on] = 0;
-						gpioc.pin2_set();
-					}
-					else
-					{
-						prog_data[preamp_on] = 3;
-						gpioc.pin2_reset();
-					}
-					break;
-				case 7:
-					prog_data[od_on] = fs_but;
-					gpioc.pin3_reset();
-					if(fs_but)
-					{
-						gpioc.pin2_reset();
-						prog_data[preamp_on] = 2;
-					}
-					else
-					{
-						prog_data[preamp_on] = 1;
-						gpioc.pin2_set();
-					}
-					break;
-				case 8:
-					prog_data[od_on] = 1 - fs_but;
-					gpioc.pin3_reset();
-					if(fs_but)
-					{
-						prog_data[preamp_on] = 1;
-						gpioc.pin2_set();
-					}
-					else
-					{
-						prog_data[preamp_on] = 2;
-						gpioc.pin2_reset();
-					}
-					break;
-				case 9:
-					prog_data[od_on] = fs_but;
-					gpioc.pin3_set();
-					if(fs_but)
-					{
-						gpioc.pin2_reset();
-						prog_data[preamp_on] = 3;
-					}
-					else
-					{
-						prog_data[preamp_on] = 1;
-						gpioc.pin2_set();
-					}
-					break;
-				case 10:
-					prog_data[od_on] = 1 - fs_but;
-					gpioc.pin3_set();
-					if(fs_but)
-					{
-						prog_data[preamp_on] = 1;
-						gpioc.pin2_set();
-					}
-					else
-					{
-						prog_data[preamp_on] = 3;
-						gpioc.pin2_reset();
-					}
-					break;
-				case 11:
-					prog_data[od_on] = 1;
-					gpioc.pin2_reset();
-					if(fs_but)
-					{
-						prog_data[preamp_on] = 3;
-						gpioc.pin3_set();
-					}
-					else
-					{
-						prog_data[preamp_on] = 2;
-						gpioc.pin3_reset();
-					}
-					break;
-				case 12:
-					prog_data[od_on] = 1;
-					gpioc.pin2_reset();
-					if(fs_but)
-					{
-						prog_data[preamp_on] = 2;
-						gpioc.pin3_reset();
-					}
-					else
-					{
-						prog_data[preamp_on] = 3;
-						gpioc.pin3_set();
-					}
-					break;
-				}
-				m_vol_fl = 0;
-//				if(condish == men_edit)
-//				{
-//					if(prog_data[preamp_on] || prog_data[od_on])
-//						display_task->QuadPrint(6, 2, 1);
-//					else
-//						display_task->QuadPrint(6, 2, 0);
-//				}
-//				if(condish == start_screen)
-//					display_task->icon_eff(0);
-//				if(condish == preamp_menu)
-//					preamp_init_disp();
+				static constexpr uint8_t pairs[][2] = {
+					{0,1}, {1,0}, {0,2}, {2,0}, {0,3}, {3,0},
+					{1,2}, {2,1}, {1,3}, {3,1}, {2,3}, {3,2}
+				};
+				unsigned action = prog_data[Pr];
+				if(action && action <= sizeof(pairs)/sizeof(*pairs))
+					switchModule(PR_MODULE, pairs[action-1][fs_but != 0]);
 			}
 			break;
-//		case 1:
-//			if(prog_data[sel_tun_on] == f_sw_sel)
-//			{
-//				if(condish == start_screen)
-//				{
-//					if(prog_data[Tun_on] == 1)
-//					{
-//						if(fs_but)
-//							tun_init();
-//					}
-//					else
-//					{
-//						if(prog_data[Tun_on] == 2)
-//						{
-//							if(!fs_but)
-//								tun_init();
-//						}
-//					}
-//				}
-//			}
-//			break;
 		case 2:
 			if(prog_data[sel_cl_vol] == f_sw_sel)
 			{
 				if(prog_data[Cl_volum] || prog_data[Cl_volum_])
 				{
 					if(fs_but)
-						pream_vol = (prog_data[Cl_volum_] * prog_data[Cl_volum_]) * 6.2000124000248e-5;
+						preampStage.modulate(PreampStage::CleanLevel, (prog_data[Cl_volum_] * prog_data[Cl_volum_]) * 6.2000124000248e-5);
 					else
-						pream_vol = (prog_data[Cl_volum] * prog_data[Cl_volum]) * 6.2000124000248e-5;
+						preampStage.modulate(PreampStage::CleanLevel, (prog_data[Cl_volum] * prog_data[Cl_volum]) * 6.2000124000248e-5);
 				}
 			}
 			break;
@@ -224,9 +50,9 @@ bool controll_run(uint8_t f_sw_sel, uint8_t fs_but)
 				if(prog_data[Od_vol] || prog_data[Od_vol_])
 				{
 					if(fs_but)
-						od_volume = (prog_data[Od_vol_] * prog_data[Od_vol_]) * 6.2000124000248e-5;
+						preampStage.modulate(PreampStage::DriveLevel, (prog_data[Od_vol_] * prog_data[Od_vol_]) * 6.2000124000248e-5);
 					else
-						od_volume = (prog_data[Od_vol] * prog_data[Od_vol]) * 6.2000124000248e-5;
+						preampStage.modulate(PreampStage::DriveLevel, (prog_data[Od_vol] * prog_data[Od_vol]) * 6.2000124000248e-5);
 				}
 			}
 			break;
@@ -333,9 +159,9 @@ bool controll_run(uint8_t f_sw_sel, uint8_t fs_but)
 				while(m_vol_fl != 2)
 					;
 				if(prog_data[Amp] == 1)
-					prog_data[amp_on] = fs_but;
+					switchModule(PA_MODULE, fs_but);
 				else
-					prog_data[amp_on] = 1 - fs_but;
+					switchModule(PA_MODULE, 1 - fs_but);
 //				if(condish == men_edit)
 //					display_task->QuadPrint(6, 3, prog_data[amp_on]);
 //				else if(condish == start_screen)
@@ -397,9 +223,9 @@ bool controll_run(uint8_t f_sw_sel, uint8_t fs_but)
 				while(m_vol_fl != 2)
 					;
 				if(prog_data[Equa] == 1)
-					prog_data[eq_on] = fs_but;
+					switchModule(EQ_MODULE, fs_but);
 				else
-					prog_data[eq_on] = 1 - fs_but;
+					switchModule(EQ_MODULE, 1 - fs_but);
 				m_vol_fl = 0;
 //				if(condish == start_screen)
 //					display_task->icon_eff(0);
@@ -534,9 +360,9 @@ bool controll_run(uint8_t f_sw_sel, uint8_t fs_but)
 			if(prog_data[sel_compr] == f_sw_sel)
 			{
 				if(prog_data[Compres] == 1)
-					prog_data[compr_on] = fs_but;
+					switchModule(CM_MODULE, fs_but);
 				else
-					prog_data[compr_on] = 1 - fs_but;
+					switchModule(CM_MODULE, 1 - fs_but);
 //				if(condish == men_edit)
 //					display_task->QuadPrint(6, 1, prog_data[compr_on]);
 //				else if(condish == start_screen)
@@ -547,9 +373,9 @@ bool controll_run(uint8_t f_sw_sel, uint8_t fs_but)
 			if(prog_data[sel_ng] == f_sw_sel)
 			{
 				if(prog_data[Ng] == 1)
-					prog_data[ga_on] = fs_but;
+					switchModule(NG_MODULE, fs_but);
 				else
-					prog_data[ga_on] = 1 - fs_but;
+					switchModule(NG_MODULE, 1 - fs_but);
 //				if(condish == men_edit)
 //					display_task->QuadPrint(6, 0, prog_data[ga_on]);
 //				else if(condish == start_screen)
@@ -569,63 +395,15 @@ bool controll_run(uint8_t f_sw_sel, uint8_t fs_but)
 			}
 			break;
 		case 27:
-			if(prog_data[sel_ph] == f_sw_sel)
-			{
-				switch(prog_data[Phaz])
-				{
-				case 1:
-					prog_data[phaz_on] = fs_but;
-					break;
-				case 2:
-					prog_data[phaz_on] = 1 - fs_but;
-					break;
-				case 3:
-					if(fs_but)
-						prog_data[phaz_on] = 2;
-					else
-						prog_data[phaz_on] = 0;
-					break;
-				case 4:
-					if(fs_but)
-						prog_data[phaz_on] = 0;
-					else
-						prog_data[phaz_on] = 2;
-					break;
-				}
-//				if(condish == men_edit)
-//					display_task->QuadPrint(6, 2, prog_data[phaz_on]);
-//				else if(condish == start_screen)
-//					display_task->icon_eff(0);
-			}
-			break;
 		case 28:
-			if(prog_data[sel_fl] == f_sw_sel)
+			if(prog_data[i == 27 ? sel_ph : sel_fl] == f_sw_sel)
 			{
-				switch(prog_data[Flang])
+				unsigned action = prog_data[i == 27 ? Phaz : Flang];
+				if(action && action <= 4)
 				{
-				case 1:
-					prog_data[flan_on] = fs_but;
-					break;
-				case 2:
-					prog_data[flan_on] = 1 - fs_but;
-					break;
-				case 3:
-					if(fs_but)
-						prog_data[flan_on] = 2;
-					else
-						prog_data[flan_on] = 0;
-					break;
-				case 4:
-					if(fs_but)
-						prog_data[flan_on] = 0;
-					else
-						prog_data[flan_on] = 2;
-					break;
+					const bool enabled = (action & 1) ? fs_but : !fs_but;
+					switchModule(i == 27 ? PH_MODULE : FL_MODULE, enabled ? (action <= 2 ? 1 : 2) : 0);
 				}
-//				if(condish == men_edit)
-//					display_task->QuadPrint(6, 3, prog_data[flan_on]);
-//				else if(condish == start_screen)
-//					display_task->icon_eff(0);
 			}
 			break;
 		case 29:
@@ -738,7 +516,7 @@ bool controll_run(uint8_t f_sw_sel, uint8_t fs_but)
 				if(prog_data[Lid_gain] || prog_data[Lid_gain_])
 				{
 					uint8_t temp = prog_data[Lid_gain] + (prog_data[Lid_gain_] - prog_data[Lid_gain]) * fs_but;
-					pr_ga = (temp * temp) * 0.001240002480005f + 1.0f;
+					preampStage.modulate(PreampStage::InputGain, (temp * temp) * 0.001240002480005f + 1.0f);
 				}
 			}
 			break;
@@ -748,7 +526,7 @@ bool controll_run(uint8_t f_sw_sel, uint8_t fs_but)
 				if(prog_data[Cranch_gain] || prog_data[Cranch_gain_])
 				{
 					uint8_t temp = prog_data[Cranch_gain] + (prog_data[Cranch_gain_] - prog_data[Cranch_gain]) * fs_but;
-					pr_ga = (temp * temp) * 0.001240002480005f + 1.0f;
+					preampStage.modulate(PreampStage::InputGain, (temp * temp) * 0.001240002480005f + 1.0f);
 				}
 			}
 			break;
@@ -758,7 +536,7 @@ bool controll_run(uint8_t f_sw_sel, uint8_t fs_but)
 				if(prog_data[Preampgain] || prog_data[Preampgain_])
 				{
 					uint8_t temp = prog_data[Preampgain] + (prog_data[Preampgain_] - prog_data[Preampgain]) * fs_but;
-					pr_ga = (temp * temp) * 0.001240002480005f + 1.0f;
+					preampStage.modulate(PreampStage::InputGain, (temp * temp) * 0.001240002480005f + 1.0f);
 				}
 			}
 			break;
@@ -768,9 +546,9 @@ bool controll_run(uint8_t f_sw_sel, uint8_t fs_but)
 				if(prog_data[Lid_vol] || prog_data[Lid_vol_])
 				{
 					if(fs_but)
-						od_volume = (prog_data[Lid_vol_] * prog_data[Lid_vol_]) * 6.2000124000248e-5;
+						preampStage.modulate(PreampStage::DriveLevel, (prog_data[Lid_vol_] * prog_data[Lid_vol_]) * 6.2000124000248e-5);
 					else
-						od_volume = (prog_data[Lid_vol] * prog_data[Lid_vol]) * 6.2000124000248e-5;
+						preampStage.modulate(PreampStage::DriveLevel, (prog_data[Lid_vol] * prog_data[Lid_vol]) * 6.2000124000248e-5);
 				}
 			}
 			break;
@@ -836,7 +614,7 @@ bool controll_run(uint8_t f_sw_sel, uint8_t fs_but)
 //				ind_clean = 1;
 //				display_task->TunInit();
 //				prog_data_t[1] = prog_data[compr_on];
-//				prog_data[compr_on] = 1;
+//				switchModule(CM_MODULE, 1);
 
 //				extern CompressorStage compr;
 //				compr.comp_par(1 | 50 << 8);

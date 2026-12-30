@@ -12,6 +12,11 @@ mkdir "$tmp/vdt"
 touch "$tmp/vdt/vdt.h"
 cp "$app"/{preset.h,module.cc,configs/cabsim_config.{h,cc}} "$tmp/"
 cp "$app"/processing/{abstractstage.cc,compressorstage.cc,firstorderfilters.h,phaserstage.{h,cc},gatestage.{h,cc},metronome.{h,cc}} "$tmp/processing/"
-touch "$tmp"/{init.h,arm_math.h,filt.h}
+mkdir -p "$tmp/tasks" "$tmp/configs"
+touch "$tmp"/{init.h,arm_math.h,gui.h,u2_system.h,distor.h}
+cp "$app"/{parameters.cc,filt.h} "$tmp/"
+cp "$app"/processing/tone_stages.{cc,h} "$tmp/processing/"
+ln -s ../cabsim_config.h "$tmp/configs/cabsim_config.h"
+ln -s ../dsp_service_task.h "$tmp/tasks/dsp_service_task.h"
 g++ -std=c++20 -g -no-pie -fsanitize=address,undefined -I. -I"$tmp" test.cc -o "$tmp/test"
 "$tmp/test"

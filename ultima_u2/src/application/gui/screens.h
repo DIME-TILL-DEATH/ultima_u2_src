@@ -7,9 +7,7 @@ namespace Screens
 AbstractMenu* editPreset();
 AbstractMenu* savePreset();
 AbstractMenu* system();
-AbstractMenu* preamp();
 AbstractMenu* cab();
-AbstractMenu* equalizer();
 AbstractMenu* filters();
 AbstractMenu* effects();
 AbstractMenu* presetLevel();

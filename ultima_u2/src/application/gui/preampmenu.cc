@@ -1,3 +1,5 @@
+#include "modulemenufactory.h"
+#include "processing/tone_stages.h"
 #include "processing/audio_process.h"
 #include "screens.h"
 #include "preset_io.h"
@@ -79,7 +81,9 @@ private:
 				display_task->line_5x7(115, row, "Hz", 0);
 				break;
 			case 4: display_task->line_5x7(80, row, prog_data[pr_on] ? "On " : "Off", 0); break;
-			case 5: number(row, prog_data[presen_vol]); break;
+			case 5:
+				if(auto *amp = presetRuntime(PA_MODULE)) number(row, amp->descriptor->parameter[PowerAmpStage::PRESENCE].value);
+				break;
 		}
 	}
 
@@ -89,16 +93,12 @@ private:
 		else if(selected() == 3) hpFilt.SetHPF(changeFrequency(prog_data[hip], true, increase));
 		else
 		{
-			for(auto &amp : moduleRuntime)
-			{
-				if(!amp.descriptor || amp.descriptor->type != PA_MODULE) continue;
-				auto &level = amp.descriptor->parameter[PowerAmpStage::PRESENCE];
-				if(increase && level.value < level.max) level.value = enc_speed_inc(level.value, level.max);
-				else if(!increase && level.value > level.min) level.value = enc_speed_dec(level.value, level.min);
-				else return;
-				publishModule(amp, PowerAmpStage::PRESENCE);
-				break;
-			}
+			auto *amp = presetRuntime(PA_MODULE);
+			if(!amp) return;
+			const auto &level = amp->descriptor->parameter[PowerAmpStage::PRESENCE];
+			if(increase ? level.value >= level.max : level.value <= level.min) return;
+			int next = increase ? enc_speed_inc(level.value, level.max) : enc_speed_dec(level.value, level.min);
+			setParameter(parameterAddress(*amp, PowerAmpStage::PRESENCE), next);
 		}
 		drawValue(selected(), selected());
 	}
@@ -146,108 +146,58 @@ private:
 	}
 };
 
-class PreampMenu final : public PanelListMenu
+// Only the bindings depend on the selected analogue channel.
+class PreampMenu final : public ModuleMenu
 {
 public:
-	PreampMenu() : PanelListMenu(7) {}
-
-	void encoderPressed() override
+	PreampMenu(AbstractMenu *parent, TModuleRuntime *module) : ModuleMenu(parent, MENU_ABSTRACT, module)
 	{
-		if(!selected()) changeType();
-		else if(!type()) return;
-		else if(selected() == 1)
+		auto *p = module->descriptor->parameter;
+		BaseParam *rows[7];
+		rows[0] = new StringListParam(p, {"Off       ", "Clean     ", "Crunch    ", "Lead      "}, 10);
+		rows[1] = new StringListParam(p + PreampStage::Clean, {"1", "2", "3"}, 1);
+		rows[0]->setUpdatedByClick(true);
+		rows[1]->setUpdatedByClick(true);
+		for(unsigned i = 2; i < 7; ++i)
 		{
-			auto& model = prog_data[pr_over_cl + type() - 1];
-			model = (model + 1) % 3;
-			applyModel();
+			rows[i] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, nullptr);
+			if(i >= 4) rows[i]->setScaling(1, 64);
 		}
-		else return PanelListMenu::encoderPressed();
-		refresh();
+		setParams(rows, 7);
+		rebind();
 	}
 
 private:
-	static uint8_t type() { return prog_data[preamp_on] & 3; }
-	static uint8_t toneBase() { return type() == 3 ? ld_low : type() == 2 ? od_low : preamp_lo; }
-
-	const char* label(uint8_t index) const override
+	int boundMode = -1;
+	void rebind()
 	{
-		static const char* const names[] = { "Preamp", "Model", "Gain", "Volume", "Low", "Mid", "High" };
-		return names[index];
+		using P = PreampStage;
+		int mode = m_module->descriptor->parameter[P::Mode].value;
+		if(mode == boundMode) return;
+		boundMode = mode;
+		m_currentPageNumber = -1;
+		const auto channel = preampChangeType(mode);
+		unsigned base = channel.bank;
+		unsigned fields[] = {base + P::Model, base + P::Gain, channel.volume,
+			base + P::Low, base + P::Mid, base + P::High};
+		for(unsigned i = 1; i < 7; ++i)
+		{
+			m_paramsList[i]->bind(*m_module, fields[i-1]);
+			m_paramsList[i]->setDisabled(!mode);
+		}
+		if(!mode) m_encoderKnobSelected = false;
 	}
-
-	void drawValue(uint8_t index, uint8_t row) override
+	void printPage(bool force = false) override
 	{
-		static const char* const types[] = { "Off       ", "Clean     ", "Crunch    ", "Lead      " };
-		if(!index) display_task->line_5x7(60, row, types[type()], 0);
-		else if(index == 1)
-		{
-			display_task->num_5x7(48, row, type() ? prog_data[pr_over_cl + type() - 1] + 1 : 1, 0);
-			display_task->line_5x7(48, row, "  ", 0);
-		}
-		else if(index == 2) display_task->par_indic(60, row, prog_data[type() ? prc_gain + type() - 1 : prc_gain]);
-		else if(index == 3) display_task->par_indic(60, row, prog_data[type() < 2 ? preamp_vol : od_vol]);
-		else if(type()) display_task->par_indic(60, row, int8_t(prog_data[toneBase() + index - 4]) + 64);
-	}
-
-	void adjust(bool increase) override
-	{
-		if(!type()) return;
-		if(selected() >= 4)
-		{
-			uint8_t band = selected() - 4;
-			auto& value = prog_data[toneBase() + band];
-			int tone = int8_t(value);
-			if(increase && tone < 63) value = enc_speed_inc(tone, 63);
-			if(!increase && tone > -64) value = enc_speed_dec(tone, -64);
-			pre_param(band, coeff_preamp, int8_t(value));
-		}
-		else
-		{
-			auto& value = prog_data[selected() == 2 ? prc_gain + type() - 1 : (type() < 2 ? preamp_vol : od_vol)];
-			if(increase && value < 127) value = enc_speed_inc(value, 127);
-			if(!increase && value) value = enc_speed_dec(value, 0);
-			if(selected() == 2) pr_ga = value * value * 0.001178002f + 1.0f;
-			else (type() < 2 ? pream_vol : od_volume) = powf(value, 2.0f) * (1.0f / powf(127.0f, 2.0f));
-		}
-		drawValue(selected(), selected());
-	}
-
-	void applyModel()
-	{
-		auto model = prog_data[pr_over_cl + type() - 1];
-		if(model > 2) return;
-		float lp = model == 0 ? 8000.0f : model == 1 ? 4000.0f : 3000.0f;
-		float hp = model == 0 ? 120.0f : 20.0f;
-		dist.clip_LPF(lp, 0);
-		dist.clip_LPF(lp, 1);
-		dist.clip_HPF(hp, 0);
-		dist.clip_HPF(hp, 1);
-	}
-
-	void changeType()
-	{
-		prog_data[preamp_on] = (type() + 1) % 4;
-		if(type())
-		{
-			m_vol_fl = 1;
-			while(m_vol_fl != 2);
-		}
-		prog_data[od_on] = type() >= 2;
-		if(type() < 2) gpioc.pin2_set();
-		else
-		{
-			gpioc.pin2_reset();
-			if(type() == 2) gpioc.pin3_reset();
-			else gpioc.pin3_set();
-		}
-		if(!type()) return;
-		m_vol_fl = 0;
-		auto gain = prog_data[prc_gain + type() - 1];
-		pr_ga = gain * gain * 0.000868002f + 1.0f;
-		applyModel();
+		rebind();
+		ModuleMenu::printPage(force);
 	}
 };
 }
 
-AbstractMenu* Screens::preamp() { return new PreampMenu; }
+AbstractMenu* ModuleMenuFactory::createPreampMenu(AbstractMenu *parent, TModuleRuntime *module)
+{
+	return new PreampMenu(parent, module);
+}
+
 AbstractMenu* Screens::filters() { return new FilterMenu; }

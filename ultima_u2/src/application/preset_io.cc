@@ -12,19 +12,13 @@
 
 #include "processing/audio_process.h"
 #include "processing/firstorderfilters.h"
-#include "processing/compressorstage.h"
-#include "processing/gatestage.h"
 
 #include "u2_system.h"
 #include "footswitch.h"
 
-#include "filt.h"
-#include "distor.h"
 #include "fs_browser.h"
 #include "preset_io.h"
-#include "tasks/dsp_service_task.h"
 
-extern Distor dist;
 extern PassFilter hpFilt;
 extern PassFilter lpFilt;
 
@@ -70,64 +64,7 @@ bool previewSelected = false;
 
 void param_set(void)
 {
-	switch(prog_data[preamp_on])
-	{
-	case 0:
-	case 1:
-		prog_data[od_on] = 0;
-		gpioc.pin2_set();
-		break;
-	case 2:
-		prog_data[od_on] = 1;
-		gpioc.pin2_reset();
-		gpioc.pin3_reset();
-		break;
-	case 3:
-		m_vol_fl = 1;
-		prog_data[od_on] = 1;
-		gpioc.pin2_reset();
-		gpioc.pin3_set();
-		break;
-	}
-	pream_vol = powf(prog_data[preamp_vol], 2.0f) * (1.0f / powf(127.0f, 2.0f));
-	for(uint8_t i = 0;i < 3;i++)
-		pre_param(i, coeff_preamp, (int8_t) prog_data[preamp_lo + i]);
-	od_volume = powf(prog_data[od_vol], 2.0f) * (1.0f / powf(127.0f, 2.0f));
-	if(prog_data[preamp_on] == 2)
-		for(uint8_t i = 0;i < 3;i++)
-			pre_param(i, coeff_preamp, (int8_t) prog_data[od_low + i]);
-	else if(prog_data[preamp_on] == 3)
-		for(uint8_t i = 0;i < 3;i++)
-			pre_param(i, coeff_preamp, (int8_t) prog_data[ld_low + i]);
-	pr_ga = prog_data[prc_gain + prog_data[preamp_on] - 1] * prog_data[prc_gain + prog_data[preamp_on] - 1] * 0.001178002f + 1.0f;
-
-	switch(prog_data[pr_over_cl + prog_data[preamp_on] - 1])
-	{
-	case 0:
-		dist.clip_LPF(8000.0f, 0);
-		dist.clip_LPF(8000.0f, 1);
-		dist.clip_HPF(120.0f, 0);
-		dist.clip_HPF(120.0f, 1);
-		break;
-	case 1:
-		dist.clip_LPF(4000.0f, 0);
-		dist.clip_LPF(4000.0f, 1);
-		dist.clip_HPF(20.0f, 0);
-		dist.clip_HPF(20.0f, 1);
-		break;
-	case 2:
-		dist.clip_LPF(3000.0f, 0);
-		dist.clip_LPF(3000.0f, 1);
-		dist.clip_HPF(20.0f, 0);
-		dist.clip_HPF(20.0f, 1);
-		break;
-	}
-
 	p_vol = powf(prog_data[pres_lev], 2.0f) * (1.0f / powf(127.0f, 2.0f));
-	for(uint8_t i = 0;i < 5;i++)
-		filt_ini(i, prog_data + fr1, prog_data + q1);
-	for(uint8_t i = 0;i < 5;i++)
-		set_filt(i, prog_data[eq1 + i]);
 	float lopas = powf(195 - prog_data[lop], 2.0f) * (19000.0f / powf(195.0f, 2.0f)) + 1000.0f;
 	lpFilt.SetLPF(lopas);
 	float hipas = prog_data[hip] * (980.0f / 255.0f) + 20.0f;
@@ -284,9 +221,7 @@ void load()
 	// Bind descriptors after applying defaults, keeping runtime pointers stable.
 	TCabsimConfig config;
 	memcpy(&config, prog_data, sizeof(config));
-	dsp_service_task->invalidatePreset();
-	loadCabsimConfig(currentPreset, config);
-	dsp_service_task->preparePreset();
+	bindPreset(config);
 	memcpy(currentPreset.name, header, 15);
 	memcpy(currentPreset.author, header + 15, 15);
 	param_set();
@@ -305,7 +240,6 @@ void load()
 	fs_but = 0;
 	// Apply the five initial switch positions without triggering a tuner event.
 	for(uint8_t i = 1; i < 6; ++i) controll_run(i, 0);
-	syncSwitches();
 }
 
 void save(uint8_t destination)
@@ -361,66 +295,4 @@ void check()
 {
 	fs_browser_task->check_preset( FS_PRESETS_COUNT, (char*) prog_data, (char*) prog_init, (char*) imya_init, (char*) imya_init1);
 }
-}
-
-// Runtime parameter order differs from storage order (notably phase width/center).
-namespace
-{
-const uint8_t gateBytes[] = { ga_on, ga_th, ga_at, ga_de };
-const uint8_t compressorBytes[] = { compr_on, c_thr, c_rat, c_vol, c_at, c_rel };
-const uint8_t phaserBytes[] = { phaz_on, ph_mix, ph_rate, ph_width, ph_cent, ph_fb, ph_stag, ph_hpf };
-const uint8_t flangerBytes[] = { flan_on, fl_mix, fl_lfo, fl_rat, fl_widt, fl_del, fl_fb, fl_hpf };
-const uint8_t ampBytes[] = { amp_on, a_vol, presen_vol, amp_slave, a_t };
-
-const uint8_t* presetBytes(TModuleType type)
-{
-	switch(type)
-	{
-		case NG_MODULE: return gateBytes;
-		case CM_MODULE: return compressorBytes;
-		case PH_MODULE: return phaserBytes;
-		case FL_MODULE: return flangerBytes;
-		case PA_MODULE: return ampBytes;
-		default: return nullptr;
-	}
-}
-
-uint8_t* const globalGateBytes[] =
-{
-	&system_file.gat_on, &system_file.gat_thresh, &system_file.gat_att, &system_file.gat_dec
-};
-}
-
-void syncGlobalGate()
-{
-	if(!globalGateRuntime.descriptor) return;
-	for(unsigned i = 0; i < sizeof(gateBytes); ++i)
-		globalGateRuntime.descriptor->parameter[i].value = *globalGateBytes[i];
-	dsp_service_task->request(globalGateRuntime, AbstractStage::fullRefresh);
-}
-
-void publishModule(TModuleRuntime& module, uint8_t parameter)
-{
-	auto& descriptor = *module.descriptor;
-	if(parameter >= descriptor.parameterCount) return;
-
-	uint8_t value = descriptor.parameter[parameter].value;
-	if(&module == &globalGateRuntime) *globalGateBytes[parameter] = value;
-	else if(auto bytes = presetBytes(descriptor.type)) prog_data[bytes[parameter]] = value;
-	dsp_service_task->request(module, 1u << parameter);
-}
-
-void syncSwitches()
-{
-	for(auto& runtime : moduleRuntime)
-	{
-		if(!runtime.descriptor) continue;
-		auto bytes = presetBytes(runtime.descriptor->type);
-		if(!bytes) continue;
-		int enabled = prog_data[bytes[0]] != 0;
-		auto& value = runtime.descriptor->parameter[0].value;
-		if(value == enabled) continue;
-		value = enabled;
-		dsp_service_task->request(runtime, 1u);
-	}
 }

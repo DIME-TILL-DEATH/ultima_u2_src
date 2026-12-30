@@ -114,6 +114,12 @@ public:
 		return in;
 	}
 
+	void applyFilters(const FirstOrderFilter &lp, const FirstOrderFilter &hp)
+	{
+		ClippLPF.copyCoefficients(lp);
+		ClippHPF.copyCoefficients(hp);
+	}
+
 	inline void clip_LPF(float f)
 	{
 		ClippLPF.SetLPF(f);
@@ -148,6 +154,12 @@ public:
 		in = clip1.assym_clip(in, num);
 		in = -clip2.assym_clip(in * -4.0f, num);
 		return in;
+	}
+
+	void applyFilters(const FirstOrderFilter &lp, const FirstOrderFilter &hp)
+	{
+		clip1.applyFilters(lp, hp);
+		clip2.applyFilters(lp, hp);
 	}
 
 	inline void clip_LPF(float f, uint8_t num)

@@ -10,35 +10,15 @@ ModuleMenu::ModuleMenu(AbstractMenu* parent, gui_menu_type menuType, TModuleRunt
 	m_module = module;
 }
 
-namespace
+void ModuleMenu::setParams(BaseParam **rows, uint8_t count)
 {
-template<class Edit>
-void editParameter(TModuleRuntime &runtime, const BaseParam &row, Edit edit)
-{
-	const auto *param = row.descriptor();
-	const auto before = param ? param->value : 0;
-	edit();
-	if(!param || param->value == before) return;
-
-	// Submenus and reordered rows need not match descriptor indices.
-	const auto &module = *runtime.descriptor;
-	for(uint8_t i = 0; i < module.parameterCount; ++i)
-	{
-		if(&module.parameter[i] != param) continue;
-		publishModule(runtime, i);
-		return;
-	}
-}
-}
-
-void ModuleMenu::encoderPressed()
-{
-	editParameter(*m_module, *m_paramsList[m_currentParamNum],
-		[this] { ParamListMenu::encoderPressed(); });
-}
-
-void ModuleMenu::adjust(bool increase)
-{
-	editParameter(*m_module, *m_paramsList[m_currentParamNum],
-		[this, increase] { ParamListMenu::adjust(increase); });
+	const auto &module = *m_module->descriptor;
+	for(unsigned row = 0; row < count; ++row)
+		for(unsigned i = 0; i < module.parameterCount; ++i)
+			if(rows[row]->descriptor() == &module.parameter[i])
+			{
+				rows[row]->bind(*m_module, i);
+				break;
+			}
+	ParamListMenu::setParams(rows, count);
 }

@@ -23,7 +23,7 @@ public:
 	virtual void encoderClockwise() override;
 	virtual void encoderCounterClockwise() override;
 
-	static constexpr uint8_t maxParamCount = 16;
+	static constexpr uint8_t maxParamCount = MAX_MODULE_PARAMS;
 
 //	void setTapDestination(System::TapDestination tapDst) { m_tapDst = tapDst; }
 

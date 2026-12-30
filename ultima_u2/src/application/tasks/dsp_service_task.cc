@@ -118,6 +118,6 @@ void dsp_service_task_t::applyReady()
 		slots &= slots - 1;
 		auto &runtime = instance(index);
 		runtime.stage->applyParams(runtime.preparedParams);
-		runtime.appliedRevision = runtime.preparedRevision;
+		__atomic_store_n(&runtime.appliedRevision, runtime.preparedRevision, __ATOMIC_RELEASE);
 	}
 }

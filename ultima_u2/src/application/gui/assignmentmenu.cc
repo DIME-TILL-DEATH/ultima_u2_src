@@ -1,3 +1,6 @@
+#include "processing/audio_process.h"
+#include "preset_io.h"
+#include "processing/tone_stages.h"
 #include "screens.h"
 #include "abstractmenu.h"
 #include "init.h"
@@ -118,8 +121,16 @@ private:
 		switch(cursor)
 		{
 			case 0: p_vol = powf(prog_data[pres_lev], 2.0f) * (1.0f / powf(127.0f, 2.0f)); break;
-			case 1: pream_vol = powf(prog_data[preamp_vol], 2.0f) * (1.0f / powf(127.0f, 2.0f)); break;
-			case 2: od_volume = powf(prog_data[od_vol], 2.0f) * (1.0f / powf(127.0f, 2.0f)); break;
+			case 1:
+			case 2:
+				if(auto *preamp = presetRuntime(PR_MODULE))
+				{
+					using P = PreampStage;
+					auto field = cursor == 1 ? P::CleanVolume : P::DriveVolume;
+					auto target = cursor == 1 ? P::CleanLevel : P::DriveLevel;
+					preampStage.modulate(target, P::volume(preamp->descriptor->parameter[field].value));
+				}
+				break;
 		}
 	}
 };

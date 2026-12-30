@@ -5,64 +5,10 @@
 #include "arm_math.h"
 #include "vdt/vdt.h"
 
-#define M_LN2	   0.69314718055994530942f
 
-extern float filt_cos[];
-extern float filt_sin[];
-extern float filt_alpha[];
-
-extern float fil_lp_in_od[];
-extern float fil_lp_out_od[];
-
-extern const float freq[];
-extern float freq1[];
-extern volatile float filt_q;
-extern float w0;
-extern float coeff_preamp[];
-extern float coeff_od[];
-
-inline void filt_ini(uint8_t num, uint8_t *adr, uint8_t *adr1)
-{
-	switch(num)
-	{
-	case 0:
-	case 1:
-		freq1[num] = (int8_t) adr[num] + freq[num];
-		break;
-	case 2:
-		freq1[num] = (int8_t) adr[num] * 2 + freq[num];
-		break;
-	case 3:
-		freq1[num] = (int8_t) adr[num] * 10 + freq[num];
-		break;
-	case 4:
-		freq1[num] = (int8_t) adr[num] * 50 + freq[num];
-		break;
-	}
-	w0 = 2.0f * FILT_PI * freq1[num] / 48000.0f;
-	filt_sin[num] = fast_sinf(w0);
-	filt_cos[num] = fast_cosf(w0);
-	filt_q = fast_powf(200 - ((int8_t) adr1[num] + 100), 3.0f) * (5.0f / fast_powf(200.0f, 3.0f)) + 0.225f;
-	filt_alpha[num] = filt_sin[num] / 2.0 * filt_q;
-}
 extern float coeff_eq[];
-extern float coeff_presen[];
 extern float coeff_preamp[];
-inline void set_filt(uint8_t num, uint8_t filt_gain)
-{
-	float gain;
-	if(filt_gain < 15)
-		gain = -(15.0f - filt_gain);
-	else
-		gain = -(15.0f - filt_gain);
-	float A = sound_amp(10.0f, gain / 40.0f);
-	float a0 = 1.0f + filt_alpha[num] / A;
-	coeff_eq[0 + num * 5] = (1 + filt_alpha[num] * A) / a0;
-	coeff_eq[1 + num * 5] = (-2.0 * filt_cos[num]) / a0;
-	coeff_eq[2 + num * 5] = (1 - filt_alpha[num] * A) / a0;
-	coeff_eq[3 + num * 5] = -coeff_eq[1 + num * 5];
-	coeff_eq[4 + num * 5] = -(1 - filt_alpha[num] / A) / a0;
-}
+
 inline void filt_set(float gain, float *adr, float q_fac, float freq)
 {
 	float w0 = 2.0f * FILT_PI / 48000.0f;
@@ -96,10 +42,9 @@ inline void set_shelf_hi(float gain, float *adr, float slope, float freq)
 	adr[4] = -((A + 1.0f) - (A - 1.0f) * cos_ - 2.0f * sqrt_f32_main(A) * alfa) / a0;  // A2
 	adr[3] = -(2.0f * ((A - 1.0f) - (A + 1.0f) * cos_)) / a0;  // A1
 }
-inline void pre_param(uint8_t num, float *adr, uint8_t val)
+inline void pre_param(uint8_t num, float *adr, int val)
 {
-	int8_t va = val;
-	va += 64;
+	const int va = val + 64;
 	switch(num)
 	{
 	case 0:

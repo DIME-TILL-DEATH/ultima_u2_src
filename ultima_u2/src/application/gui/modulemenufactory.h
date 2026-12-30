@@ -10,6 +10,8 @@ public:
 	static AbstractMenu* createModuleMenu(AbstractMenu* parent, TModuleRuntime* module);
 
 private:
+	static AbstractMenu* createPreampMenu(AbstractMenu* parent, TModuleRuntime* module);
+	static AbstractMenu* createEqMenu(AbstractMenu* parent, TModuleRuntime* module);
 	static AbstractMenu* createGateMenu(AbstractMenu* parent, TModuleRuntime* module);
 	static AbstractMenu* createCompressorMenu(AbstractMenu* parent, TModuleRuntime* module);
 	static AbstractMenu* createAmpMenu(AbstractMenu* parent, TModuleRuntime* module);

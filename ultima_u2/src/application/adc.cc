@@ -1,3 +1,4 @@
+#include "processing/tone_stages.h"
 #include <u2_system.h>
 #include "adc.h"
 #include "gui.h"
@@ -139,11 +140,11 @@ void adc_proc(void)
 			break;
 		case 1:
 			if(temp_lo || temp_hi)
-				pream_vol = (temp1 * temp1);
+				preampStage.modulate(PreampStage::CleanLevel, temp1 * temp1);
 			break;
 		case 2:
 			if(temp_lo || temp_hi)
-				od_volume = (temp1 * temp1);
+				preampStage.modulate(PreampStage::DriveLevel, temp1 * temp1);
 			break;
 		case 3:
 //			if(temp_lo || temp_hi)

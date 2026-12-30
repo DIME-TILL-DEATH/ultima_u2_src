@@ -2,6 +2,7 @@
 #define BASEPARAM_H_
 
 #include "appdefs.h"
+#include "preset_io.h"
 
 #include "processing/param_descriptor.h"
 //#include "modules.h"
@@ -38,6 +39,7 @@ public:
 	};
 
 	BaseParam(gui_param_type paramType, TParamDescriptor* paramDescriptor);
+	void bind(TModuleRuntime &runtime, unsigned field);
 	virtual ~BaseParam() {};
 
 	gui_param_type type() const {return m_type;};
@@ -87,6 +89,8 @@ public:
 	static int16_t encSpeedDec(int16_t data, int16_t min, uint8_t stepSize = 1);
 
 protected:
+	ParamAddress m_address{};
+	void writeValue(int value);
 	TIndicatorType m_indicatorType{IndNone};
 
 	bool m_disabled{false};

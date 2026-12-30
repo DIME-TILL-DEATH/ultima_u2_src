@@ -1,4 +1,5 @@
 #include "baseparam.h"
+#include "processing/audio_process.h"
 
 #include "gui/paramlistmenu.h"
 
@@ -10,6 +11,18 @@ BaseParam::BaseParam(gui_param_type paramType, TParamDescriptor* paramDescriptor
 	m_type = paramType;
 	m_descriptor = paramDescriptor;
 	if(m_descriptor) setBounds(m_descriptor->min, m_descriptor->max);
+}
+
+void BaseParam::bind(TModuleRuntime &runtime, unsigned field)
+{
+	m_address = parameterAddress(runtime, field);
+	m_descriptor = &runtime.descriptor->parameter[field];
+	setBounds(m_descriptor->min, m_descriptor->max);
+}
+
+void BaseParam::writeValue(int value)
+{
+	setParameter(m_address, value);
 }
 
 void BaseParam::setDisplayPosition(uint8_t xCoord)
@@ -82,9 +95,8 @@ bool BaseParam::updatedByClick()
 {
 	if(m_isUpdatingByClick)
 	{
-		m_descriptor->value += m_stepSize;
-		if(m_descriptor->value > m_maxValue)
-			m_descriptor->value = m_minValue;
+		int next = m_descriptor->value + m_stepSize;
+		writeValue(next > m_maxValue ? m_minValue : next);
 
 		return true;
 	}
@@ -103,7 +115,7 @@ void BaseParam::increaseParam()
 		if(m_type != GUI_PARAMETER_NUM)
 			encoderSpeedIncrease();
 		else
-			m_descriptor->value += m_stepSize;
+			writeValue(m_descriptor->value + m_stepSize);
 	}
 }
 
@@ -116,7 +128,7 @@ void BaseParam::decreaseParam()
 		if(m_type != GUI_PARAMETER_NUM)
 			encoderSpeedDecrease();
 		else
-			m_descriptor->value -= m_stepSize;
+			writeValue(m_descriptor->value - m_stepSize);
 	}
 }
 
@@ -191,7 +203,7 @@ void BaseParam::encoderSpeedIncrease()
 		}
 	}
 
-	m_descriptor->value = data;
+	writeValue(data);
 
 	tim6.counter = 0;
     tim6.update_interrupt_flag_clear();
@@ -236,7 +248,7 @@ void BaseParam::encoderSpeedDecrease()
 		}
 	}
 
-	m_descriptor->value = data;
+	writeValue(data);
 
 	tim6.counter = 0;
 	tim6.update_interrupt_flag_clear();

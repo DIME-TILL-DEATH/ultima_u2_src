@@ -10,6 +10,8 @@ AbstractMenu* ModuleMenuFactory::createModuleMenu(AbstractMenu* parent, TModuleR
 	if(!module || !module->descriptor) return nullptr;
 	switch (module->descriptor->type)
  	{
+		case PR_MODULE: return createPreampMenu(parent, module);
+		case EQ_MODULE: return createEqMenu(parent, module);
 		case NG_MODULE:
 			return createGateMenu(parent, module);
 			break;

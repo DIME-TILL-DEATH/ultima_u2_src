@@ -57,6 +57,7 @@ const char* StringListParam::getString(uint8_t stringNum)
 
 void StringListParam::setAffectedParamsList(BaseParam** affectedParamList, uint8_t affectedParamCount)
 {
+	if(affectedParamCount > maxAffectedParamsCount) return;
 	for(int i=0; i<affectedParamCount; i++)
 	{
 		m_affectedParamsList[i] = affectedParamList[i];
@@ -67,6 +68,7 @@ void StringListParam::setAffectedParamsList(BaseParam** affectedParamList, uint8
 
 void StringListParam::setDisableMask(uint8_t stringNum, std::initializer_list<uint8_t> disableMask)
 {
+	if(stringNum >= m_stringCount) return;
 	if(!m_disableMask)
 	{
 		m_disableMask = new uint8_t*[m_stringCount];
@@ -79,7 +81,7 @@ void StringListParam::setDisableMask(uint8_t stringNum, std::initializer_list<ui
 	}
 
 	uint8_t i = 0;
-	for (auto val = disableMask.begin(); val != disableMask.end() && i!=16; ++val)
+	for (auto val = disableMask.begin(); val != disableMask.end() && i < maxAffectedParamsCount; ++val)
 	{
 		m_disableMask[stringNum][i] = *val;
 		i++;
@@ -100,7 +102,7 @@ void StringListParam::increaseParam()
 
 	if(m_descriptor->value < m_maxValue)
 	{
-		m_descriptor->value  += 1;
+		writeValue(m_descriptor->value + 1);
 
 		for(int i=0; i<m_affectedParamsCount; i++)
 		{
@@ -115,7 +117,7 @@ void StringListParam::decreaseParam()
 
 	if(m_descriptor->value  > m_minValue)
 	{
-		m_descriptor->value  -= 1;
+		writeValue(m_descriptor->value - 1);
 
 		for(int i=0; i<m_affectedParamsCount; i++)
 		{

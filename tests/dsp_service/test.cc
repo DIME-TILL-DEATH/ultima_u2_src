@@ -13,6 +13,9 @@
 #include "processing/phaserstage.cc"
 #include "module.cc"
 #include "cabsim_config.cc"
+#include "processing/tone_stages.cc"
+#include "parameters.cc"
+TPreset currentPreset;
 
 PowerAmpStage amp_stage;
 GateStage gate_pres;
@@ -182,4 +185,112 @@ int main()
 	service.applyReady();
 	metronome.process(samples, right);
 	assert(metronome.temp_counter == 15 && metronome.metronom_int == 12000);
+
+	dsp_service_task = &service;
+	config.preamp_vol = 0;
+	config.preamp_on = 2;
+	config.preamp_lo = uint8_t(-64);
+	config.od_low = 23;
+	config.ld_low = uint8_t(-31);
+	config.pr_over_ld = 2;
+	config.prh_gain = 97;
+	config.eq_position = 1;
+	config.q5 = uint8_t(-100);
+	config.fr5 = 100;
+	config.eq5 = 30;
+	memcpy(prog_data, &config, sizeof(config));
+	bindPreset(config);
+	drain();
+	service.applyReady();
+	using P = PreampStage;
+	auto &pre = *presetRuntime(PR_MODULE);
+	auto &eq = *presetRuntime(EQ_MODULE);
+	auto *p = pre.descriptor->parameter;
+	assert(p[P::Clean + P::Low].value == -64 && p[P::Crunch + P::Low].value == 23);
+	assert(p[P::Lead + P::Low].value == -31 && preampStage.mode == 2 && !gpioc.clean);
+	assert(eqStage.post && eq.descriptor->parameter[EqStage::Q+4].value == -100);
+	assert(EqStage::hz(4, eq.descriptor->parameter[EqStage::Frequency+4].value) == 11000);
+	auto mode = parameterAddress(pre, P::Mode);
+	auto result = setParameter(mode, 3, ParamSource::Footswitch);
+	assert(result.status == ParamStatus::Accepted && gpioc.lead && !parameterApplied(result));
+	assert(setParameter(mode, 3).status == ParamStatus::Unchanged);
+	assert(setParameter(mode, 256).status == ParamStatus::OutOfRange);
+	assert(pre.requestedRevision == result.revision && !m_vol_fl);
+	drain();
+	assert(preampStage.mode == 2 && !parameterApplied(result));
+	service.applyReady();
+	assert(preampStage.mode == 3 && preampStage.model == 2 && parameterApplied(result));
+	assert(fabsf(pr_ga - (97 * 97 * 0.001178002f + 1.f)) < 0.00001f);
+	auto band = parameterAddress(eq, EqStage::Q + 4);
+	assert(setParameter(band, -101).status == ParamStatus::OutOfRange);
+	assert(setParameter(band, 99).status == ParamStatus::Accepted);
+	auto edit = setParameter(band, -42, ParamSource::External);
+	assert(int8_t(prog_data[offsetof(TCabsimConfig,q5)]) == -42);
+	auto bad = band;
+	bad.type = PR_MODULE;
+	assert(setParameter(bad, 0).status == ParamStatus::Invalid);
+	assert(setParameter(parameterAddress(eq, 32), 0).status == ParamStatus::Invalid);
+	auto globalAddress = parameterAddress(globalGateRuntime, GateStage::THRESHOLD);
+	auto sys = setParameter(globalAddress, 37);
+	assert(system_file.gat_thresh == 37);
+	preampStage.modulate(P::DriveLevel, 0.5f);
+	preampStage.applyModulation();
+	assert(od_volume == 0.5f && !p[P::DriveVolume].value);
+	drain();
+	service.applyReady();
+	assert(parameterApplied(edit) && parameterApplied(sys));
+	for(float value : coeff_eq) assert(std::isfinite(value));
+	for(float value : coeff_preamp) assert(std::isfinite(value));
+	memcpy(&config, prog_data, sizeof(config));
+	bindPreset(config);
+	assert(setParameter(band, 3).status == ParamStatus::Stale && !parameterApplied(edit));
+	assert(parameterApplied(sys));
+	drain();
+	service.applyReady();
+	assert(preampStage.mode == 3 && eq.descriptor->parameter[EqStage::Q+4].value == -42);
+
+	// Every bank keeps its own tone and gain. Crunch and Lead share one file volume.
+	for(unsigned modeId = 1; modeId <= 3; ++modeId)
+	{
+		auto channel = preampChangeType(modeId);
+		setParameter(parameterAddress(pre, P::Mode), modeId);
+		setParameter(parameterAddress(pre, channel.bank + P::Low), -10 * int(modeId));
+		setParameter(parameterAddress(pre, channel.bank + P::Gain), 13 * modeId);
+		setParameter(parameterAddress(pre, channel.volume), 17 * modeId);
+		drain();
+		service.applyReady();
+		assert(preampStage.mode == modeId);
+	}
+	for(unsigned i = 0; i < 5; ++i)
+	{
+		setParameter(parameterAddress(eq, EqStage::Gain + i), i * 7);
+		setParameter(parameterAddress(eq, EqStage::Frequency + i), int(i) * 50 - 100);
+		setParameter(parameterAddress(eq, EqStage::Q + i), 99 - int(i) * 49);
+	}
+	auto phaserOn = parameterAddress(*presetRuntime(PH_MODULE), 0);
+	assert(setParameter(phaserOn, 2).status == ParamStatus::OutOfRange);
+	assert(setParameter(phaserOn, 2, ParamSource::Footswitch).value == 1);
+	assert(prog_data[offsetof(TCabsimConfig,phaz_on)] == 2);
+	preampStage.modulate(P::DriveLevel, 0.9f);
+	TCabsimConfig fromFile{};
+	static_assert(sizeof(config) == 236);
+	memcpy(&fromFile, prog_data, 226);
+	bindPreset(fromFile);
+	drain();
+	service.applyReady();
+	preampStage.applyModulation();
+	assert(od_volume == P::volume(51) && pream_vol == P::volume(17));
+	for(unsigned modeId = 1; modeId <= 3; ++modeId)
+	{
+		auto channel = preampChangeType(modeId);
+		assert(p[channel.bank + P::Low].value == -10 * int(modeId));
+		assert(p[channel.bank + P::Gain].value == 13 * int(modeId));
+	}
+	for(unsigned i = 0; i < 5; ++i)
+	{
+		auto *fields = eq.descriptor->parameter;
+		assert(fields[EqStage::Gain+i].value == i * 7);
+		assert(fields[EqStage::Frequency+i].value == int(i) * 50 - 100);
+		assert(fields[EqStage::Q+i].value == 99 - int(i) * 49);
+	}
 }

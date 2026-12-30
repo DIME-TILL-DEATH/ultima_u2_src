@@ -17,6 +17,13 @@ public:
 		in0 = in1 = out0 = out1 = 0.0f;
 	}
 
+	void copyCoefficients(const FirstOrderFilter &source)
+	{
+		a0 = source.a0;
+		a1 = source.a1;
+		b1 = source.b1;
+	}
+
 	inline float filter(float in)
 	{
 		in0 = in;
@@ -58,6 +65,13 @@ class PassFilter
 	FirstOrderFilter filt3;
 
 public:
+
+	void copyCoefficients(const FirstOrderFilter &source)
+	{
+		filt1.copyCoefficients(source);
+		filt2.copyCoefficients(source);
+		filt3.copyCoefficients(source);
+	}
 
 	inline float filter(float in, uint8_t num)
 	{

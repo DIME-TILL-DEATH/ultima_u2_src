@@ -30,7 +30,7 @@ private:
 	uint8_t m_maxStringLength;
 
 //	uint8_t m_disableMask[24][16]{0};
-	static constexpr uint8_t maxAffectedParamsCount = 16;
+	static constexpr uint8_t maxAffectedParamsCount = MAX_MODULE_PARAMS;
 	uint8_t** m_disableMask{nullptr};
 	BaseParam* m_affectedParamsList[maxAffectedParamsCount];
 	uint8_t m_affectedParamsCount{0};
