@@ -1,3 +1,18 @@
+# Select sources before SDK rules expand link prerequisites.
+# The benchmark is a standalone application: no legacy ISR, effect buffers
+# or global constructors. Keep SDK startup and runtime libraries unchanged.
+NAM_BENCH ?= 0
+ifeq ($(NAM_BENCH),1)
+override ASSRCS :=
+override CSRCS = $(addprefix $(LIB_SRC_DIR)/,nam/nam_a2lite.c nam/nam_bench.c)
+override CXXSRCS = $(addprefix $(LIB_SRC_DIR)/,main.cc stdimpl.cc)
+override FSRCS :=
+override DATASRCS :=
+else
+# Preserve the SDK exclusion list and omit experimental sources.
+override EXCLUDE_XSRCS = $(addprefix $(LIB_SRC_DIR)/,$(call get_excludes,$(STM32_CHIP_FAMILY_CODE)) nam/nam_a2lite.c nam/nam_bench.c)
+endif
+
 include $(SRC_DIR)/rules.mk
 
 LIB_FLAGS=	-I./ \
@@ -33,7 +48,6 @@ CUSTOM_RM_FILES=$(OUT_DIR)/image.* nam/nam_a2lite.o nam/nam_a2lite.o.lst nam/nam
 
 
 # Opt-in NAM kernel-only hardware benchmark (clean before changing flags).
-NAM_BENCH ?= 0
 NAM_BENCH_HISTORY_DTCM ?= 1
 NAM_BENCH_ASM ?= 1
 U2_CPU_MHZ ?= 240
@@ -42,7 +56,3 @@ CFLAGS += $(NAM_FLAGS)
 CXXFLAGS += $(NAM_FLAGS)
 nam/nam_a2lite.o: CFLAGS += -O2
 
-# Do not compile the experimental engine at all in normal firmware builds.
-ifeq ($(NAM_BENCH),0)
-EXCLUDE_XSRCS += $(LIB_SRC_DIR)/nam/nam_a2lite.c $(LIB_SRC_DIR)/nam/nam_bench.c
-endif

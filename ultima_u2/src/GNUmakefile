@@ -26,5 +26,5 @@ nam_asm_dtcm nam_asm_sram nam_c_dtcm nam_asm_dtcm_264 nam_asm_sram_264 nam_c_dtc
 	+$(MAKE) alls NAM_BENCH=1 NAM_BENCH_HISTORY_DTCM=$(NAM_TEST_HISTORY) NAM_BENCH_ASM=$(NAM_TEST_ASM) U2_CPU_MHZ=$(NAM_TEST_MHZ)
 
 nam_normal:
-	+$(MAKE) cleans NAM_BENCH=1 U2_CPU_MHZ=240
+	+$(MAKE) cleans NAM_BENCH=0 U2_CPU_MHZ=240
 	+$(MAKE) alls NAM_BENCH=0 U2_CPU_MHZ=240

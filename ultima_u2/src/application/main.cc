@@ -1,3 +1,15 @@
+#if defined(U2_NAM_BENCH) && U2_NAM_BENCH
+#include "appdefs.h"
+#include "nam/nam_bench.h"
+
+// No normal application initialization at either test frequency.
+// Keep the report alive for SWD after the isolated test completes.
+int main(void)
+{
+    u2_nam_bench_run(rcc.sys_clock_freq());
+    for (;;) __asm__ volatile ("nop");
+}
+#else
 #include "tasks/usb_task.h"
 #include "gui.h"
 //#include "display/sh1106.h"
@@ -10,22 +22,11 @@
 #include "tasks/dsp_task.h"
 
 #include "preset.h"
-#if U2_NAM_BENCH
-#include "nam/nam_bench.h"
-#endif
 
 void init(void);
 //----------------------------------------------------------------------------
 int main(void)
 {
-	#if U2_NAM_BENCH
-	u2_nam_bench_run(rcc.sys_clock_freq());
-#if U2_CPU_MHZ == 264
-	// Keep the report readable in SWD. Do not initialize audio/USB/QSPI/RTOS
-	// at this unqualified clock; auxiliary PLL input also changed.
-	for (;;) __asm__ volatile ("nop");
-#endif
-	#endif
 	init();
 
 	memset(&currentPreset, 0, sizeof(currentPreset));
@@ -48,3 +49,4 @@ int main(void)
 
 	return 0;
 }
+#endif
