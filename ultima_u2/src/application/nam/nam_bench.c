@@ -30,6 +30,9 @@
 #ifndef NAM_U2_T8
 #define NAM_U2_T8 0
 #endif
+#ifndef NAM_REAL_MODEL
+#define NAM_REAL_MODEL 0
+#endif
 #define B 16
 #define BLOCKS 3000u
 #define DTCM __attribute__((section(".dtcm_bss.nam"),aligned(32)))
@@ -41,12 +44,14 @@
 static nam_a2lite_weights_t model DTCM;
 static nam_a2lite_t engine DTCM;
 static nam_a2lite_state_t state HISTORY;
+#if !NAM_REAL_MODEL
 static float raw[1871]; /* staging only, regular SRAM */
 #if NAM_U2_FOLD
 /* Fold-only diagnostic, not engine storage. SRAM (192000 bytes), not DTCM. */
 static float folded_output[BLOCKS*B];
 #endif
 volatile u2_nam_bench_report_t g_u2_nam_bench;
+#endif
 #define CYCCNT (*(volatile uint32_t *)0xE0001004u)
 static uint32_t irq_save(void) {
     uint32_t p;
@@ -67,6 +72,9 @@ static int finite32(float v) {
     memcpy(&bits, &v, sizeof(bits));
     return (bits & 0x7f800000u) != 0x7f800000u;
 }
+#if NAM_REAL_MODEL
+#include "nam_real_bench_impl.h"
+#else
 #if NAM_U2_ITCM
 /* Absolute linker symbols; use register-addressed loads/stores because ITCM
  * VMA can be zero (a C null pointer dereference is undefined behavior). */
@@ -228,4 +236,5 @@ void u2_nam_bench_run(uint32_t cpu_hz) {
     r->status=(!r->failed && !r->nonfinite && !r->cycle_overflow &&
         r->checked==sizeof(golden)/sizeof(golden[0]) && r->peak>0.0f)?2u:3u;
 }
-#endif
+#endif /* !NAM_REAL_MODEL */
+#endif /* U2_NAM_BENCH */
