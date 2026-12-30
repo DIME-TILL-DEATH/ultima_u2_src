@@ -24,7 +24,6 @@
 
 //#include "gui/modulemenufactory.h"
 //#include "gui/presetnamemenu.h"
-//#include "gui/metronomemenu.h"
 //#include "gui/irbrowsermenu.h"
 
 //#include "tasks/display_task.h"

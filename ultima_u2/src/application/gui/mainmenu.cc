@@ -4,9 +4,7 @@
 #include "init.h"
 #include "preset.h"
 #include "preset_io.h"
-#include "processing/compressorstage.h"
-
-extern CompressorStage compr;
+#include "tasks/dsp_service_task.h"
 
 namespace
 {
@@ -53,12 +51,7 @@ public:
 		while(!ind_clean1);
 		proc_run = 0;
 		display_task->TunInit();
-		prog_data[compr_on] = 1;
-		if(!fromSwitch)
-		{
-			compr.comp_par(1 | 50 << 8);
-			compr.comp_par(2 | 30 << 8);
-		}
+		dsp_service_task->requestTunerCompressor(fromSwitch);
 		p_vol = 0.0f;
 		tuner_use = 1;
 		// SpectrumBuffsUpdate is inside the proc_run guard. Keep output muted.

@@ -91,7 +91,7 @@ static void applyCompressorValues(TModuleDescriptor& module, const TCabsimConfig
 
 static void applyReverbValues(TModuleDescriptor& module, const TCabsimConfig& config)
 {
-	setParameterValue(module, 0, config.r_vol ? 1 : 0);
+	setParameterValue(module, 0, config.er_on && config.fx_type);
 	setParameterValue(module, 1, config.r_vol);
 	setParameterValue(module, 2, config.r_typ);
 	setParameterValue(module, 3, config.r_time);
@@ -103,11 +103,13 @@ static void applyReverbValues(TModuleDescriptor& module, const TCabsimConfig& co
 	setParameterValue(module, 9, config.r_diff);
 	setParameterValue(module, 10, config.r_pre);
 	setParameterValue(module, 11, config.rev_tail);
+	setParameterValue(module, 12, config.rev_fed);
+	setParameterValue(module, 13, config.rev_nofed);
 }
 
 static void applyDelayValues(TModuleDescriptor& module, const TCabsimConfig& config)
 {
-	setParameterValue(module, 0, config.d_vol ? 1 : 0);
+	setParameterValue(module, 0, config.er_on && !config.fx_type);
 	setParameterValue(module, 1, config.d_vol);
 	setParameterValue(module, 2, config.d_fed);
 	setParameterValue(module, 3, config.d_lp);
@@ -119,10 +121,11 @@ static void applyDelayValues(TModuleDescriptor& module, const TCabsimConfig& con
 	setParameterValue(module, 9, config.d_mod);
 	setParameterValue(module, 10, config.d_ra);
 	setParameterValue(module, 11, config.d_dir);
-	setParameterValue(module, 12, config.d_tim_hi);
-	setParameterValue(module, 13, config.d_tim_lo);
-	setParameterValue(module, 14, config.d_tap_t);
-	setParameterValue(module, 15, config.d_tail);
+	setParameterValue(module, 12, config.d_tap_t);
+	setParameterValue(module, 13, config.d_tail);
+	const int ms = (config.d_tim_hi << 8) | config.d_tim_lo;
+	const auto &time = module.parameter[14];
+	setParameterValue(module, 14, ms < time.min ? time.min : ms > time.max ? time.max : ms);
 }
 
 static void applyPhaserValues(TModuleDescriptor& module, const TCabsimConfig& config)
@@ -153,7 +156,7 @@ static void applyFlangerValues(TModuleDescriptor& module, const TCabsimConfig& c
 
 static void addModule(TPreset& preset, const TModuleDescriptor& module)
 {
-	if (preset.moduleCount >= 16)
+	if (preset.moduleCount >= MAX_PRESET_MODULES)
 	{
 		return;
 	}
@@ -193,7 +196,6 @@ static void addAmp(TPreset& preset, uint8_t moduleId, const TCabsimConfig& confi
 
 	moduleRuntime[moduleId].stage = &amp_stage;
 	moduleRuntime[moduleId].descriptor = &preset.module[moduleId];
-	moduleRuntime[moduleId].dirty = true;
 }
 
 static void addCab(TPreset& preset, uint8_t moduleId, const TCabsimConfig& config)
@@ -219,7 +221,6 @@ static void addNoiseGate(TPreset& preset, uint8_t moduleId, const TCabsimConfig&
 
 	moduleRuntime[moduleId].stage = &gate_pres;
 	moduleRuntime[moduleId].descriptor = &preset.module[moduleId];
-	moduleRuntime[moduleId].dirty = true;
 }
 
 extern CompressorStage compr;
@@ -231,7 +232,6 @@ static void addCompressor(TPreset& preset, uint8_t moduleId, const TCabsimConfig
 
 	moduleRuntime[moduleId].stage = &compr;
 	moduleRuntime[moduleId].descriptor = &preset.module[moduleId];
-	moduleRuntime[moduleId].dirty = true;
 }
 
 static void addReverb(TPreset& preset, uint8_t moduleId, const TCabsimConfig& config)
@@ -257,7 +257,6 @@ static void addPhaser(TPreset& preset, uint8_t moduleId, const TCabsimConfig& co
 
 	moduleRuntime[moduleId].stage = &phaser_stage;
 	moduleRuntime[moduleId].descriptor = &preset.module[moduleId];
-	moduleRuntime[moduleId].dirty = true;
 }
 
 extern FlangerStage flanger_stage;
@@ -269,7 +268,6 @@ static void addFlanger(TPreset& preset, uint8_t moduleId, const TCabsimConfig& c
 
 	moduleRuntime[moduleId].stage = &flanger_stage;
 	moduleRuntime[moduleId].descriptor = &preset.module[moduleId];
-	moduleRuntime[moduleId].dirty = true;
 }
 
 //TPreset makePresetFromCabsimConfig(const TCabsimConfig& config)
@@ -289,7 +287,6 @@ void loadCabsimConfig(TPreset& preset, const TCabsimConfig& config)
 	{
 		moduleRuntime[i].stage = nullptr;
 		moduleRuntime[i].descriptor = nullptr;
-		moduleRuntime[i].dirty = false;
 	}
 
 	addNoiseGate(preset, moduleId++, config);

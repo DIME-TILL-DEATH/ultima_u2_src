@@ -12,7 +12,11 @@ struct TModuleRuntime
 {
     TModuleDescriptor* descriptor;
     AbstractStage* stage;
-    bool dirty = false;
+    uint32_t changedParams = 0;
+    uint32_t preparedParams = 0;
+    uint32_t requestedRevision = 0;
+    uint32_t preparedRevision = 0;
+    uint32_t appliedRevision = 0;
 };
 
 void audioProcessInit();

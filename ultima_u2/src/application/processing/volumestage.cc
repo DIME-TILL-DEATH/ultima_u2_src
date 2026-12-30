@@ -11,7 +11,14 @@ void VolumeStage::process(float* sampleL, float* sampleR)
 	}
 }
 
-void VolumeStage::updateParams(const TModuleDescriptor* module)
+void VolumeStage::prepareParams(const TModuleDescriptor &module, uint32_t)
 {
+	pending.enabled = module.parameter[ENABLED].value;
+	float normalized = module.parameter[LEVEL].value / 127.0f;
+	pending.level = normalized * normalized;
+}
 
+void VolumeStage::applyParams(uint32_t)
+{
+	m_volumeLevel = pending.enabled ? pending.level : 1.0f;
 }

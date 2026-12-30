@@ -41,6 +41,7 @@ public:
 	virtual ~BaseParam() {};
 
 	gui_param_type type() const {return m_type;};
+	const TParamDescriptor* descriptor() const { return m_descriptor; }
 	virtual const char* name();
 
 //	void setValuePtr(uint16_t* valuePtr) {m_descriptor->ptr = valuePtr;};

@@ -40,7 +40,7 @@ GateStage gate_glob;
 CompressorStage compr;
 Expander expan;
 Distor dist;
-PowerAmpStage amp_stage;
+PowerAmpStage amp_stage __attribute__((section(".itcm_data.amp"), aligned(8)));
 PassFilter hpFilt;
 PassFilter lpFilt;
 PhaserStage phaser_stage;

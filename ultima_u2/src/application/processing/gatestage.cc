@@ -11,21 +11,32 @@ GateStage::GateStage()
 	gate = 0.0f;
 
 	state = CLOSED;
-	int presets[3] = { -50, 1, 100 };
-	for(int n = 0; n < 3; n++)
-		gate_par(n | presets[n] << 8);
+	t_level = dB2rap(-50.0f);
+	a_rate = 1000.0f / fs;
+	d_rate = 10.0f / fs;
 }
 
-GateStage::~GateStage()
+GateStage::~GateStage() = default;
+
+void GateStage::prepareParams(const TModuleDescriptor &module, uint32_t mask)
 {
+	const auto *p = module.parameter;
+	if(mask & (1u << ENABLED)) pending.enabled = p[ENABLED].value;
+	if(mask & (1u << THRESHOLD))
+	{
+		int threshold = -((127 - p[THRESHOLD].value) * (70.0f / 127.0f) + 17.0f);
+		pending.threshold = dB2rap(float(threshold));
+	}
+	if(mask & (1u << ATTACK)) pending.attack = 1000.0f / ((p[ATTACK].value * 10 + 1) * fs);
+	if(mask & (1u << DECAY)) pending.decay = 1000.0f / ((p[DECAY].value * 10 + 10) * fs);
 }
 
-void GateStage::updateParams(const TModuleDescriptor* module)
+void GateStage::applyParams(uint32_t)
 {
-	m_enabled = module->parameter[GateStage::ENABLED].value;
-
-	for(uint8_t i = 0; i < 3; i++)
-		gate_par(i | (module->parameter[i+1].value << 8));
+	m_enabled = pending.enabled;
+	t_level = pending.threshold;
+	a_rate = pending.attack;
+	d_rate = pending.decay;
 }
 
 void GateStage::process(float* sampleL, float* sampleR)
@@ -37,27 +48,6 @@ void GateStage::process(float* sampleL, float* sampleR)
 		sampleL[i] *= reductionData[i];
 
 		if(sampleR != nullptr) sampleR[i] *= reductionData[i];
-	}
-}
-
-void GateStage::gate_par(uint32_t val)
-{
-	uint32_t va = val >> 8;
-	val &= 0xff;
-	switch(val & 0xff)
-	{
-	case 0:
-		Pthreshold = -((127 - va) * (70.0f / 127.0f) + 17.0f);
-		t_level = dB2rap((float) Pthreshold);
-		break;
-	case 1:
-		Pattack = va * 10 + 1;
-		a_rate = 1000.0f / ((float) Pattack * fs);
-		break;
-	case 2:
-		Pdecay = va * 10 + 10;
-		d_rate = 1000.0f / ((float) Pdecay * fs);
-		break;
 	}
 }
 

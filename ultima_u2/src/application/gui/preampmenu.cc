@@ -1,4 +1,7 @@
+#include "processing/audio_process.h"
 #include "screens.h"
+#include "preset_io.h"
+#include "processing/powerampstage.h"
 #include "panellistmenu.h"
 #include "filt.h"
 #include "format.h"
@@ -86,9 +89,16 @@ private:
 		else if(selected() == 3) hpFilt.SetHPF(changeFrequency(prog_data[hip], true, increase));
 		else
 		{
-			auto& level = prog_data[presen_vol];
-			if(increase && level < 127) level = enc_speed_inc(level, 127);
-			if(!increase && level) level = enc_speed_dec(level, 0);
+			for(auto &amp : moduleRuntime)
+			{
+				if(!amp.descriptor || amp.descriptor->type != PA_MODULE) continue;
+				auto &level = amp.descriptor->parameter[PowerAmpStage::PRESENCE];
+				if(increase && level.value < level.max) level.value = enc_speed_inc(level.value, level.max);
+				else if(!increase && level.value > level.min) level.value = enc_speed_dec(level.value, level.min);
+				else return;
+				publishModule(amp, PowerAmpStage::PRESENCE);
+				break;
+			}
 		}
 		drawValue(selected(), selected());
 	}

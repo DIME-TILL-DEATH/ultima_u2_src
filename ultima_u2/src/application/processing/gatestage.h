@@ -19,14 +19,21 @@ public:
 	};
 
 	void sense(float* sample);
-	void updateParams(const TModuleDescriptor* module) override;
+	void prepareParams(const TModuleDescriptor &module, uint32_t mask) override;
+	void applyParams(uint32_t mask) override;
 	void process(float* sampleL, float* sampleR) override;
 
 
-	void gate_par(uint32_t val);
+
 
 
 private:
+	struct
+	{
+		bool enabled;
+		float threshold, attack, decay;
+	} pending{};
+
 
 	typedef enum{
 		CLOSED = 1,
@@ -44,15 +51,6 @@ private:
 	float d_rate;
 	float env;
 	float gate;
-
-	int Pthreshold;		// attack time  (ms)
-	int Pattack;			// release time (ms)
-	int Ohold;
-	int Pdecay;
-	int Prange;
-	int Plpf;
-	int Phpf;
-	int Phold;
 
 	float reductionData[audioBlockSize];
 

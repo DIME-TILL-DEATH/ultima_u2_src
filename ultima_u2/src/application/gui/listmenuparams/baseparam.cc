@@ -9,6 +9,7 @@ BaseParam::BaseParam(gui_param_type paramType, TParamDescriptor* paramDescriptor
 {
 	m_type = paramType;
 	m_descriptor = paramDescriptor;
+	if(m_descriptor) setBounds(m_descriptor->min, m_descriptor->max);
 }
 
 void BaseParam::setDisplayPosition(uint8_t xCoord)

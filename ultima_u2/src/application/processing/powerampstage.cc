@@ -8,49 +8,12 @@ PowerAmpStage::PowerAmpStage()
 	m_master = 1.0f;
 	m_level = 0.01f;
 	m_type = 0;
-	for(uint8_t i = 0; i < num_tab_amp; ++i)
-		m_coefAmp[i] = 0.0f;
 	for(uint8_t i = 0; i < num_tab_amp + AbstractStage::audioBlockSize - 1; ++i)
 		m_stateAmp[i] = 0.0f;
-	arm_fir_init_f32(&m_ampInst, num_tab_amp, m_coefAmp, m_stateAmp, AbstractStage::audioBlockSize);
+	arm_fir_init_f32(&m_ampInst, num_tab_amp, m_coefAmp[activeBank], m_stateAmp, AbstractStage::audioBlockSize);
 	arm_biquad_cascade_df1_init_f32(&m_presenceInst, presence_stage, m_coeffPresen, m_stagePresen);
 
-	setType(m_type);
-}
-
-void PowerAmpStage::setType(uint8_t type)
-{
-	m_type = type;
-	for(int i = 0; i < num_tab_amp; ++i)
-		m_coefAmp[i] = 0.0f;
-
-	switch(type)
-	{
-		case 0:
-			m_coefAmp[num_tab_amp - 1] = 1.0f;
-			for(int i = 0; i < num_tab_amp - 1; ++i)
-				m_coefAmp[i] = 0.0f;
-			break;
-		case 1: for(int i = 0; i < num_tab_amp; ++i) m_coefAmp[num_tab_amp - 1 - i] = PP_6L6[i]; break;
-		case 2: for(int i = 0; i < num_tab_amp; ++i) m_coefAmp[num_tab_amp - 1 - i] = PP_EL34[i]; break;
-		case 3: for(int i = 0; i < num_tab_amp; ++i) m_coefAmp[num_tab_amp - 1 - i] = SE_6L6[i]; break;
-		case 4: for(int i = 0; i < num_tab_amp; ++i) m_coefAmp[num_tab_amp - 1 - i] = SE_EL34[i]; break;
-		case 5: for(int i = 0; i < num_tab_amp; ++i) m_coefAmp[num_tab_amp - 1 - i] = tc_1[i]; break;
-		case 6: for(int i = 0; i < num_tab_amp; ++i) m_coefAmp[num_tab_amp - 1 - i] = fender[i]; break;
-		case 7: for(int i = 0; i < num_tab_amp; ++i) m_coefAmp[num_tab_amp - 1 - i] = jcm800[i]; break;
-		case 8: for(int i = 0; i < num_tab_amp; ++i) m_coefAmp[num_tab_amp - 1 - i] = lc50[i]; break;
-		case 9: for(int i = 0; i < num_tab_amp; ++i) m_coefAmp[num_tab_amp - 1 - i] = mes_vint[i]; break;
-		case 10: for(int i = 0; i < num_tab_amp; ++i) m_coefAmp[num_tab_amp - 1 - i] = mes_mod[i]; break;
-		case 11: for(int i = 0; i < num_tab_amp; ++i) m_coefAmp[num_tab_amp - 1 - i] = Pr0_Re0_5150[i]; break;
-		case 12: for(int i = 0; i < num_tab_amp; ++i) m_coefAmp[num_tab_amp - 1 - i] = Pr5_Re5_5150[i]; break;
-		case 13: for(int i = 0; i < num_tab_amp; ++i) m_coefAmp[num_tab_amp - 1 - i] = Pr8_Re7_5150[i]; break;
-		case 14: for(int i = 0; i < num_tab_amp; ++i) m_coefAmp[num_tab_amp - 1 - i] = Pr9_Re8_5150[i]; break;
-		default:
-			m_coefAmp[num_tab_amp - 1] = 1.0f;
-			break;
-	}
-
-	arm_fir_init_f32(&m_ampInst, num_tab_amp, m_coefAmp, m_stateAmp, AbstractStage::audioBlockSize);
+	m_coefAmp[activeBank][num_tab_amp - 1] = 1.0f;
 }
 
 void PowerAmpStage::process(float* sampleL, float* sampleR)
@@ -77,16 +40,38 @@ void PowerAmpStage::process(float* sampleL, float* sampleR)
 	}
 }
 
-void PowerAmpStage::updateParams(const TModuleDescriptor* module)
+void PowerAmpStage::prepareParams(const TModuleDescriptor &module, uint32_t mask)
 {
-	if(module == nullptr) return;
+	const auto *p = module.parameter;
+	if(mask & (1u << ENABLED)) pending.enabled = p[ENABLED].value;
+	if(mask & (1u << MASTER)) pending.master = powf(p[MASTER].value, 2.0f) * (20.0f / powf(127.0f, 2.0f)) + 1.0f;
+	if(mask & (1u << LEVEL)) pending.level = powf(p[LEVEL].value, 4.0f) * (0.99f / powf(127.0f, 4.0f)) + 0.01f;
+	if(mask & (1u << PRESENCE)) set_shelf(p[PRESENCE].value * (31.0f / 127.0f), pending.shelf);
+	if(!(mask & (1u << TYPE))) return;
 
-	m_enabled = module->parameter[PowerAmpStage::ENABLED].value;
-	m_master = powf(module->parameter[PowerAmpStage::MASTER].value, 2.0f) * (20.0f / powf(127.0f, 2.0f)) + 1.0f;
-	m_level = powf(module->parameter[PowerAmpStage::LEVEL].value, 4.0f) * (0.99f / powf(127.0f, 4.0f)) + 0.01f;
+	static const float *const models[] = {
+		nullptr, PP_6L6, PP_EL34, SE_6L6, SE_EL34, tc_1, fender, jcm800,
+		lc50, mes_vint, mes_mod, Pr0_Re0_5150, Pr5_Re5_5150, Pr8_Re7_5150, Pr9_Re8_5150
+	};
+	unsigned type = p[TYPE].value;
+	pending.type = type < sizeof(models) / sizeof(*models) ? type : 0;
+	const float *source = models[pending.type];
+	for(unsigned i = 0; i < num_tab_amp; ++i)
+		m_coefAmp[activeBank ^ 1][num_tab_amp - 1 - i] = source ? source[i] : float(i == 0);
+}
 
-	setType(module->parameter[PowerAmpStage::TYPE].value);
-	set_shelf(module->parameter[PowerAmpStage::PRESENCE].value * (31.0f / 127.0f), m_coeffPresen);
+void PowerAmpStage::applyParams(uint32_t mask)
+{
+	m_enabled = pending.enabled;
+	m_master = pending.master;
+	m_level = pending.level;
+	if(mask & (1u << PRESENCE)) memcpy(m_coeffPresen, pending.shelf, sizeof(m_coeffPresen));
+	if(mask & (1u << TYPE))
+	{
+		m_type = pending.type;
+		activeBank ^= 1;
+		arm_fir_init_f32(&m_ampInst, num_tab_amp, m_coefAmp[activeBank], m_stateAmp, audioBlockSize);
+	}
 }
 
 float PowerAmpStage::soft_clip_amp(float in)

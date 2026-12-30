@@ -2,33 +2,43 @@
 #include "modulemenu.h"
 
 #include "listmenuparams/baseparam.h"
-#include "listmenuparams/stringlistparam.h"
+
 
 ModuleMenu::ModuleMenu(AbstractMenu* parent, gui_menu_type menuType, TModuleRuntime* module)
-	: ParamListMenu(parent, menuType){
-	m_module = module;}
+	: ParamListMenu(parent, menuType)
+{
+	m_module = module;
+}
+
+namespace
+{
+template<class Edit>
+void editParameter(TModuleRuntime &runtime, const BaseParam &row, Edit edit)
+{
+	const auto *param = row.descriptor();
+	const auto before = param ? param->value : 0;
+	edit();
+	if(!param || param->value == before) return;
+
+	// Submenus and reordered rows need not match descriptor indices.
+	const auto &module = *runtime.descriptor;
+	for(uint8_t i = 0; i < module.parameterCount; ++i)
+	{
+		if(&module.parameter[i] != param) continue;
+		publishModule(runtime, i);
+		return;
+	}
+}
+}
 
 void ModuleMenu::encoderPressed()
 {
-	ParamListMenu::encoderPressed();
-//	m_module->dirty = true;
-	publishModule(*m_module, m_currentParamNum);
-
-	// TODO consoleEvent for expression, fsw and gui: console_task_>write("event fxset m%d p%d v%d", m_module->moduleId,
-	//m_currentParamNum, m_module->parameter[m_currentParamNum].value);
-	//console_task->paramChanged(moduleId, paramId);
+	editParameter(*m_module, *m_paramsList[m_currentParamNum],
+		[this] { ParamListMenu::encoderPressed(); });
 }
 
-void ModuleMenu::encoderClockwise()
+void ModuleMenu::adjust(bool increase)
 {
-	ParamListMenu::encoderClockwise();
-//	m_module->dirty = true;
-	if(m_encoderKnobSelected) publishModule(*m_module, m_currentParamNum);
-}
-
-void ModuleMenu::encoderCounterClockwise()
-{
-	ParamListMenu::encoderCounterClockwise();
-//	m_module->dirty = true;
-	if(m_encoderKnobSelected) publishModule(*m_module, m_currentParamNum);
+	editParameter(*m_module, *m_paramsList[m_currentParamNum],
+		[this, increase] { ParamListMenu::adjust(increase); });
 }

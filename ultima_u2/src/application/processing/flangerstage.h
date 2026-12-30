@@ -22,9 +22,17 @@ public:
 	};
 
 	void process(float* sampleL, float* sampleR) override;
-	void updateParams(const TModuleDescriptor* module) override;
+	void prepareParams(const TModuleDescriptor &module, uint32_t mask) override;
+	void applyParams(uint32_t mask) override;
 
 private:
+	struct
+	{
+		bool enabled;
+		float mix, rate, width, delay, feedback, hpf;
+		uint8_t type;
+	} pending{};
+
 	static float s_buffer[2048];
 
 	float m_mix{0.5f};

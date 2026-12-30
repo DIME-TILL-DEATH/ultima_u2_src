@@ -11,9 +11,8 @@ public:
 	ModuleMenu(AbstractMenu* parent, gui_menu_type menuType, TModuleRuntime* module);
 
 	void encoderPressed() override;
-	void encoderClockwise() override;
-	void encoderCounterClockwise() override;
 private:
+	void adjust(bool increase) override;
 
 	TModuleRuntime* m_module;
 };

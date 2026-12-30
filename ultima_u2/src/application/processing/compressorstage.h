@@ -20,16 +20,21 @@ public:
 		DECAY
 	};
 
-	void comp_par(uint32_t val);
-
 	void process(float* sampleL, float* sampleR) override;
-	void updateParams(const TModuleDescriptor *module) override;
+	void prepareParams(const TModuleDescriptor &module, uint32_t mask) override;
+	void applyParams(uint32_t mask) override;
 
 private:
+	struct
+	{
+		bool enabled;
+		float threshold, ratio, output, attack, release;
+	} pending{};
+
 	Envelope m_envelope;
-	float m_thres_db, makeup, m_ratio_lin, m_outlevel, m_keydB, m_coef_at, m_coef_rel;
+	float m_thres_db, m_outlevel, m_keydB, m_coef_at, m_coef_rel;
 	float m_ratio = 1.0f;
-	int m_toutput;
+
 };
 
 #endif /* _COMPRESSOR_H_ */

@@ -1,6 +1,6 @@
 #include "module.h"
 
-static void setParam(TModuleDescriptor &module, uint8_t index, const char *name, uint16_t min, uint16_t max)
+static void setParam(TModuleDescriptor &module, uint8_t index, const char *name, int16_t min, int16_t max)
 {
 	module.parameter[index].value = 0;
 	module.parameter[index].min = min;
@@ -8,10 +8,9 @@ static void setParam(TModuleDescriptor &module, uint8_t index, const char *name,
 	module.parameter[index].name = name;
 }
 
-static void addParam(TModuleDescriptor &module, const char *name, uint16_t min = 0, uint16_t max = 127)
+static void addParam(TModuleDescriptor &module, const char *name, int16_t min = 0, int16_t max = 127)
 {
-	// module.parameter array was expanded to 32 entries in preset.h
-	if(module.parameterCount >= 32)
+	if(module.parameterCount >= MAX_MODULE_PARAMS)
 	{
 		return;
 	}
@@ -102,8 +101,8 @@ TModuleDescriptor makeCabModule(uint8_t moduleId, uint8_t instanceId, TModuleCha
 	TModuleDescriptor module = makeEmptyModule(IR_MODULE, channel, moduleId, instanceId);
 	initModuleParameters(module);
 	addParam(module, "on", 0, 1);
-	addParam(module, "ir", 0, 127);
-	addParam(module, "mix", 0, 127);
+	addParam(module, "mix", 0, 126);
+	addParam(module, "volume", 0, 127);
 	return module;
 }
 
@@ -162,12 +161,14 @@ TModuleDescriptor makeReverbModule(uint8_t moduleId, uint8_t instanceId, TModule
 	addParam(module, "time", 0, 127);
 	addParam(module, "size", 0, 127);
 	addParam(module, "damping", 0, 127);
-	addParam(module, "hpf", 0, 127);
 	addParam(module, "lpf", 0, 127);
+	addParam(module, "hpf", 0, 127);
 	addParam(module, "detune", 0, 127);
 	addParam(module, "diffusion", 0, 127);
 	addParam(module, "predelay", 0, 127);
-	addParam(module, "tail", 0, 127);
+	addParam(module, "tail", 0, 1);
+	addParam(module, "PreFDB", 0, 127);
+	addParam(module, "NoPrDL", 0, 127);
 	return module;
 }
 
@@ -180,15 +181,16 @@ TModuleDescriptor makeDelayModule(uint8_t moduleId, uint8_t instanceId, TModuleC
 	addParam(module, "feedback", 0, 127);
 	addParam(module, "lpf", 0, 127);
 	addParam(module, "hpf", 0, 127);
-	addParam(module, "pan1", 0, 127);
+	addParam(module, "pan1", 0, 126);
 	addParam(module, "volume2", 0, 127);
-	addParam(module, "pan2", 0, 127);
+	addParam(module, "pan2", 0, 126);
 	addParam(module, "offset", 0, 127);
 	addParam(module, "modulation", 0, 127);
 	addParam(module, "rate", 0, 127);
 	addParam(module, "direction", 0, 1);
 	addParam(module, "tap", 0, 5);
-	addParam(module, "tail", 0, 127);
+	addParam(module, "tail", 0, 1);
+	addParam(module, "time", 10, 2730);
 	return module;
 }
 
@@ -268,8 +270,10 @@ TModuleDescriptor makeMetronomeModule(uint8_t moduleId, uint8_t instanceId, TMod
 {
 	TModuleDescriptor module = makeEmptyModule(METRONOME_MODULE, channel, moduleId, instanceId);
 	initModuleParameters(module);
-	addParam(module, "on", 0, 1);
-	addParam(module, "tempo", 20, 240);
-	addParam(module, "volume", 0, 127);
+	addParam(module, "Metronome", 0, 1);
+	addParam(module, "Tempo", 20, 240);
+	addParam(module, "Volume", 0, 127);
+	module.parameter[1].value = 120;
+	module.parameter[2].value = 64;
 	return module;
 }

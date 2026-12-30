@@ -22,6 +22,7 @@
 #include "distor.h"
 #include "fs_browser.h"
 #include "preset_io.h"
+#include "tasks/dsp_service_task.h"
 
 extern Distor dist;
 extern PassFilter hpFilt;
@@ -283,7 +284,9 @@ void load()
 	// Bind descriptors after applying defaults, keeping runtime pointers stable.
 	TCabsimConfig config;
 	memcpy(&config, prog_data, sizeof(config));
+	dsp_service_task->invalidatePreset();
 	loadCabsimConfig(currentPreset, config);
+	dsp_service_task->preparePreset();
 	memcpy(currentPreset.name, header, 15);
 	memcpy(currentPreset.author, header + 15, 15);
 	param_set();
@@ -393,7 +396,7 @@ void syncGlobalGate()
 	if(!globalGateRuntime.descriptor) return;
 	for(unsigned i = 0; i < sizeof(gateBytes); ++i)
 		globalGateRuntime.descriptor->parameter[i].value = *globalGateBytes[i];
-	globalGateRuntime.dirty = true;
+	dsp_service_task->request(globalGateRuntime, AbstractStage::fullRefresh);
 }
 
 void publishModule(TModuleRuntime& module, uint8_t parameter)
@@ -404,7 +407,7 @@ void publishModule(TModuleRuntime& module, uint8_t parameter)
 	uint8_t value = descriptor.parameter[parameter].value;
 	if(&module == &globalGateRuntime) *globalGateBytes[parameter] = value;
 	else if(auto bytes = presetBytes(descriptor.type)) prog_data[bytes[parameter]] = value;
-	module.dirty = true;
+	dsp_service_task->request(module, 1u << parameter);
 }
 
 void syncSwitches()
@@ -418,6 +421,6 @@ void syncSwitches()
 		auto& value = runtime.descriptor->parameter[0].value;
 		if(value == enabled) continue;
 		value = enabled;
-		runtime.dirty = true;
+		dsp_service_task->request(runtime, 1u);
 	}
 }

@@ -64,19 +64,27 @@ void PhaserStage::process(float* sampleL, float* sampleR)
 	}
 }
 
-void PhaserStage::updateParams(const TModuleDescriptor* module)
+void PhaserStage::prepareParams(const TModuleDescriptor &module, uint32_t mask)
 {
-	if(module == nullptr) return;
+	if(mask & (1u << ENABLED)) pending.enabled = module.parameter[ENABLED].value != 0;
+	if(mask & (1u << MIX)) pending.mix = module.parameter[MIX].value * (1.0f / 127.0f);
+	if(mask & (1u << RATE)) pending.rate = powf(module.parameter[RATE].value, 2.0f) * (0.0001f / powf(127.0f, 2.0f));
+	if(mask & (1u << CENTER)) pending.center = fast_powf((127.0f - module.parameter[CENTER].value), 0.1f) * (0.99f / fast_powf(127.0f, 0.1f));
+	if(mask & (1u << WIDTH)) pending.width = module.parameter[WIDTH].value * (1.0f / 127.0f);
+	if(mask & (1u << FEEDBACK)) pending.feedback = sqrt_f32_main(module.parameter[FEEDBACK].value) * (0.9f / sqrt_f32_main(127.0f));
+	static constexpr uint8_t stages[] = {3, 5, 7};
+	if(mask & (1u << STAGES)) pending.stages = stages[unsigned(module.parameter[STAGES].value) % 3];
+	if(mask & (1u << HPF)) pending.hpf = module.parameter[HPF].value * (980.0f / 127.0f) + 20.0f;
+}
 
-	m_enabled = module->parameter[ENABLED].value != 0;
-	m_mix = module->parameter[MIX].value * (1.0f / 127.0f);
-	m_rate = powf(module->parameter[RATE].value, 2.0f) * (0.0001f / powf(127.0f, 2.0f));
-	m_center = fast_powf((127.0f - module->parameter[CENTER].value), 0.1f) * (0.99f / fast_powf(127.0f, 0.1f));
-	m_width = module->parameter[WIDTH].value * (1.0f / 127.0f);
-	m_feedback = sqrt_f32_main(module->parameter[FEEDBACK].value) * (0.9f / sqrt_f32_main(127.0f));
-
-	const uint8_t phas_stag_type[3] = { 3, 5, 7 };
-	m_stages = phas_stag_type[module->parameter[STAGES].value];
-
-	m_hpf = module->parameter[HPF].value * (980.0f / 127.0f) + 20.0f;
+void PhaserStage::applyParams(uint32_t mask)
+{
+	m_enabled = pending.enabled;
+	m_mix = pending.mix;
+	m_rate = pending.rate;
+	m_center = pending.center;
+	m_width = pending.width;
+	m_feedback = pending.feedback;
+	m_stages = pending.stages;
+	m_hpf = pending.hpf;
 }
