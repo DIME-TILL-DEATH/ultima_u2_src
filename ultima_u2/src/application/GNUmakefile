@@ -31,3 +31,6 @@ CUSTOM_RM_FILES=$(OUT_DIR)/image.*
 
 
 
+
+# Frozen Cortex-M7 NAM FP32 engine, measured at -O2.
+nam/nam_a2lite.o: CFLAGS += -O2
