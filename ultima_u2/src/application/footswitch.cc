@@ -6,7 +6,8 @@
 #include "processing/tone_stages.h"
 #include "footswitch.h"
 
-#include "gui.h"
+#include "adc.h"
+#include "u2_system.h"
 #include "init.h"
 
 #include "processing/effects.h"
@@ -120,14 +121,6 @@ bool setAssignment(unsigned row, unsigned owner, unsigned first, unsigned second
 	return true;
 }
 
-bool setExpression(unsigned row, unsigned first, unsigned second)
-{
-	if(row >= expressionCount || first > 127 || second > 127) return false;
-	currentPreset.expression[row][0] = first;
-	currentPreset.expression[row][1] = second;
-	return true;
-}
-
 namespace
 {
 void selectValue(const Assignment &item, int value)
@@ -208,18 +201,35 @@ bool controll_run(uint8_t selector, uint8_t pressed)
 	return tuner;
 }
 
+namespace
+{
+void applyPedalTarget(unsigned row, bool enabled, unsigned position)
+{
+	const auto target = pedalTargets[row];
+	const auto *pair = currentPreset.expression[row];
+	if(enabled && (pair[0] || pair[1]))
+	{
+		if(position > 127) position = 127;
+		const int value = (pair[0] * (127 - position) + pair[1] * position + 63) / 127;
+		modulateParameter(target.type, target.field, value, ParamSource::Expression);
+	}
+	else releaseParameter(target.type, target.field, ParamSource::Expression);
+}
+}
+
+bool setExpression(unsigned row, unsigned first, unsigned second)
+{
+	if(row >= expressionCount || first > 127 || second > 127) return false;
+	if(currentPreset.expression[row][0] == first && currentPreset.expression[row][1] == second) return true;
+	currentPreset.expression[row][0] = first;
+	currentPreset.expression[row][1] = second;
+	// Re-evaluate only this binding. Other rows may be owned by a footswitch.
+	applyPedalTarget(row, systemState.pedalAvailable(), adc_get_val());
+	return true;
+}
+
 void applyExpression(bool enabled, unsigned position)
 {
-	if(position > 127) position = 127;
-	for(unsigned i = 0; i < sizeof(pedalTargets)/sizeof(*pedalTargets); ++i)
-	{
-		auto target = pedalTargets[i];
-		const auto *pair = currentPreset.expression[i];
-		if(enabled && (pair[0] || pair[1]))
-		{
-			const int value = (pair[0] * (127 - position) + pair[1] * position + 63) / 127;
-			modulateParameter(target.type, target.field, value, ParamSource::Expression);
-		}
-		else releaseParameter(target.type, target.field, ParamSource::Expression);
-	}
+	for(unsigned row = 0; row < expressionCount; ++row)
+		applyPedalTarget(row, enabled, position);
 }

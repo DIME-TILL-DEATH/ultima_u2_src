@@ -1,7 +1,6 @@
 #include "gui.h"
 #include "gui/mainmenu.h"
 #include "adc.h"
-#include "tasks/dsp_service_task.h"
 #include "gui/screens.h"
 #include "init.h"
 #include "u2_system.h"

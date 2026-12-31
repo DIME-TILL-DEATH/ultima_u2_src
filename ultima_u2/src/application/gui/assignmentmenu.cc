@@ -1,6 +1,4 @@
-#include "u2_system.h"
 #include "footswitch.h"
-#include "adc.h"
 #include "processing/effects.h"
 #include "processing/audio_process.h"
 #include "preset_io.h"
@@ -37,7 +35,6 @@ public:
 	void encoderPressed() override
 	{
 		column = (column + 1) % 3;
-		if(!column) finished();
 		drawRow(cursor);
 		restartBlinking(1);
 		task();
@@ -53,7 +50,6 @@ protected:
 	virtual const uint8_t* values(uint8_t index) const = 0;
 	virtual void drawHeader() = 0;
 	virtual void changed(unsigned first, unsigned second) = 0;
-	virtual void finished() {}
 	virtual const char* choice(uint8_t index) const { return nullptr; }
 	uint8_t cursor = 0;
 
@@ -119,11 +115,6 @@ private:
 
 	const uint8_t* values(uint8_t index) const override { return currentPreset.expression[index]; }
 	void changed(unsigned a, unsigned b) override { setExpression(cursor, a, b); }
-
-	void finished() override
-	{
-		applyExpression(systemState.pedalAvailable(), adc_get_val());
-	}
 };
 
 class FootswitchMenu final : public AssignmentMenu

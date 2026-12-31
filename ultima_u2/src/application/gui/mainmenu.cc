@@ -6,7 +6,6 @@
 #include "init.h"
 #include "preset.h"
 #include "preset_io.h"
-#include "tasks/dsp_service_task.h"
 
 namespace
 {

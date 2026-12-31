@@ -283,6 +283,16 @@ int main()
 	assert(valueOf(sel_ng) == 3);
 	run("se++++++++++++++p+p+");
 	assert(valueOf(ex_cln_lo) == 1);
+	for(auto finish : {"e", "ppe"})
+	{
+		run(std::string("se++++++++++++++p+p+") + finish);
+		const auto &pre = *presetRuntime(PR_MODULE);
+		assert(pre.expressionMask == (1u << PreampStage::CleanVolume));
+		assert(pre.modulation[PreampStage::CleanVolume] == 1);
+		assert(pre.appliedRevision == pre.requestedRevision);
+	}
+	run("se++++++++++++++p+p+-e");
+	assert(!presetRuntime(PR_MODULE)->expressionMask);
 	run("se+++++++++++++++pp+pep");
 	assert(currentPreset.name[0] == 'a');
 	run("se+++++++++++u");
