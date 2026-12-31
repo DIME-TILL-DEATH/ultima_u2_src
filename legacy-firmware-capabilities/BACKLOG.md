@@ -51,7 +51,7 @@
 6. [x] Stereo Delay/Reverb: G09–G12, G20 — [STEREO_DELAY.md](STEREO_DELAY.md), [STEREO_REVERB.md](STEREO_REVERB.md), [reference/spatial](reference/spatial/README.md); статическое исследование, аппаратная верификация и окончательная политика mix/freeze позднее.
 7. [x] Pitch1: G14; Octaver: G17 — [PITCH_AND_OCTAVE.md](PITCH_AND_OCTAVE.md), [reference/pitch](reference/pitch/README.md); статический аудит, новая разработка и тестирование в будущем.
    - [x] Поперечный аудит хранения пресетов всех архивных проектов (Mixer1/Conv1 только имена/формат, без возврата функций): [LEGACY_PRESET_STORAGE.md](LEGACY_PRESET_STORAGE.md).
-8. [ ] Итоговые профили, формат, совместимость PangaeaApps, ресурсы каждого профиля, критерии тестов и порядок будущей реализации.
+8. [ ] Итоговые конфигурации, слоты обработки/данных и формат новой записи максимально унифицировать с CP100FX. Папки и выбор свежего .ult утверждены, детали в [LEGACY_PRESET_STORAGE.md](LEGACY_PRESET_STORAGE.md). Совместимость PangaeaApps, ресурсы каждой конфигурации, критерии тестов и порядок реализации — открыто.
 
 ## Шаблон спецификации
 ID, назначение, точные исторические пути/строки, подтверждение исполняемого DSP; topology и state machine; параметры raw / display / physical units / default / range / step / mapping; bypass, контроллеры, latency, reset, tails; зависимости и границы DSP-модуля; политика повторного использования или самостоятельной реализации; storage и версия схемы; интеграция в профиль, RAM/CPU/Flash; критерии приёмки. Не писать реализацию на этапе документации. Если факт не установлен, обозначить это явно.
