@@ -138,3 +138,33 @@ Open preset folder
 
 ## 8. Уточнение IR copy vs reference
 В зафиксированной IR CabSim/FX функция write_impulse (fs_browser.h:99–157) при load_i!=0 строит путь browser.buf + browser.fno.fname, f_open FA_READ, f_read, f_close; удаляет первый WAV назначения, открывает destination/name с FA_CREATE_ALWAYS|FA_WRITE и f_write. При load_i==0 копирует WAV из исходной папки пресета. В GUI browser_init и browser_menu (gui.cc:891–914,2153–2228) wav_read подгружает IR для preview; подтверждение выставляет load_i=1, а prog_write (1463–1469) выполняет запись .ult и физическую копию WAV. При загрузке check_wave (fs_browser.cc:232–247) находит WAV в папке, а не по постоянной ссылке на /Impulses. Это уже подтверждённая историческая семантика. Предлагается сохранить self-contained папку с физическими копиями выбранных IR и явными именами в .ult; не утверждено отдельным решением, уточнить с владельцем при унификации с CP100FX. Политика удаления/замены общего WAV должна учитывать все .ult в папке, а не удалять первый найденный. См. IR_BROWSER.md.
+
+## 9. Уточнение запуска пустого устройства и timestamp (повторная проверка ZIP)
+Решение владельца: механизм копирования/ссылок на IR оценивать после сверки доступного пользовательского Flash-хранилища U-2; самодостаточная копия пока не утверждена. При равной дате .ult — первый по имени (рабочий вариант) либо внутренний приоритет типов firmware (таблица приоритета TBD).
+
+В каждом активном архивном проекте fs_browser_task_t::code() вызывает start(), start() вызывает fscheck(). При неуспешном f_mount выполняется f_mkfs("", FM_ANY, 0, buf, FF_MAX_SS), повторный mount; затем /system.ult, цикл i=1..FS_PRESETS_COUNT=49, существующая папка или mkdir, открытие собственного .ult FA_OPEN_ALWAYS (Pitch1/Conv1 исключение: f_open в fscheck закомментирован, но check_preset создаёт его). Затем gui_task_t::code() вызывает preset_check() → check_preset(), читает каждую запись; if(!read(...)) пишет default. Это происходит без пользовательского Save. При MSC stop (msc.cc:35–45; PrePost +1) fs_browser_task->start(), gui_task->preset_check(), prog_ch(): после USB форматирования или удаления файлов на ПК и возврата в normal GUI снова заполняются отсутствующие/пустые записи своего семейства. Не все mount failures являются пустым устройством; этот исторический autoformat не переносить автоматически.
+
+| Family | fscheck / check_preset (fs_browser.cc) | GUI preset_check call (gui.cc) | file |
+|---|---|---:|---|
+| BassMix | 59–144 / 248–271 | 1264 | preset_bass.ult |
+| Modulation | 59–144 / 248–271 | 521 | preset_mod.ult |
+| PrePost | 59–146 / 250–273 | 1205 | preset_pre.ult |
+| StereoCab | 61+ / 262–285 | 606 | preset_cabS.ult |
+| Delay | 61+ / 262–285 | 247 | preset_del.ult |
+| Reverb | 61+ / 262–285 | 259 | preset_rev.ult |
+| Pitch1 | 43+ / 229–254 | 236 | preset_pitch.ult |
+| Mixer1 (storage only) | 61+ / 262–285 | 273 | mixer1.ult |
+| Conv1 (storage only) | 43+ / 229–254 | 230 | preset_pitch.ult |
+| current pinned snapshot | 59–144 / 248–270 | 1532 | preset_cab.ult |
+| Oct1 | no active fs_browser.cc/gui.cc found | — | none confirmed |
+
+All 10 archived src/include/ffconf.h:242–245 and pinned snapshot same path/lines:
+```c
+#define FF_FS_NORTC     1
+#define FF_NORTC_MON    1
+#define FF_NORTC_MDAY   1
+#define FF_NORTC_YEAR   2018
+``
+FatFs with no RTC assigns fixed 2018-01-01 for writes (normally 00:00); files from host USB MSC can have real host timestamps. Thus same date frequent, not just FAT 2-second granularity. Even a newer date may correspond to auto-created default, not user edit. Sequential firmware installs preserving FAT can accumulate 8 unique included preset file names per directory (including base and Pitch1), 9 including Mixer1; Conv1 collides with Pitch1, Oct1 no proven format. Older firmware default creation does not generally overwrite nonempty files of same/other family. Actual device disk contents and flash update persistence not verified.
+
+Opening: newest .ult by date (owner decision), ties lexicographic first filename as working option or explicit family priority (not yet chosen). Define case-insensitive stable ordering for FAT if using name; unknown/excluded files and corrupted latest record need explicit policy. Filename order would put preset_bass before preset_cab if all equal; consider CabSim priority but do not assume owner approved. For legacy distinguish default records where evidence supports it (Delay/Reverb using_pres at offset74, other families no universal flag; comparing factory bytes only heuristic, reserved bytes and legitimate default saves ambiguous). Proposal: avoid automatically preferring unmodified factory records if a reliably user-saved record exists; do not silently adopt heuristic without approval. Cannot recover actual chronological order of equal timestamps. New scheme: update date/order only on actual save, not open or initialization, consider persisted monotonic save revision or explicit active marker after CP100FX alignment; not yet agreed. New empty folder should remain without .ult until first explicit save (proposed to preserve owner's open contract), use RAM defaults. No runtime changes.
