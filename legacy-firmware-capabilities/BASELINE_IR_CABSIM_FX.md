@@ -1,6 +1,6 @@
-# Паспорт актуального IR CabSim/FX — этап 2 (в работе)
+# Паспорт актуального IR CabSim/FX — исторический snapshot базы (справочно)
 
-Источник: закреплённый commit из README. Исходники C: ultima_u2/src/application. Уровень доказательств — статическая проверка, без сборки и аппаратных тестов.
+Источник: закреплённый commit из README. Исходники C: ultima_u2/src/application. Уровень доказательств — статическая проверка, без сборки и аппаратных тестов. По уточнению владельца дальнейшие исследования ошибок современной реализации не входят в эту ветку; данный snapshot оставлен только для сравнения возможностей. Рефакторинг ведётся отдельно.
 
 ## Версия, тракт, ресурсы
 - [src/options.mk L5](https://github.com/DIME-TILL-DEATH/ultima_u2_src/blob/d5828215fdbca7ad89335309e34c4568112802b3/ultima_u2/src/options.mk#L5): FIRMWARE_VER=2.00.00, определение передаётся через APP_DEFS, строка IR CabSim/FX в gui.cc:1538–1546.
@@ -33,19 +33,11 @@ Raw input domain of transforms is not automatically a confirmed UI range; need s
 ## Persistence and IR
 - FS_PRESETS_COUNT=49 (platform_config.h:130). fs_browser.cc:90–125 creates /system.ult and numbered preset directories; /%2/preset_cab.ult. check_preset:248–270 initializes missing data with two 15-byte names + 226 bytes defaults.
 - gui.cc:1411–1469: fade-out → stop proc_run → request clean → read 256 bytes → split names and params → load IR → conditional Phaser/Flanger defaults if 4 values zero → param_set → clear audio buffers → reset footswitch states → proc_run → controllers. Save writes 15+15+226 and impulse separately. No version header in observed file layout.
-- **B-ABI-01:** pdCount=236, 235 named entries (index 33 gap). Raw indices 226–235 are outside the 226-byte saved payload. Specifically sel_lid_mid, sel_lid_hig, Preampgain, Preampgain_, Cranch_gain, Cranch_gain_, sel_cl_gain, sel_cr_gain, Tu, sel_tu. Save/read path does not serialize those as parameters. Since read uses prog_data itself as scratch and only shifts 226 bytes, trailing RAM can contain file bytes at different offsets. This is a statically confirmed boundary mismatch, not a measured failure on hardware. Test roundtrip for all these controls before planning migration. Do not repair now. See full map.
 - gui.cc:781–888: RIFF/WAVE PCM mono 48000 Hz 24-bit, fmt chunk size 16/18; reads 3072 bytes for FIR 1024, reverses coefficient order. No/invalid WAV yields impulse_flag=0 and identity coefficients. fs_browser.cc:198–223 truncate_wave opens read/write, zero-pads short reads and truncates at file position; preserve as observed behaviour, do not assume nondestructive load.
 - /system.ult raw sizeof(system_file_t), gui.h:60–78; fields preset_num, exp_calib_lo/hi (uint16), exp_On_Off, fs_inver, fs_singl_duble, extFS_type, preset_old, midi_ch, gat_on/thresh/att/dec, glob_cab, f_sw_exp. Actual padding/sizeof to confirm from target ABI, not assume portable serialization. Initialized fs_inver=4, gat_on/thresh/att=0, gat_dec=10, glob_cab=0, f_sw_exp=1.
 - Expression: adc.cc:130–175 maps calibrated 0..127 and median window 32; six independent min/max targets preset volume, clean volume, drive volume, amp volume, slave, presence. Both endpoints zero disables mapping. Calibration reversed if hi<lo. Global B/EXP selection controls ADC vs external switch IRQ.
 - FS menu list and mapping arrays gui.cc:116–125; internal + A1/A2/B1/B2; Direct/Inverse/MIDI/2-Preamps/CTR A labels; CTRL/PRST, CTRL/TAP; Instantly/OnRelease/OnHold. Actual complete state transition/mapping table pending.
 - MIDI cc.cc:45–64 UART5 echo, accepts Program Change (0xC0 | midi_ch) and 0..48 mapped to preset 1..49. No proof of CC parser. USB msc.cc:24–39 registers MSC; Serial Port label in gui.cc:140 alone not evidence of working CDC/serial protocol. PangaeaApps code-level contract pending.
 
-## Risks observed for future tests (do not change code)
-- B-ABI-01 above; additionally startup and preset copy use memcpy with overlapping source/destination (gui.cc:1423,1530); verify generated code/behaviour before format evolution.
-- IR chunk search uses unbounded while loops in is_valid_wave; malformed file and truncation safety test needed.
-- /system.ult raw ABI and partial reads, zero calibration span, defaults migration, invalid enum values require tests.
-- Version 2.00.00 is build config, not proof of installed device binary. No linker map/build/latency measurements.
-- Preserve observed legacy layout and assess current persistence bugs before introducing profile-specific formats.
-
-## Remaining stage 2 tasks
-Extract per-parameter UI range/step/display values and full controller switch states; verify SDK/clock/codec and build target; trace DSP reset/bypass/tails and presets/USB transitions; inspect app architecture/protocol and compare with official 1.05.07 feature description. Then mark baseline complete; hardware acceptance later.
+## Граница исследования
+Современный код не анализируем на дефекты и не планируем исправления. Для будущего переноса использовать этот документ только как инвентаризацию уже существующих функций. Итоговый интерфейс, хранение и протокол определить по результату параллельного рефакторинга.

@@ -3,7 +3,7 @@
 Автоматически извлечена из [src/application/gui.h L22-L56](https://github.com/DIME-TILL-DEATH/ultima_u2_src/blob/d5828215fdbca7ad89335309e34c4568112802b3/ultima_u2/src/application/gui.h#L22-L56) и [src/application/init.cc L886-L897](https://github.com/DIME-TILL-DEATH/ultima_u2_src/blob/d5828215fdbca7ad89335309e34c4568112802b3/ultima_u2/src/application/init.cc#L886-L897) в закреплённом commit. Индексы вычислены по C++ enum, включая явный d_fed=34; defaults по порядку initializer, отсутствующие значения массива — zero initialization. Это **не** утверждение, что raw default равен эффективному параметру после param_set, контроллеров и миграций.
 
 - pdCount=236; именованных полей=235; explicit initializers=256 из 256 байт. На диске доступны только 226 параметров (file offset = 30 + raw index).
-- 0..14 name0, 15..29 name1, 30..255 params. См. gui.cc:1419–1423,1463–1467; fs_browser.cc:248–264. Индексы 226..235 существуют, но не имеют offset в текущем формате; B-ABI-01, не исправлять в документационной ветке.
+- 0..14 name0, 15..29 name1, 30..255 params. См. gui.cc:1419–1423,1463–1467; fs_browser.cc:248–264. Карта относится только к зафиксированному snapshot; не является требованием к будущей реализации. Дефекты хранения не исследуются в этой ветке.
 - Phaser/Flanger: при сумме первых четырёх raw значений после on == 0 загрузчик подставляет fl_in={63,0,31,50}, ph_in={127,49,0,55} (gui.cc:194–195,1431–1435). od_on вычисляется из preamp_on; остальные runtime overrides см. baseline.
 - raw bytes unsigned; отдельные параметры (EQ freq/Q и tone) интерпретируются как signed. Полная UI/DSP семантика всех индексов — отдельная задача этапа 2.
 
