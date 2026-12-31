@@ -1,7 +1,5 @@
 #include <u2_system.h>
 
-system_file_t system_file;
-
 #include "init.h"
 #include "gui.h"
 #include "adc.h"
@@ -10,31 +8,85 @@ system_file_t system_file;
 #include "footswitch.h"
 #include "tasks/dsp_service_task.h"
 
-namespace System
+#include <cstring>
+
+SystemState systemState;
+
+namespace
 {
-bool save()
-{
-	return fs_browser_task->write("/system.ult", 0, sizeof(system_file), &system_file) == sizeof(system_file);
+// Existing STM32 system.ult layout. Offset 1 was ABI padding.
+constexpr unsigned systemSize = 18;
+constexpr char systemPath[] = "/system.ult";
 }
 
-void initialize()
+void SystemState::connect(AbstractStage &gate, AbstractStage &metro, AbstractStage &master)
 {
-	const auto bytes = fs_browser_task->read("/system.ult", 0, sizeof(system_file), &system_file);
-	system_file.exp_On_Off = gpioa.pin3();
-	if(!bytes || !system_file.preset_num || system_file.preset_num > FS_PRESETS_COUNT)
+	gateSlot.stage = &gate;
+	metroSlot.stage = &metro;
+	masterSlot.stage = &master;
+}
+
+bool SystemState::save() const
+{
+	if(!writable) return false;
+	const uint32_t ends = __atomic_load_n(&calibration, __ATOMIC_RELAXED);
+	uint8_t bytes[systemSize] = {current, reserved, uint8_t(ends), uint8_t(ends >> 8),
+		uint8_t(ends >> 16), uint8_t(ends >> 24), uint8_t(detected), mode, legacySwitch,
+		legacyType, previous, channel, 0, 0, 0, 0, uint8_t(bypass), uint8_t(controller)};
+	for(unsigned i = 0; i < 4; ++i) bytes[12+i] = gateData.parameter[i].value;
+	if(!fs_browser_task->replaceImage(systemPath, bytes, systemSize)) return false;
+	uint8_t check[systemSize];
+	return fs_browser_task->readImage(systemPath, check, systemSize) == int(systemSize)
+		&& !memcmp(bytes, check, systemSize);
+}
+
+bool SystemState::selectPreset(uint8_t number)
+{
+	if(!number || number > FS_PRESETS_COUNT) return false;
+	if(number != current)
 	{
-		system_file.preset_num = 1;
-		save();
+		previous = current;
+		current = number;
 	}
-	if(system_file.f_sw_exp) adc_contr_init();
-	else adc_init();
-	applyCalibration();
-	syncGlobalGate();
-	if(!system_file.preset_old || system_file.preset_old > FS_PRESETS_COUNT) system_file.preset_old = 1;
-	init_ext_fs();
+	return save();
 }
 
-void enterTuner(bool fromSwitch)
+bool SystemState::initialize()
+{
+	uint8_t bytes[systemSize]{};
+	const int n = fs_browser_task->readImage(systemPath, bytes, systemSize);
+	const bool empty = n == 0 || n == fs_browser_task_t::Absent;
+	writable = empty || n == int(systemSize);
+	detected = gpioa.pin3();
+	if(n == int(systemSize))
+	{
+		current = bytes[0] && bytes[0] <= FS_PRESETS_COUNT ? bytes[0] : 1;
+		reserved = bytes[1];
+		if(!setCalibration(bytes[2] | bytes[3]<<8, bytes[4] | bytes[5]<<8))
+			__atomic_store_n(&calibration, 0, __ATOMIC_RELAXED);
+		mode = bytes[7] <= 4 ? bytes[7] : 4;
+		legacySwitch = bytes[8];
+		legacyType = bytes[9];
+		previous = bytes[10] && bytes[10] <= FS_PRESETS_COUNT ? bytes[10] : 1;
+		channel = bytes[11] <= 15 ? bytes[11] : 0;
+		for(unsigned i = 0; i < 4; ++i)
+		{
+			const int high = gateData.spec(i).max;
+			gateData.parameter[i].value = bytes[12+i] > high ? high : bytes[12+i];
+		}
+		bypass = bytes[16] != 0;
+		controller = bytes[17] != 0;
+	}
+	else if(empty) gateData.parameter[3].value = 10;
+	if(controller) adc_contr_init();
+	else adc_init();
+	dsp_service_task->request(gateSlot, AbstractStage::fullRefresh);
+	dsp_service_task->request(masterSlot, AbstractStage::fullRefresh);
+	init_ext_fs();
+	return writable && (!empty || save());
+}
+
+void SystemState::enterTuner(bool fromSwitch)
 {
 	m_vol_fl = 1;
 	while(m_vol_fl != 2);
@@ -43,43 +95,51 @@ void enterTuner(bool fromSwitch)
 	proc_run = 0;
 	display_task->TunInit();
 	dsp_service_task->requestTunerCompressor(fromSwitch);
-	tuner_use = 1;
+	tuner = true;
 	// SpectrumBuffsUpdate is inside the proc_run guard.
 	proc_run = 1;
 	m_vol_fl = 0;
 }
 
-void nextSwitchMode()
+void SystemState::nextSwitchMode()
 {
-	system_file.fs_inver = (system_file.fs_inver + 1) % 5;
+	mode = (mode + 1) % 5;
 	init_ext_fs();
 }
 
-void toggleExpressionPort()
+void SystemState::toggleExpressionPort()
 {
-	system_file.f_sw_exp ^= 1;
-	if(system_file.f_sw_exp)
+	controller = !controller;
+	if(controller)
 	{
 		adc_contr_init();
 		gpioe.pin0_set();
 		gpioe.pin1_set();
 	}
 	else adc_init();
-	applyExpression(system_file.exp_On_Off && !system_file.f_sw_exp, adc_get_val());
+	applyExpression(pedalAvailable(), adc_get_val());
 }
 
-void setCalibration(uint16_t low, uint16_t high)
+bool SystemState::setCalibration(uint16_t heel, uint16_t toe)
 {
-	system_file.exp_calib_lo = low;
-	system_file.exp_calib_hi = high;
-	applyCalibration();
+	if(heel == toe || heel > 4095 || toe > 4095) return false;
+	__atomic_store_n(&calibration, heel | (uint32_t(toe) << 16), __ATOMIC_RELAXED);
+	return true;
 }
 
-void toggleGlobalCab() { system_file.glob_cab ^= 1; }
-
-void adjustMidiChannel(bool increase)
+uint8_t SystemState::pedalPosition(uint16_t sample) const
 {
-	if(increase && system_file.midi_ch < 15) ++system_file.midi_ch;
-	if(!increase && system_file.midi_ch) --system_file.midi_ch;
+	const auto pair = __atomic_load_n(&calibration, __ATOMIC_RELAXED);
+	const int heel = pair & 0xffff, toe = pair >> 16;
+	if(heel == toe) return 0;
+	const int position = (int(sample)-heel)*127 / (toe-heel);
+	return position < 0 ? 0 : position > 127 ? 127 : position;
 }
+
+void SystemState::toggleGlobalCab() { bypass = !bypass; }
+
+void SystemState::adjustMidiChannel(bool increase)
+{
+	if(increase && channel < 15) ++channel;
+	if(!increase && channel) --channel;
 }

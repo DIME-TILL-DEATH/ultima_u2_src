@@ -6,18 +6,19 @@
 #include "preset.h"
 struct Target { TModuleType type; unsigned field; };
 extern const Target pedalTargets[expressionCount];
-void importAssignments(TPreset &preset, const uint8_t *bytes);
 bool setAssignment(unsigned row, unsigned owner, unsigned first, unsigned second);
 bool setExpression(unsigned row, unsigned first, unsigned second);
 bool effectsTapIndicator();
-bool switchAction(unsigned legacyId);
+bool effectSwitchAssigned();
 bool reverbSelected();
 void setInternalSwitch(uint8_t mode);
+
+enum class SwitchAction : uint8_t { Parameter, Channel, Model, Position, Effect, EffectType, Tuner };
 
 struct Assignment
 {
 	const char* name;
-	uint8_t value, owner;
+	SwitchAction action;
 	TModuleType type;
 	unsigned field;
 	const char* const* options = nullptr;

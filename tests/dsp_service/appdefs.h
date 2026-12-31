@@ -60,7 +60,6 @@ inline arm_fir_instance_f32 cab_inst;
 constexpr unsigned pre_size = 31488, rev_size = 65536;
 inline float ear_mem[pre_size], memrev[rev_size], rev_fb_val, rev_nopr;
 inline void rev_init(unsigned, unsigned) {}
-inline struct { uint8_t gat_on, gat_thresh, gat_att, gat_dec, preset_num, preset_old, exp_On_Off, f_sw_exp; uint16_t exp_calib_lo, exp_calib_hi; } system_file;
 inline struct {
 	bool clean = true, lead = false;
 	void pin13_set() {}
@@ -74,3 +73,5 @@ inline struct {
 	operator int() const { return state; }
 	void operator=(int value) { state = value == 1 ? 2 : value; }
 } m_vol_fl;
+
+inline int proc_run = 1;

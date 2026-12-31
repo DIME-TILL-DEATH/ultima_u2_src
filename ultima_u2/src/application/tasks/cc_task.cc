@@ -62,8 +62,7 @@ IRQ_HANDLER(uart5)
 	switch(midi_id)
 	{
 	case 0:
-//		if(uart5.rx_data == (system_file.midi_ch | 0xc0))
-		if(data == (system_file.midi_ch | 0xc0))
+		if(data == (systemState.midiChannel() | 0xc0))
 			midi_id = 1;
 		break;
 	case 1:
@@ -71,11 +70,10 @@ IRQ_HANDLER(uart5)
 		if(data < FS_PRESETS_COUNT)
 		{
 //			prog1 = (uart5.rx_data + 1);
-//			if(prog1 != system_file.preset_num)
 //			{
 //				uart_flag = 1;
 //			}
-			if(data + 1 != system_file.preset_num) uart_flag = data + 1;
+			if(data + 1 != systemState.preset()) uart_flag = data + 1;
 		}
 		midi_id = 0;
 		break;

@@ -17,7 +17,7 @@ public:
 
 	void show(TShowMode mode) override
 	{
-		System::enterTuner(fromSwitch);
+		systemState.enterTuner(fromSwitch);
 	}
 
 	void keyEditEsc() override { gui_task->reloadPreset(); }
@@ -44,7 +44,7 @@ class SaveDestinationMenu final : public PresetSelectionMenu
 public:
 	void show(TShowMode mode) override
 	{
-		number = system_file.preset_num;
+		number = systemState.preset();
 		drawPreset(true);
 	}
 
@@ -187,9 +187,8 @@ void PresetSelectionMenu::task()
 
 void MainMenu::show(TShowMode mode)
 {
-	number = system_file.preset_num;
+	number = systemState.preset();
 	showImpulse = false;
-	lastIcons = PresetIO::activeIcons();
 	drawPreset(false);
 	if(auto *message = PresetIO::loadWarning()) display_task->line_5x7(0, 7, message, 0);
 }
@@ -197,29 +196,18 @@ void MainMenu::show(TShowMode mode)
 void MainMenu::drawFooter()
 {
 	showImpulse = false;
-	if(number == system_file.preset_num && previewActive) tap_fs_fl = 0;
+	if(number == systemState.preset() && previewActive) tap_fs_fl = 0;
 	PresetSelectionMenu::drawFooter();
 }
 
 void MainMenu::refresh()
 {
-	if(number == system_file.preset_num && !showImpulse && !tap_fs_fl)
-	{
-		lastIcons = PresetIO::activeIcons();
-		display_task->icon_eff(0);
-	}
-}
-
-void MainMenu::parametersApplied(uint32_t slots)
-{
-	if(previewActive || showImpulse || tap_fs_fl || !(slots & ((1u << MAX_PRESET_MODULES)-1))) return;
-	const auto icons = PresetIO::activeIcons();
-	if(icons != lastIcons) refresh();
+	if(number == systemState.preset() && !showImpulse && !tap_fs_fl) display_task->icon_eff(0);
 }
 
 void MainMenu::task()
 {
-	if(number == system_file.preset_num) return;
+	if(number == systemState.preset()) return;
 	PresetSelectionMenu::task();
 	gui_task->blinkIndicators(blinkFlag);
 }
@@ -233,7 +221,7 @@ void MainMenu::tapChanged()
 
 void MainMenu::encoderPressed()
 {
-	if(number != system_file.preset_num)
+	if(number != systemState.preset())
 	{
 		gui_task->requestPreset(number);
 		return;
@@ -245,7 +233,7 @@ void MainMenu::encoderPressed()
 	tim9.enable();
 	if(quick)
 	{
-		showChild(ModuleMenuFactory::createModuleMenu(this, &masterRuntime));
+		showChild(ModuleMenuFactory::createModuleMenu(this, &systemState.master()));
 		return;
 	}
 
@@ -270,15 +258,15 @@ void MainMenu::encoderPressed()
 
 void MainMenu::encoderLongPressed()
 {
-	if(number == system_file.preset_num) showChild(Screens::system());
+	if(number == systemState.preset()) showChild(Screens::system());
 }
 
 void MainMenu::keyEditEsc()
 {
-	if(number == system_file.preset_num) showChild(Screens::editPreset());
+	if(number == systemState.preset()) showChild(Screens::editPreset());
 	else
 	{
-		number = system_file.preset_num;
+		number = systemState.preset();
 		drawPreset(true);
 	}
 }
@@ -288,7 +276,7 @@ void MainMenu::footswitchLongPressed()
 	switch(currentPreset.internalSwitch)
 	{
 		case 0:
-			gui_task->requestPreset(system_file.preset_old);
+			gui_task->requestPreset(systemState.previousPreset());
 			break;
 		case 1:
 			showImpulse = false;

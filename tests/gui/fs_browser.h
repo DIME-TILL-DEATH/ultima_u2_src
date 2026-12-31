@@ -1,5 +1,6 @@
 #pragma once
-struct FS
+#include "memory_disk.h"
+struct fs_browser_task_t : MemoryDisk
 {
 	int entry = 0;
 	void readEntry() {}
@@ -10,6 +11,4 @@ struct FS
 	void prev_notify() { entry = 1; }
 	void action_notify() { entry = 1; }
 	void priority(unsigned long) {}
-	int read(const char *, int, int, void *) { return 1; }
-	int write(const char *, int, int n, void *) { return n; }
 } fs, *fs_browser_task = &fs;

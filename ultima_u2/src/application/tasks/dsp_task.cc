@@ -7,34 +7,23 @@
 #include "processing/audio_process.h"
 #include "processing/gatestage.h"
 #include "processing/metronome.h"
+#include "processing/volumestage.h"
 
 dsp_task_t *dsp_task;
 
-TModuleRuntime metronomeRuntime;
-
-TModuleDescriptor globalGateDecriptor;
-TModuleRuntime globalGateRuntime;
-
-//------------------------------------------------------------------------------
 void dsp_task_t::code()
 {
 	audioProcessInit();
 
-	metronomeRuntime.stage = &metronome;
-	metronomeRuntime.descriptor = &metronomeModuleDescriptor;
-	dsp_service_task->request(metronomeRuntime, AbstractStage::fullRefresh);
-
-	globalGateDecriptor = makeNoiseGateModule(-3, 0);
-
 	extern GateStage gate_glob;
-	globalGateRuntime.stage = &gate_glob;
-	globalGateRuntime.descriptor = &globalGateDecriptor;
+	systemState.connect(gate_glob, metronome, masterOutput);
+	dsp_service_task->request(systemState.metronome(), AbstractStage::fullRefresh);
 
 	while(1)
 	{
 		block_request->take_from_task();
 
-		if(dsp_service_task->applyReady()) gui_task->update();
+		dsp_service_task->applyReady();
 		audioProcessBlock();
 	}
 }

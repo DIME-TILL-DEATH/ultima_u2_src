@@ -1,4 +1,5 @@
 #include "preset_v1.h"
+#include "preset_bytes.h"
 #include "tasks/dsp_service_task.h"
 #include "processing/effects.h"
 #include "processing/powerampstage.h"
@@ -26,22 +27,7 @@
 
 float ear_vol = 1.0f;
 volatile uint8_t impulse_flag = 0;
-uint8_t adcinv_fl = 0;
 float del_in_contr = 1.0f;
-
-void applyCalibration()
-{
-	adcinv_fl = 0;
-	if(system_file.exp_calib_hi < system_file.exp_calib_lo)
-	{
-		uint16_t a = system_file.exp_calib_lo;
-		system_file.exp_calib_lo = system_file.exp_calib_hi;
-		system_file.exp_calib_hi = a;
-		adcinv_fl = 1;
-	}
-	uint16_t range = system_file.exp_calib_hi - system_file.exp_calib_lo;
-	adc_delta = range ? 127.0f / range : 0.0f;
-}
 
 namespace
 {
@@ -358,13 +344,13 @@ static void activate(Workspace &w)
 	fs_but = 0;
 	// Apply the five initial switch positions without triggering a tuner event.
 	for(uint8_t i = 1; i < 6; ++i) controll_run(i, 0);
-	applyExpression(system_file.exp_On_Off && !system_file.f_sw_exp, adc_get_val());
+	applyExpression(systemState.pedalAvailable(), adc_get_val());
 }
 
 void load()
 {
 	auto &w = workspace();
-	if(!readSlot(w, system_file.preset_num, false))
+	if(!readSlot(w, systemState.preset(), false))
 	{
 		if(currentPreset.moduleCount) return keepActive();
 		warning = "Preset unavailable";
@@ -398,11 +384,9 @@ void select(uint8_t number)
 	{
 		return keepActive();
 	}
-	system_file.preset_old = system_file.preset_num;
-	system_file.preset_num = number;
-	if(!System::save()) warning = "System save failed";
+	if(!systemState.selectPreset(number)) warning = "System save failed";
 	activate(w);
 }
 
-bool erase() { return store(system_file.preset_num, true); }
+bool erase() { return store(systemState.preset(), true); }
 }

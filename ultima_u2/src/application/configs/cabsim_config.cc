@@ -1,3 +1,4 @@
+#include "preset_bytes.h"
 #include "footswitch.h"
 #include "processing/effects.h"
 #include "processing/output_stages.h"
@@ -175,6 +176,73 @@ void initializePreset(TPreset &preset)
 void attachPreset(TPreset &preset)
 {
 	layout(preset, true);
+}
+
+namespace
+{
+struct LegacyAssignment { uint8_t value, owner; };
+constexpr LegacyAssignment legacyAssignments[] = {
+	{Ng, sel_ng},
+	{Ng_th, sel_ng_th},
+	{Compres, sel_compr},
+	{Phaz, sel_ph},
+	{Flang, sel_fl},
+	{Pr, sel_pr},
+	{reamp_mod_, sel_preamp_mod_},
+	{Preampgain, sel_cl_gain},
+	{Cl_volum, sel_cl_vol},
+	{Pr_low, sel_cl_low},
+	{Pr_mid, sel_cl_mid},
+	{Pr_hi, sel_cl_hi},
+	{Cranch_gain, sel_cr_gain},
+	{Od_vol, sel_dr_vol},
+	{Od_low, sel_dr_low},
+	{Od_mid, sel_dr_mid},
+	{Od_hi, sel_dr_hi},
+	{Lid_gain, sel_lid_gain},
+	{Lid_vol, sel_lid_vol},
+	{Lid_low, sel_lid_low},
+	{Lid_mid, sel_lid_mid},
+	{Lid_hig, sel_lid_hig},
+	{Amp, sel_amp},
+	{Amp_volum, sel_amp_vol},
+	{Amp_slave, sel_amp_sl},
+	{Amp_presence, sel_amp_pres},
+	{Cab, sel_cabsim},
+	{Equa, sel_eq},
+	{LPF, sel_lopass},
+	{HPF, sel_hipass},
+	{Presenc, sel_pres},
+	{FX, sel_eff},
+	{FX_typ, sel_eff_t},
+	{Del_volume, sel_del_v},
+	{Ear_volume, set_ear_v},
+	{Rev_volume, sel_rev_v},
+	{Tu, sel_tu},
+};
+static_assert(sizeof(legacyAssignments)/sizeof(*legacyAssignments) == switchCount);
+
+void importAssignments(TPreset &preset, const uint8_t *bytes)
+{
+	preset.internalSwitch = bytes[ifs_type] & 3;
+	for(unsigned i = 0; i < switchCount; ++i)
+	{
+		const auto &item = assignments[i];
+		const auto &offset = legacyAssignments[i];
+		const auto owner = bytes[offset.owner];
+		const auto first = bytes[offset.value];
+		const uint8_t second = item.options ? 0 : bytes[offset.value+1];
+		if(owner > 5 || first > 127 || second > 127 || (item.options && first >= item.count)) continue;
+		preset.switches[i] = {owner, {first, second}};
+	}
+	for(unsigned i = 0; i < expressionCount; ++i)
+		for(unsigned end = 0; end < 2; ++end)
+		{
+			auto value = bytes[ex_pr_lo + i*2 + end];
+			preset.expression[i][end] = value > 127 ? 127 : value;
+		}
+}
+
 }
 
 void importLegacy(TPreset &preset, const TCabsimConfig &config)

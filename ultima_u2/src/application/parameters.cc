@@ -41,27 +41,6 @@ void activatePreset(const TPreset &preset)
 	dsp_service_task->preparePreset();
 }
 
-namespace
-{
-uint8_t* const globalGateBytes[] =
-{
-	&system_file.gat_on, &system_file.gat_thresh, &system_file.gat_att, &system_file.gat_dec
-};
-}
-
-void syncGlobalGate()
-{
-	if(!globalGateRuntime.descriptor) return;
-	for(unsigned i = 0; i < sizeof(globalGateBytes) / sizeof(*globalGateBytes); ++i)
-	{
-		auto &p = globalGateRuntime.descriptor->parameter[i];
-		const int value = *globalGateBytes[i];
-		const int high = globalGateRuntime.descriptor->spec(i).max;
-		p.value = value > high ? high : value;
-	}
-	dsp_service_task->request(globalGateRuntime, AbstractStage::fullRefresh);
-}
-
 TModuleRuntime *presetRuntime(TModuleType type, uint8_t instance)
 {
 	for(auto &r : moduleRuntime)
@@ -71,7 +50,7 @@ TModuleRuntime *presetRuntime(TModuleType type, uint8_t instance)
 
 ParamAddress parameterAddress(TModuleRuntime &runtime, unsigned field)
 {
-	const bool global = &runtime == &globalGateRuntime || &runtime == &metronomeRuntime || &runtime == &masterRuntime;
+	const bool global = systemState.owns(&runtime);
 	return {&runtime, runtime.descriptor ? runtime.descriptor->type : UNKNOWN_MODULE,
 		global ? 0u : presetGeneration, field};
 }
@@ -81,7 +60,7 @@ namespace
 ParamStatus validate(ParamAddress a)
 {
 	auto *r = a.runtime;
-	bool known = r == &globalGateRuntime || r == &metronomeRuntime || r == &masterRuntime;
+	bool known = systemState.owns(r);
 	for(auto &slot : moduleRuntime) known |= r == &slot;
 	if(!known || !r->descriptor || !r->stage) return ParamStatus::Invalid;
 	if(a.generation != parameterAddress(*r, a.field).generation) return ParamStatus::Stale;
@@ -89,6 +68,21 @@ ParamStatus validate(ParamAddress a)
 		return ParamStatus::Invalid;
 	return ParamStatus::Accepted;
 }
+}
+
+bool parameterAvailable(const TModuleDescriptor &module, unsigned field)
+{
+	if(field >= module.parameterCount) return false;
+	if(module.type != RV_MODULE) return true;
+	using R = ReverbStage;
+	const auto *p = module.parameter;
+	if(field == R::PreFeedback || field == R::NoPreDelay) return p[R::PreDelay].value > 20;
+	constexpr auto early = (1u<<R::Time) | (1u<<R::Damp) | (1u<<R::Detune) | (1u<<R::Diffusion);
+	constexpr auto spring = (1u<<R::Size) | (1u<<R::Damp) | (1u<<R::Detune) | (1u<<R::Diffusion);
+	constexpr auto gated = (1u<<R::Time) | (1u<<R::Detune);
+	constexpr unsigned disabled[] = {early, 0, 0, 0, spring, gated, gated};
+	const unsigned type = p[R::Type].value;
+	return type < sizeof(disabled)/sizeof(*disabled) && !(disabled[type] & (1u<<field));
 }
 
 ParamResult setParameter(ParamAddress a, int value, ParamSource source)
@@ -99,12 +93,12 @@ ParamResult setParameter(ParamAddress a, int value, ParamSource source)
 	auto &p = r.descriptor->parameter[a.field];
 	reply.value = p.value;
 	reply.revision = r.requestedRevision;
-	const auto &spec = r.descriptor->spec(a.field);
-	if((&r == &globalGateRuntime && a.field >= sizeof(globalGateBytes)/sizeof(*globalGateBytes)))
+	if(!parameterAvailable(*r.descriptor, a.field))
 	{
-		reply.status = ParamStatus::Invalid;
+		reply.status = ParamStatus::Unavailable;
 		return reply;
 	}
+	const auto &spec = r.descriptor->spec(a.field);
 	if(value < spec.min || value > spec.max)
 	{
 		reply.status = ParamStatus::OutOfRange;
@@ -137,7 +131,8 @@ ParamResult setParameter(ParamAddress a, int value, ParamSource source)
 	}
 
 	const bool route = a.type == PR_MODULE && a.field == PreampStage::Mode;
-	const bool mute = route && !m_vol_fl;
+	// State 2 is shared by the end of both fade directions.
+	const bool mute = route && proc_run;
 	if(mute)
 	{
 		m_vol_fl = 1;
@@ -146,7 +141,6 @@ ParamResult setParameter(ParamAddress a, int value, ParamSource source)
 	r.modulationMask &= ~bit;
 	r.expressionMask &= ~bit;
 	p.value = value;
-	if(&r == &globalGateRuntime) *globalGateBytes[a.field] = value;
 	if(a.type == DL_MODULE && a.field == DelayStage::Source) syncEffects();
 	if(route) selectPreamp(value);
 	dsp_service_task->request(r, 1u << a.field);

@@ -26,6 +26,7 @@
 
 #include "tasks/display_task.h"
 #include "tasks/dsp_task.h"
+#include "tasks/dsp_service_task.h"
 
 #define DSP_DTCM static __attribute__((section(".dtcm_data"), aligned(32)))
 
@@ -96,7 +97,7 @@ uint32_t tap_temp1;
 uint32_t tap_temp2;
 uint32_t del_tim_ind;
 
-uint8_t tuner_use = 0;
+
 uint8_t gate_fl = 0;
 
 arm_fir_instance_f32 cab_inst;
@@ -118,7 +119,7 @@ void audioProcessInit()
 
 IRQ_HANDLER(dma2_stream5)
 {
-	if(ind_flag && !system_file.f_sw_exp)
+	if(ind_flag && !systemState.controllerPort())
 	{
 		light_per++;
 		light_per &= 0x3f;
@@ -169,7 +170,7 @@ IRQ_HANDLER(dma2_stream5)
 	}
 	else
 	{
-		if(!m_vol_fl)
+		if(!m_vol_fl && !dsp_service_task->routePending())
 		{
 			if(mute_mas < 1.0f)
 				mute_mas += 0.05f;
@@ -237,7 +238,7 @@ void audioCaptureBlock()
 //------------------------------------------------------------------------------
 void audioProcessBlock()
 {
-	const float p_vol = presetLevel.blockGain(tuner_use);
+	const float p_vol = presetLevel.blockGain(systemState.tunerActive());
 	const float mas_v = masterOutput.blockGain(false);
 	if(proc_run)
 	{
@@ -249,7 +250,7 @@ void audioProcessBlock()
 		for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
 		{
 			c3[i] = inp_sampleL[i];
-			if(tuner_use)
+			if(systemState.tunerActive())
 			{
 				if(fabsf(c3[i]) < 0.0005f)
 					c3[i] = 0.0f;
@@ -298,7 +299,7 @@ void audioProcessBlock()
 		if(flanger_stage.position == 2) flanger_stage.process(inp_sampleL, nullptr);
 		if(phaser_stage.position == 2) phaser_stage.process(inp_sampleL, nullptr);
 
-		if(impulse_flag && !system_file.glob_cab) cabinet.process(inp_sampleL, nullptr);
+		if(impulse_flag && !systemState.cabBypassed()) cabinet.process(inp_sampleL, nullptr);
 
 		gate_pres.process(inp_sampleL, nullptr);
 		gate_glob.process(inp_sampleL, nullptr);
@@ -373,8 +374,8 @@ void audioProcessBlock()
 				ind_out_l[1] = ind_out_l[0];
 			if(ind_out_r[0] > ind_out_r[1])
 				ind_out_r[1] = ind_out_r[0];
-//			if((condish == volum || condish == cab_vol_ind) && ind_poin++ == 2000 && !tuner_use)
-			if(gui_task && gui_task->metersEnabled() && ind_poin++ == 2000 && !tuner_use)
+//			if((condish == volum || condish == cab_vol_ind) && ind_poin++ == 2000 && !systemState.tunerActive())
+			if(gui_task && gui_task->metersEnabled() && ind_poin++ == 2000 && !systemState.tunerActive())
 			{
 				ind_poin = 0;
 				display_task->VolInd();

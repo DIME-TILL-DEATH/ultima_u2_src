@@ -33,12 +33,27 @@ struct Pin
 	void pin13_set() {}
 	bool pin3() { return true; }
 } gpioa, gpioc, gpiod, gpioe;
+constexpr int eSetBits = 1, portMAX_DELAY = -1;
+struct Idle {};
 struct task_t
 {
 	task_t(const char *, int, int, bool) {}
 	virtual void code() = 0;
+	uint32_t bits = 0;
+	task_t *get_handle() { return this; }
+	void notify_wait(uint32_t, uint32_t clear, uint32_t *value, int)
+	{
+		if(!bits) throw Idle{};
+		*value = bits;
+		bits &= ~clear;
+	}
 	static void delay(int) {}
 };
+inline void xTaskNotify(task_t *task, uint32_t bits, int action)
+{
+	assert(action == eSetBits);
+	task->bits |= bits;
+}
 void step();
 struct semaphore_counting_t
 {
@@ -53,5 +68,11 @@ struct scheduler_t
 };
 struct emb_printf
 {
+	static void sprintf(std::string &out, const char *pattern, uint8_t n)
+	{
+		out = pattern;
+		auto pos = out.find("%2");
+		if(pos != std::string::npos) out.replace(pos, 2, std::to_string(100+n).substr(1));
+	}
 	template <class... Args> static void sprintf(std::string &s, const char *, Args...) { s = "123"; }
 };

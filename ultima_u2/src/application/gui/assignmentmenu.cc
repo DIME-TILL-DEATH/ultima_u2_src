@@ -89,7 +89,7 @@ private:
 		if(column)
 		{
 			auto *pair = values(cursor);
-		auto value = pair[column - 1];
+			auto value = pair[column - 1];
 			if(delta > 0 && value < 127) value = enc_speed_inc(value, 127);
 			if(delta < 0 && value) value = enc_speed_dec(value, 0);
 			changed(column == 1 ? value : pair[0], column == 2 ? value : pair[1]);
@@ -122,7 +122,7 @@ private:
 
 	void finished() override
 	{
-		applyExpression(system_file.exp_On_Off && !system_file.f_sw_exp, adc_get_val());
+		applyExpression(systemState.pedalAvailable(), adc_get_val());
 	}
 };
 
@@ -136,7 +136,7 @@ public:
 	{
 		const auto& item = assignments[cursor];
 		if(!item.options) return AssignmentMenu::encoderPressed();
-		if(item.value == FX_typ && switchAction(FX)) return;
+		if(item.action == SwitchAction::EffectType && effectSwitchAssigned()) return;
 		auto value = (values(cursor)[0] + 1) % item.count;
 		setAssignment(cursor, selector, value, 0);
 		refresh();
@@ -162,7 +162,7 @@ private:
 	const char* choice(uint8_t index) const override
 	{
 		const auto& item = assignments[index];
-		if(item.value == FX_typ && switchAction(FX)) return "--- ---";
+		if(item.action == SwitchAction::EffectType && effectSwitchAssigned()) return "--- ---";
 		return item.options ? item.options[values(index)[0] % item.count] : nullptr;
 	}
 

@@ -10,11 +10,6 @@
 
 namespace
 {
-bool pedalAvailable()
-{
-	return system_file.exp_On_Off && !system_file.f_sw_exp;
-}
-
 class CalibrationMenu final : public AbstractMenu
 {
 public:
@@ -42,7 +37,7 @@ public:
 
 	void encoderPressed() override
 	{
-		if(!standalone && !pedalAvailable()) return;
+		if(!standalone && !systemState.pedalAvailable()) return;
 		uint16_t sample = adc.converter_1.regular_data;
 		if(standalone)
 		{
@@ -57,15 +52,19 @@ public:
 			refresh();
 			return;
 		}
-		System::setCalibration(minimum, sample);
-		if(standalone) System::save();
+		if(!systemState.setCalibration(minimum, sample) || (standalone && !systemState.save()))
+		{
+			display_task->line_5x7(0, 0, "Calibration failed", 0);
+			maximum = false;
+			return;
+		}
 		returnToParent();
 	}
 
 	void keyEditEsc() override {}
 	void expressionChanged() override
 	{
-		if(!pedalAvailable()) returnToParent();
+		if(!systemState.pedalAvailable()) returnToParent();
 	}
 
 private:
@@ -84,26 +83,26 @@ public:
 		switch(selected())
 		{
 			case 0:
-				System::nextSwitchMode();
+				systemState.nextSwitchMode();
 				break;
 			case 1:
-				System::toggleExpressionPort();
+				systemState.toggleExpressionPort();
 				expressionChanged();
 				break;
 			case 2:
-				if(pedalAvailable()) showChild(new CalibrationMenu);
+				if(systemState.pedalAvailable()) showChild(new CalibrationMenu);
 				return;
 			case 3: return ParamListMenu::encoderPressed();
-			case 4: return showChild(ModuleMenuFactory::createModuleMenu(this, &globalGateRuntime));
-			case 5: System::toggleGlobalCab(); break;
-			case 6: return showChild(ModuleMenuFactory::createModuleMenu(this, &metronomeRuntime));
+			case 4: return showChild(ModuleMenuFactory::createModuleMenu(this, &systemState.gate()));
+			case 5: systemState.toggleGlobalCab(); break;
+			case 6: return showChild(ModuleMenuFactory::createModuleMenu(this, &systemState.metronome()));
 		}
 		drawValue(selected(), displayRow(selected()));
 	}
 
 	void keyEditEsc() override
 	{
-		if(!System::save())
+		if(!systemState.save())
 		{
 			display_task->line_5x7(0, 0, "System save failed", 0);
 			return;
@@ -122,7 +121,7 @@ private:
 		{
 			"Ext F.SW A", "Ext F.SW B/Exp", "", "MIDI Channel", "Global N.Gate", "Global IR", "Metronome"
 		};
-		if(index == 2) return pedalAvailable() ? "Exp.Calibrate" : "Exp. OFF     ";
+		if(index == 2) return systemState.pedalAvailable() ? "Exp.Calibrate" : "Exp. OFF     ";
 		return names[index];
 	}
 
@@ -131,19 +130,19 @@ private:
 		static const char* const modes[] = { "Direct   ", "Inverse  ", "MIDI     ", "2-Preamps", "CTR. A   " };
 		switch(index)
 		{
-			case 0: display_task->line_5x7(68, row, modes[system_file.fs_inver % 5], 0); break;
-			case 1: display_task->line_5x7(90, row, system_file.f_sw_exp ? "CTR.B" : "EXP. ", 0); break;
+			case 0: display_task->line_5x7(68, row, modes[systemState.switchMode() % 5], 0); break;
+			case 1: display_task->line_5x7(90, row, systemState.controllerPort() ? "CTR.B" : "EXP. ", 0); break;
 			case 3:
-				display_task->num_5x7(72, row, system_file.midi_ch + 1, 0);
+				display_task->num_5x7(72, row, systemState.midiChannel() + 1, 0);
 				display_task->line_5x7(72, row, " ", 0);
 				break;
-			case 5: display_task->line_5x7(68, row, system_file.glob_cab ? "Off" : "On ", 0); break;
+			case 5: display_task->line_5x7(68, row, systemState.cabBypassed() ? "Off" : "On ", 0); break;
 		}
 	}
 
 	void adjust(bool increase) override
 	{
-		System::adjustMidiChannel(increase);
+		systemState.adjustMidiChannel(increase);
 		drawValue(3, 4);
 	}
 };

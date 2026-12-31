@@ -32,7 +32,6 @@ private:
 };
 
 extern Metronome metronome;
-extern TModuleDescriptor metronomeModuleDescriptor;
 extern const uint16_t metronom_cod[3935];
 
 #endif /* METRONOME_H_ */

@@ -17,8 +17,6 @@ typedef union
 	};
 } imp_data_t;
 
-#include "preset_bytes.h"
-
 extern uint8_t encoder_fl1;
 extern uint8_t encoder_but;
 extern uint8_t edit_but;
@@ -33,7 +31,7 @@ extern volatile uint8_t impulse_flag;
 
 extern int32_t del_p1;
 extern uint16_t rev_pre;
-extern float adc_delta;
+
 extern float pream_vol;
 extern float od_volume;
 extern volatile uint8_t ind_clean;

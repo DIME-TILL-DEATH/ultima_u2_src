@@ -47,7 +47,7 @@ uint8_t start_fl = 0;
 
 void init_ext_fs(void)
 {
-	if(system_file.fs_inver < 2 || system_file.fs_inver > 2)
+	if(systemState.switchMode() < 2 || systemState.switchMode() > 2)
 	{
 		syscfg.exti12_pb();
 
@@ -685,16 +685,15 @@ IRQ_HANDLER(exti15_10)
 		{
 			if(tim10.update_interrupt_flag())
 			{
-				if(system_file.fs_inver == 3)
+				if(systemState.switchMode() == 3)
 				{
 //					if(condish == start_screen)
 //					{
 //						m_vol_fl = 1;
-//						prog1 = system_file.preset_old;
 //						encoder_but = 1;
 //						gui_task->update();
 //					}
-					if(gui_task->selectingPreset()) gui_task->requestPreset(system_file.preset_old);
+					if(gui_task->selectingPreset()) gui_task->requestPreset(systemState.previousPreset());
 				}
 				else
 				{
@@ -718,20 +717,20 @@ IRQ_HANDLER(exti15_10)
 				}
 				else
 				{
-					if(system_file.fs_inver != 3)
+					if(systemState.switchMode() != 3)
 					{
 						fs_but_fl = 0;
 						if(fs_but_fl1)
 							fs_but_fl1 = 0;
 						else
 						{
-							if(system_file.fs_inver != 4)
+							if(systemState.switchMode() != 4)
 							{
 //								if(condish == start_screen)
 								if(gui_task->selectingPreset())
 								{
 									encoder_fl1 = 1;
-									if(!system_file.fs_inver)
+									if(!systemState.switchMode())
 										encoder_fl = 2;
 									else
 										encoder_fl = 1;
@@ -778,7 +777,7 @@ IRQ_HANDLER(exti15_10)
 		{
 			if(tim10.update_interrupt_flag())
 			{
-				if(system_file.fs_inver != 3)
+				if(systemState.switchMode() != 3)
 				{
 					fs_but_fl = 1;
 					tim2.counter = 0;
@@ -800,20 +799,20 @@ IRQ_HANDLER(exti15_10)
 				}
 				else
 				{
-					if(system_file.fs_inver != 3)
+					if(systemState.switchMode() != 3)
 					{
 						fs_but_fl = 0;
 						if(fs_but_fl1)
 							fs_but_fl1 = 0;
 						else
 						{
-							if(system_file.fs_inver != 4)
+							if(systemState.switchMode() != 4)
 							{
 //								if(condish == start_screen)
 								if(gui_task->selectingPreset())
 								{
 									encoder_fl1 = 1;
-									if(!system_file.fs_inver)
+									if(!systemState.switchMode())
 										encoder_fl = 1;
 									else
 										encoder_fl = 2;
@@ -871,8 +870,7 @@ IRQ_HANDLER(tim2)
 		{
 			fs_but_fl = 0;
 			fs_but_fl1 = 1;
-//			if(condish == start_screen && system_file.fs_inver != 4)
-			if(gui_task->selectingPreset() && system_file.fs_inver != 4)
+			if(gui_task->selectingPreset() && systemState.switchMode() != 4)
 			{
 				ext_but_long_fl = 1;
 				gui_task->left_ind_cl();

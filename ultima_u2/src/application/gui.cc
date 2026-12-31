@@ -72,7 +72,6 @@ void gui_task_t::code()
 	for(;;)
 	{
 		update_request->take_from_task();
-		const auto applied = dsp_service_task->takeApplied();
 		scheduler_t::enter_critical();
 		const Storage state = storage;
 		const PanelInput event = takeInput();
@@ -86,14 +85,14 @@ void gui_task_t::code()
 		requestedPreset = 0;
 		scheduler_t::exit_critical();
 
-		if(pedal >= 0) system_file.exp_On_Off = pedal;
+		if(pedal >= 0) systemState.pedalConnected(pedal);
 		if(state != Ready)
 		{
 			atHome = false;
 			meters = false;
 			if(state == Usb && previous != Usb)
 			{
-				tuner_use = 0;
+				systemState.leaveTuner();
 				root.closeChildren();
 				root.showChild(Screens::usb());
 			}
@@ -103,20 +102,20 @@ void gui_task_t::code()
 
 		if(!initialized)
 		{
-			System::initialize();
+			const bool settingsOk = systemState.initialize();
 			PresetIO::load();
 			start_irq();
-			dsp_service_task->request(masterRuntime, AbstractStage::fullRefresh);
 			initialized = true;
 			root.show();
+			if(!settingsOk) display_task->line_5x7(0, 7, "System file error", 0);
 		}
 		else if(previous != Ready || reload || preset)
 		{
 			atHome = false;
 			meters = false;
-			if(tuner_use)
+			if(systemState.tunerActive())
 			{
-				tuner_use = 0;
+				systemState.leaveTuner();
 				delay(100);
 			}
 			root.closeChildren();
@@ -128,11 +127,11 @@ void gui_task_t::code()
 		else
 		{
 			if(pedal >= 0 || position >= 0)
-				applyExpression(system_file.exp_On_Off && !system_file.f_sw_exp, position >= 0 ? position : adc_get_val());
+				applyExpression(systemState.pedalAvailable(), position >= 0 ? position : adc_get_val());
 			bool openTuner = false;
 			if(event.foot)
 			{
-				openTuner = controll_run(event.selector, event.position) && !tuner_use;
+				openTuner = controll_run(event.selector, event.position) && !systemState.tunerActive();
 			}
 
 			if(openTuner)
@@ -144,7 +143,6 @@ void gui_task_t::code()
 			else
 			{
 				AbstractMenu& screen = root.activeMenu();
-				if(applied) screen.parametersApplied(applied);
 				// Several edges may be latched before one wakeup. Stop delivery
 				// as soon as the original recipient requests a transition.
 				auto dispatch = [&](bool pending, void (AbstractMenu::*handler)())

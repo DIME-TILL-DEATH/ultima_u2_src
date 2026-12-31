@@ -46,7 +46,6 @@ public:
 	void closeChildren();
 	void returnToRoot();
 	virtual bool usesMeters() const { return false; }
-	virtual void parametersApplied(uint32_t slots) {}
 	virtual void tapChanged() {}
 	virtual void expressionChanged() {}
 	virtual void footswitchLongPressed() {}

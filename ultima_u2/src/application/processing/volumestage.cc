@@ -2,9 +2,6 @@
 #include "audio_process.h"
 
 VolumeStage presetLevel, masterOutput;
-static TModuleDescriptor masterDescriptor = makeMasterLevelModule();
-TModuleRuntime masterRuntime{&masterDescriptor, &masterOutput};
-
 void VolumeStage::prepareParams(const TModuleDescriptor &module, uint32_t)
 {
 	const float value = module.parameter[LEVEL].value;

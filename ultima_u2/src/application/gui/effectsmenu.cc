@@ -44,13 +44,8 @@ public:
 	using ModuleMenu::ModuleMenu;
 	void printPage(bool force) override
 	{
-		auto *type = static_cast<StringListParam*>(m_paramsList[R::Type]);
-		auto *mask = type->getDisableMask();
 		for(unsigned i = 0; i < m_paramsCount; ++i)
-			m_paramsList[i]->setDisabled(mask && mask[i]);
-		bool disabled = m_paramsList[R::PreDelay]->value() <= 20;
-		m_paramsList[R::PreFeedback]->setDisabled(disabled);
-		m_paramsList[R::NoPreDelay]->setDisabled(disabled);
+			m_paramsList[i]->setDisabled(!parameterAvailable(*m_module->descriptor, i));
 		ModuleMenu::printPage(force);
 	}
 	void adjust(bool increase) override
@@ -127,9 +122,6 @@ AbstractMenu *ModuleMenuFactory::createReverbMenu(AbstractMenu *parent, TModuleR
 	BaseParam *rows[R::Tail+1];
 	auto *type = new StringListParam(p+R::Type, {"Early ref", "Hall     ", "Room     ", "Plate    ",
 		"Spring   ", "Gate     ", "Reverse  "}, 9);
-	type->setDisableMask(0, {0,0,1,0,1,0,0,1,1});
-	type->setDisableMask(4, {0,0,0,1,1,0,0,1,1});
-	for(unsigned i : {5,6}) type->setDisableMask(i, {0,0,1,0,0,0,0,1});
 	rows[R::Type] = type;
 	for(unsigned i = 0; i < R::Tail; ++i)
 		if(i != R::Type) rows[i] = new BaseParam(BaseParam::GUI_PARAMETER_LEVEL, p+i);

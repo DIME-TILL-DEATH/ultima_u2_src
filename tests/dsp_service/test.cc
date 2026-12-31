@@ -34,6 +34,7 @@ void applyEarly(const uint32_t*) {}
 TPreset currentPreset;
 #include "preset_v1.cc"
 #include "preset_io.cc"
+#include "u2_system.cc"
 
 void roundTrip()
 {
@@ -51,7 +52,7 @@ GateStage gate_pres;
 CompressorStage compr;
 PhaserStage phaser_stage;
 FlangerStage flanger_stage;
-TModuleRuntime moduleRuntime[PRESET_RUNTIME_COUNT], globalGateRuntime, metronomeRuntime;
+TModuleRuntime moduleRuntime[PRESET_RUNTIME_COUNT];
 
 // Model the higher-priority audio task waking up midway through preparation.
 struct PreemptedStage : AbstractStage
@@ -90,7 +91,7 @@ void testStorage()
 	put32(wav.data()+40, 3075);
 	wav[46] = 0x80;
 	const auto source = wav;
-	system_file.preset_num = 1;
+	assert(systemState.preset() == 1);
 	PresetIO::load();
 	assert(!strcmp(currentPreset.name, "Legacy") && currentPreset.module[7].parameter[EqStage::Q+4].value == -57);
 	assert(currentPreset.presetVolume.parameter[0].value == 87 && coef_cab[1023] < -0.99f);
@@ -138,9 +139,9 @@ void testStorage()
 	PresetIO::load();
 	assert(!strcmp(currentPreset.name,"Legacy") && PresetIO::loadWarning());
 	disk.unreadable = true;
-	const auto number = system_file.preset_num;
+	const auto number = systemState.preset();
 	PresetIO::select(2);
-	assert(number == 1 && system_file.preset_num == number && !strcmp(currentPreset.name, "Legacy"));
+	assert(number == 1 && systemState.preset() == number && !strcmp(currentPreset.name, "Legacy"));
 	assert(!PresetIO::save(1) && disk.files.at(a) == first);
 	PresetIO::load();
 	assert(!strcmp(currentPreset.name, "Legacy") && impulse_flag);
@@ -201,13 +202,12 @@ int main()
 	drain();
 	service.request(slot, 2);
 	drain();
-	assert(service.applyReady());
+	service.applyReady();
 	assert(probe.applied == 3 && slot.appliedRevision == 2);
 	probe.applied = 0;
 	service.request(slot, 3);
 	drain();
-	assert(!service.applyReady());
-	assert(service.takeApplied() == (1u << 2) && !service.takeApplied());
+	service.applyReady();
 	assert(probe.applied == 3 && slot.appliedRevision == 3);
 	slot = {};
 
@@ -254,15 +254,15 @@ int main()
 	assert(firResets == initialResets + 2 && amp.m_ampInst.coefficients != bank);
 	assert(amp.m_ampInst.coefficients[126] == PP_EL34[1]);
 	GateStage global;
-	auto gate = makeNoiseGateModule(-3, 0);
+	systemState.connect(global, metronome, masterOutput);
+	auto &gate = *systemState.gate().descriptor;
 	gate.parameter[GateStage::THRESHOLD].value = 127;
-	globalGateRuntime = {&gate, &global};
-	service.request(globalGateRuntime, AbstractStage::fullRefresh);
+	service.request(systemState.gate(), AbstractStage::fullRefresh);
 	service.request(f, AbstractStage::fullRefresh);
 	drain();
 	service.invalidatePreset();
 	service.applyReady();
-	assert(globalGateRuntime.appliedRevision == 1 && f.appliedRevision == 129);
+	assert(systemState.gate().appliedRevision == 1 && f.appliedRevision == 129);
 	service.preparePreset();
 	drain();
 	service.applyReady();
@@ -324,19 +324,18 @@ int main()
 	drain();
 	service.applyReady();
 
-	metronomeRuntime = {&metronomeModuleDescriptor, &metronome};
-	auto *params = metronomeModuleDescriptor.parameter;
+	auto *params = systemState.metronome().descriptor->parameter;
 	assert(params[1].value == 120 && params[2].value == 64);
 	params[0].value = 1;
 	params[1].value = 20;
-	service.request(metronomeRuntime, AbstractStage::fullRefresh);
+	service.request(systemState.metronome(), AbstractStage::fullRefresh);
 	drain();
 	service.applyReady();
 	float right[16]{};
 	for(int i = 0; i < 5000; ++i) metronome.process(samples, right);
 	assert(metronome.temp_counter == 80000 && metronome.metronom_int == 144000);
 	params[1].value = 240;
-	service.request(metronomeRuntime, 2);
+	service.request(systemState.metronome(), 2);
 	drain();
 	service.applyReady();
 	metronome.process(samples, right);
@@ -371,12 +370,23 @@ int main()
 	assert(result.status == ParamStatus::Accepted && gpioc.lead && !parameterApplied(result));
 	assert(setParameter(mode, 3).status == ParamStatus::Unchanged);
 	assert(setParameter(mode, 256).status == ParamStatus::OutOfRange);
-	assert(pre.requestedRevision == result.revision && !m_vol_fl);
+	assert(pre.requestedRevision == result.revision && service.routePending());
 	drain();
-	assert(preampStage.mode == 2 && !parameterApplied(result));
+	assert(preampStage.mode == 2 && !parameterApplied(result) && service.routePending());
 	service.applyReady();
-	assert(preampStage.mode == 3 && preampStage.model == 2 && parameterApplied(result));
+	assert(preampStage.mode == 3 && preampStage.model == 2 && parameterApplied(result) && !service.routePending());
 	assert(fabsf(pr_ga - (97 * 97 * 0.001178002f + 1.f)) < 0.00001f);
+	// A normal fade-in also ends in state 2. A second route supersedes the
+	// prepared bank before audio preempts the service.
+	m_vol_fl = 2;
+	auto older = setParameter(mode, 1);
+	drain();
+	auto newer = setParameter(mode, 3);
+	service.applyReady();
+	assert(service.routePending() && !parameterApplied(older) && !parameterApplied(newer));
+	drain();
+	service.applyReady();
+	assert(!service.routePending() && parameterApplied(newer) && !parameterApplied(older));
 	auto band = parameterAddress(eq, EqStage::Q + 4);
 	assert(setParameter(band, -101).status == ParamStatus::OutOfRange);
 	assert(setParameter(band, 99).status == ParamStatus::Accepted);
@@ -386,9 +396,9 @@ int main()
 	bad.type = PR_MODULE;
 	assert(setParameter(bad, 0).status == ParamStatus::Invalid);
 	assert(setParameter(parameterAddress(eq, 32), 0).status == ParamStatus::Invalid);
-	auto globalAddress = parameterAddress(globalGateRuntime, GateStage::THRESHOLD);
+	auto globalAddress = parameterAddress(systemState.gate(), GateStage::THRESHOLD);
 	auto sys = setParameter(globalAddress, 37);
-	assert(system_file.gat_thresh == 37);
+	assert(gate.parameter[GateStage::THRESHOLD].value == 37);
 	assert(modulateParameter(PR_MODULE, P::DriveVolume, 90));
 	drain();
 	service.applyReady();
@@ -517,8 +527,8 @@ int main()
 	service.applyReady();
 	assert(presetLevel.blockGain(false) == VolumeStage::scale(64));
 	assert(presetLevel.blockGain(true) == 0);
-	auto masterLevel = parameterAddress(masterRuntime, VolumeStage::LEVEL);
-	assert(!masterLevel.generation && masterRuntime.descriptor->parameter[0].value == 127);
+	auto masterLevel = parameterAddress(systemState.master(), VolumeStage::LEVEL);
+	assert(!masterLevel.generation && systemState.master().descriptor->parameter[0].value == 127);
 	auto masterChange = setParameter(masterLevel, 97);
 	drain();
 	service.applyReady();
@@ -567,10 +577,43 @@ int main()
 	assert(power.modulation[PowerAmpStage::LEVEL] == 87 && power.descriptor->parameter[PowerAmpStage::LEVEL].value == savedLevel);
 	for(auto &item : assignments)
 	{
-		assert(item.owner < pdCount && item.value < pdCount);
-		if(item.value == Tu) continue;
+		if(item.action == SwitchAction::Tuner) continue;
 		auto *r = presetRuntime(item.type);
 		assert(r && item.field < r->descriptor->parameterCount);
 	}
+	auto &room = *presetRuntime(RV_MODULE);
+	auto feedback = parameterAddress(room, ReverbStage::PreFeedback);
+	setParameter(parameterAddress(room, ReverbStage::PreDelay),20);
+	const auto revision = room.requestedRevision;
+	assert(setParameter(feedback,7,ParamSource::External).status == ParamStatus::Unavailable);
+	assert(room.requestedRevision == revision);
+	setParameter(parameterAddress(room, ReverbStage::PreDelay),21);
+	assert(setParameter(feedback,7,ParamSource::External).status == ParamStatus::Accepted);
+	setParameter(parameterAddress(room, ReverbStage::Type),4);
+	assert(setParameter(parameterAddress(room,ReverbStage::Size),5).status == ParamStatus::Unavailable);
 	testStorage();
+	assert(systemState.setCalibration(3600,400));
+	assert(!systemState.setCalibration(2000,2000));
+	assert(systemState.pedalPosition(3600)==0 && systemState.pedalPosition(400)==127);
+	assert(systemState.save());
+	const auto image = disk.files.at("/system.ult");
+	assert(image.size()==18 && image[13]==37);
+	assert(image[2]==0x10 && image[3]==0x0e && image[4]==0x90 && image[5]==1);
+	disk.unreadable = true;
+	assert(!systemState.initialize() && !systemState.save());
+	disk.unreadable = false;
+	assert(disk.files.at("/system.ult")==image);
+	assert(systemState.setCalibration(400,3600));
+	assert(systemState.initialize());
+	assert(systemState.pedalPosition(350)==127 && systemState.pedalPosition(3900)==0);
+	assert(systemState.pedalPosition(2000)==63);
+	disk.files.at("/system.ult").resize(8);
+	assert(!systemState.initialize() && !systemState.save());
+	assert(disk.files.at("/system.ult").size()==8);
+	disk.files.at("/system.ult")=image;
+	assert(systemState.initialize());
+	disk.interrupt=true;
+	assert(!systemState.save());
+	disk.interrupt=false;
+	assert(systemState.save());
 }

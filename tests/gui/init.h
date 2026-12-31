@@ -9,11 +9,14 @@ struct Mute
 	void operator=(int i) { flag = i == 1 ? 2 : i; }
 	operator int() const { return flag; }
 } m_vol_fl;
-uint8_t proc_run = 1, tuner_use, tap_fs_fl, tap_ext_fl;
-float p_vol, mas_v, cab_volume, ear_vol, pr_ga, pream_vol, od_volume, rev_fb_val, rev_n, rev_nopr;
+uint8_t proc_run = 1, tap_fs_fl, tap_ext_fl;
+float p_vol, mas_v, cab_volume, pr_ga, pream_vol, od_volume, rev_fb_val, rev_n, rev_nopr;
 uint16_t delay_time;
 int32_t del_p1 = 48000;
-volatile uint8_t impulse_flag = 0;
+extern float ear_vol;
+uint8_t prog_init[256], ext_fsw_a1, ext_fsw_a2, ext_fsw_b1, ext_fsw_b2, int_fsw_a1;
+float coef_cab[1024];
+struct { int left, right; } adc_data[32], dac_data[32];
 int enc_speed_dec(int n, int l)
 {
 	assert(n > l);
@@ -41,6 +44,6 @@ struct
 } adc;
 void path_fold(emb_string &);
 TPreset currentPreset;
-TModuleRuntime moduleRuntime[PRESET_RUNTIME_COUNT], metronomeRuntime, globalGateRuntime;
-TModuleDescriptor globalGate, metro;
+TModuleRuntime moduleRuntime[PRESET_RUNTIME_COUNT];
+
 inline int16_t encoderStep(int16_t v, int16_t bound, int dir, int, int step) { return v + dir * step; }

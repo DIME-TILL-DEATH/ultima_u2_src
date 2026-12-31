@@ -49,9 +49,9 @@ int valueOf(unsigned key)
 		return presetRuntime(DL_MODULE)->descriptor->parameter[DelayStage::Time].value >> 8;
 	for (unsigned i = 0; i < switchCount; ++i)
 	{
-		if (assignments[i].owner == key)
+		if (legacyAssignments[i].owner == key)
 			return currentPreset.switches[i].owner;
-		if (assignments[i].value == key)
+		if (legacyAssignments[i].value == key)
 			return currentPreset.switches[i].ends[0];
 	}
 	if (key == ex_cln_lo)
@@ -69,56 +69,26 @@ PowerAmpStage amp_stage;
 GateStage gate_pres;
 PhaserStage phaser_stage;
 FlangerStage flanger_stage;
-void applyCalibration() {}
-int saved = 0, erased = 0, restored = 0, loads = 0;
-bool previewing = false;
-namespace PresetIO
+
+CompressorStage compr;
+#include "processing/volumestage.cc"
+#include "tasks/dsp_service_task.cc"
+#include "preset_v1.cc"
+#include "preset_io.cc"
+
+void serviceBlock()
 {
-uint16_t activeIcons() { return 0; }
-const char *loadWarning() { return nullptr; }
-const Summary &previewInfo()
-{
-	static Summary summary{};
-	return summary;
+	try { static_cast<task_t *>(dsp_service_task)->code(); }
+	catch(const Idle &) {}
+	dsp_service_task->applyReady();
 }
-void load()
-{
-	++loads;
-	tuner_use = 0;
-	TCabsimConfig config{};
-	importLegacy(currentPreset, config);
-	attachPreset(currentPreset);
-	setAssignment(36, 5, 1, 0);
-	assert(currentPreset.moduleCount == 12);
-	for (int i : {0, 1, 2, 3, 5})
-		assert(moduleRuntime[i].descriptor == &currentPreset.module[i]);
-	ind_clean1 = 1;
-}
-void select(uint8_t n)
-{
-	system_file.preset_num = n;
-	load();
-}
-bool save(uint8_t n)
-{
-	saved = n;
-	return true;
-}
-bool erase()
-{
-	++erased;
-	return true;
-}
-bool preview(uint8_t n) { return true; }
-bool previewImpulse(char *path) { return !strstr(path, "bad"); }
-void restoreImpulse() { restored++; }
-void selectPreview(bool v) { previewing = v; }
-const char *impulsePath() { return "/01/123"; }
-} // namespace PresetIO
+
+unsigned scenarios = 0;
 std::string script;
 int counter = 0;
 void step()
 {
+	serviceBlock();
 	if (counter == script.size())
 		throw 1;
 	char c = script[counter++];
@@ -185,6 +155,7 @@ void step()
 	case 'd':
 		gui_task->ind_exp_on(0);
 		break;
+	case 'z': adc.converter_1.regular_data = 3500; break;
 	case 'v':
 		gui_task->ind_exp_on(1);
 		break;
@@ -196,6 +167,9 @@ void step()
 }
 void run(std::string events)
 {
+	++scenarios;
+	systemState.leaveTuner();
+	ind_clean1 = 1;
 	counter = 0;
 	script = events;
 	try
@@ -210,14 +184,32 @@ int main()
 {
 	static gui_task_t gui("test", 100, 1, 16);
 	gui_task = &gui;
-	globalGate = makeNoiseGateModule(-1, 0);
-	globalGateRuntime.descriptor = &globalGate;
-	globalGateRuntime.stage = &gate_pres;
-	metro = makeMetronomeModule(-2, 0);
-	metronomeRuntime.descriptor = &metro;
-	metronomeRuntime.stage = &gate_pres;
-	system_file.preset_num = 1;
-	system_file.f_sw_exp = 0;
+	static dsp_service_task_t service("DspServiceTask", 512, 1);
+	dsp_service_task = &service;
+	systemState.connect(gate_pres, gate_pres, masterOutput);
+	fs.files["/system.ult"] = {1,0,0,0,0,0,1,4,0,0,1,0,0,0,0,10,0,0};
+	TCabsimConfig initial{};
+	TPreset seed{};
+	importLegacy(seed,initial);
+	seed.switches[36] = {5,{1,0}};
+	uint8_t bytes[PresetV1::capacity];
+	auto n = PresetV1::encode(bytes,seed,{},1);
+	assert(n);
+	for(auto path : {"/01/U2A.PST","/22/U2A.PST"})
+		fs.files[path].assign(bytes, bytes+n);
+	auto &wav = fs.files["/Impulses/test.wav"];
+	wav.resize(48);
+	memcpy(wav.data(), "RIFF",4);
+	PresetV1::put32(wav.data()+4,40);
+	memcpy(wav.data()+8,"WAVEfmt ",8);
+	PresetV1::put32(wav.data()+16,16);
+	PresetV1::put32(wav.data()+20,0x10001);
+	PresetV1::put32(wav.data()+24,48000);
+	PresetV1::put32(wav.data()+32,0x180003);
+	memcpy(wav.data()+36,"data",4);
+	PresetV1::put32(wav.data()+40,3);
+	wav[46] = 0x40;
+	auto &metro = *systemState.metronome().descriptor;
 	run("se+1");
 	assert(screen.states[1] == 2 && screen.states[0] == 0);
 	run("se+12");
@@ -253,15 +245,15 @@ int main()
 	run("sepp");
 	assert(valueOf(ga_on) == 1);
 	run("se++++++p++pprp");
-	assert(previewing && screen.labels[0] == "IR");
+	assert(impulse_flag && currentPreset.irPath[0] && screen.labels[0] == "IR");
 	run("se++++++p++p+pe");
-	assert(!previewing && restored == 1 && screen.labels[0] == "IR");
+	assert(!impulse_flag && !currentPreset.irPath[0] && screen.labels[0] == "IR");
 	run("se++++++p++pf");
-	assert(tuner_use && screen.labels[0] == "Tuner");
+	assert(systemState.tunerActive() && screen.labels[0] == "Tuner");
 	run("se++++++p++pff.");
-	assert(!tuner_use && gui.selectingPreset());
+	assert(!systemState.tunerActive() && gui.selectingPreset());
 	run("se++++++p++pm");
-	assert(system_file.preset_num == 22 && gui.selectingPreset());
+	assert(systemState.preset() == 22 && gui.selectingPreset());
 	run("se++++++p+p");
 	assert(gui.metersEnabled());
 	run("se++++++++++p+");
@@ -273,15 +265,18 @@ int main()
 	run("se+++++++++ppp+p+p+p");
 	assert(valueOf(r_typ) == 1);
 	run("seep+p.");
-	assert(saved == 23 && gui.selectingPreset());
+	assert(fs.files.count("/23/U2A.PST") && gui.selectingPreset());
 	run("see+++p+p.");
-	assert(erased == 1 && gui.selectingPreset());
+	assert(fs.files.count("/22/U2B.PST") && !currentPreset.switches[36].owner && gui.selectingPreset());
+	fs.files.erase("/22/U2B.PST");
 	run("see++p");
 	assert(screen.labels[0] == "[NG] Noise Gate");
 	run("sh++ppp");
+	assert(screen.labels[0] == "Calibration failed");
+	run("sh++ppzp");
 	assert(screen.labels[0] == "-------System--------");
 	run("sh++++pp");
-	assert(system_file.gat_on == 1);
+	assert(systemState.gate().descriptor->parameter[0].value == 1);
 	run("sh++++++pp");
 	assert(metro.parameter[0].value == 1);
 	run("se+++++++++++++rhp");
@@ -295,9 +290,9 @@ int main()
 	run("se+++++++++++us");
 	assert(gui.selectingPreset());
 	run("sx+p");
-	assert(tuner_use);
+	assert(systemState.tunerActive());
 	run("sfm");
-	assert(!tuner_use && gui.selectingPreset());
+	assert(!systemState.tunerActive() && gui.selectingPreset());
 	for (int i = 0; i < 16; ++i)
 	{
 		auto path = "se" + std::string(i, '+') + (i == 13 ? "h" : "p");
@@ -305,7 +300,7 @@ int main()
 		run(path + "m");
 		assert(gui.selectingPreset());
 		run(path + "f");
-		assert(tuner_use);
+		assert(systemState.tunerActive());
 	}
 	for (int i = 0; i < 37; ++i)
 		run("se++++++++++++p" + std::string(i, '+') + "p+p-pbe");
@@ -324,7 +319,7 @@ int main()
 	run("se++++++p++pe");
 	assert(screen.labels[0] == "IR");
 	run("se++++++p++p+pfm");
-	assert(!tuner_use && gui.selectingPreset());
+	assert(!systemState.tunerActive() && gui.selectingPreset());
 	run("se+++++p++++p" + std::string(25, '+'));
 	assert(valueOf(a_t) == 14);
 	run("se+++++++p++h+p" + std::string(140, '-'));
@@ -354,7 +349,7 @@ int main()
 	run("se+++++++p++hp-");
 	assert(int8_t(valueOf(fr1)) == -1);
 	run("sxp-");
-	assert(masterRuntime.descriptor->parameter[0].value == 126 && !valueOf(pres_lev));
+	assert(systemState.master().descriptor->parameter[0].value == 126 && !valueOf(pres_lev));
 	run("se++ppp");
 	assert(valueOf(phaz_on) == 2);
 	run("se+++ppp");
@@ -374,5 +369,24 @@ int main()
 	assert(valueOf(d_tim_hi) == 1 && valueOf(d_tim_lo) == 244);
 	run("se++++++++++++p" + std::string(30, '+') + "p");
 	assert(valueOf(Presenc) == 1 && !valueOf(FX));
-	std::cout << "navigation OK, loads " << loads << "\n";
+	// Edit Preset Level, persist through the real menu and reload from the other copy.
+	run("se++++++++++p+eepp.");
+	assert(gui.selectingPreset() && valueOf(pres_lev)==1);
+	assert(presetLevel.blockGain(false) == VolumeStage::scale(1));
+	fs.interrupt = true;
+	run("se++++++++++p+eepp");
+	assert(screen.labels[7]=="Save failed" && valueOf(pres_lev)==2);
+	run("see+++p+p");
+	assert(screen.labels[7]=="Clear failed");
+	fs.interrupt = false;
+	run("s");
+	assert(valueOf(pres_lev)==1 && presetLevel.blockGain(false)==VolumeStage::scale(1));
+	run("sh++++ppee.");
+	assert(fs.files.at("/system.ult")[12] == 1);
+	run("s");
+	assert(systemState.gate().descriptor->parameter[0].value == 1 && !valueOf(ga_on));
+	fs.interrupt = true;
+	run("shpe");
+	assert(screen.labels[0]=="System save failed" && !gui.selectingPreset());
+	std::cout << "navigation and storage OK, scenarios " << scenarios << "\n";
 }

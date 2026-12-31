@@ -95,9 +95,6 @@ public:
 	void stop();
 
 	size_t read(const char *path, const size_t offset, const size_t size, void *buf);
-	size_t write(const char *path, const size_t offset, const size_t size, const void *buf);
-
-	// провека на наличие wave файла и
 	// Exact file reads distinguish absence from I/O failure and unexpected size.
 	enum { Absent = -1, Failed = -2, TooLarge = -3 };
 	int readImage(const char *path, uint8_t *out, unsigned capacity);

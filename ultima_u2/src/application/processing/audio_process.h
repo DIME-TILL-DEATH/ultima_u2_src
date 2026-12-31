@@ -29,6 +29,6 @@ void audioCaptureBlock();
 void audioProcessBlock();
 
 extern TModuleRuntime moduleRuntime[PRESET_RUNTIME_COUNT];
-extern TModuleRuntime metronomeRuntime, masterRuntime;
+
 
 #endif /* AUDIO_PROCESS_H_ */

@@ -14,13 +14,12 @@ public:
 	void invalidatePreset();
 	void preparePreset();
 	void requestTunerCompressor(bool fromSwitch);
-	// True on the first unconsumed completion, so one GUI wakeup suffices.
-	bool applyReady();
-	uint32_t takeApplied();
+	void applyReady();
+	bool routePending() const { return __atomic_load_n(&routeHeld, __ATOMIC_ACQUIRE); }
 
 private:
 	void code() override;
-	uint32_t ready = 0, applied = 0;
+	uint32_t ready = 0, routeHeld = 0;
 	enum class TunerMode { Off, Enable, Fixed };
 	TunerMode tunerMode = TunerMode::Off;
 };

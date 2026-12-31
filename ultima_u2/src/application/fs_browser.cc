@@ -63,15 +63,6 @@ void fs_browser_task_t::fscheck()
 		return;
 	}
 
-	if((fres = f_open(&file0, "/system.ult", FA_OPEN_ALWAYS)) != FR_OK)
-	{
-		display_task->line_12x13(0, 4, "f_open fail", 0);
-		display_task->line_12x13(0, 6, f_err2str(fres), 0);
-		std::__throw_memmgr_error("f_open fail");
-	}
-
-	f_close(&file0);
-
 	display_task->clear();
 	for(size_t i = 1;i <= FS_PRESETS_COUNT;i++)
 	{
@@ -142,29 +133,6 @@ size_t fs_browser_task_t::read(const char *path, const size_t offset, const size
 	f_close(&file0);
 	return bytes_readed;
 
-}
-
-size_t fs_browser_task_t::write(const char *path, const size_t offset, const size_t size, const void *buf)
-{
-	if((fres = f_open(&file0, path, FA_OPEN_ALWAYS | FA_WRITE)) != FR_OK)
-	{
-		return 0;
-	}
-	size_t bytes_write;
-	if((fres = f_lseek(&file0, offset)) != FR_OK)
-	{
-		f_close(&file0);
-		return 0;
-	}
-
-	if((fres = f_write(&file0, buf, size, &bytes_write)) != FR_OK)
-	{
-		f_close(&file0);
-		return 0;
-	}
-
-	f_close(&file0);
-	return bytes_write;
 }
 
 int fs_browser_task_t::readImage(const char *path, uint8_t *out, unsigned capacity)

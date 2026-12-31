@@ -31,10 +31,8 @@ public:
 	void keyEditEsc() override;
 	void footswitchLongPressed() override;
 	void tapChanged() override;
-	void parametersApplied(uint32_t slots) override;
 
 private:
 	void drawFooter() override;
-	uint16_t lastIcons = 0;
 	bool showImpulse = false;
 };

@@ -3,12 +3,11 @@
 #include "appdefs.h"
 
 struct TModuleRuntime;
-extern TModuleRuntime globalGateRuntime;
 
 #include "module.h"
 
 enum class ParamSource : uint8_t { Menu, Footswitch, Tap, External, SwitchModulation, Expression };
-enum class ParamStatus : uint8_t { Accepted, Unchanged, Invalid, Stale, OutOfRange };
+enum class ParamStatus : uint8_t { Accepted, Unchanged, Invalid, Stale, OutOfRange, Unavailable };
 struct ParamAddress
 {
 	TModuleRuntime *runtime;
@@ -30,10 +29,9 @@ ParamAddress parameterAddress(TModuleRuntime &runtime, unsigned field);
 void setTapTicks(unsigned ticks);
 bool modulateParameter(TModuleType type, unsigned field, int value, ParamSource source = ParamSource::SwitchModulation);
 void releaseParameter(TModuleType type, unsigned field, ParamSource source = ParamSource::SwitchModulation);
+bool parameterAvailable(const TModuleDescriptor &module, unsigned field);
 ParamResult setParameter(ParamAddress address, int value, ParamSource source = ParamSource::Menu);
 bool parameterApplied(const ParamResult &result);
-void syncGlobalGate();
-void applyCalibration();
 
 namespace PresetIO
 {

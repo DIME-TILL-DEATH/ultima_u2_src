@@ -3,7 +3,6 @@
 #include "init.h"
 
 Metronome metronome;
-TModuleDescriptor metronomeModuleDescriptor;
 
 Metronome::Metronome()
 {
@@ -11,7 +10,6 @@ Metronome::Metronome()
 	metronom_fl = 0;
 	metronom_vol = 64;
 
-	metronomeModuleDescriptor = makeMetronomeModule(-2, 0, STEREO_CHANNEL);
 }
 
 void Metronome::process(float* sampleL, float* sampleR)

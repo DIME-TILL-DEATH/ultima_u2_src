@@ -16,48 +16,18 @@ inline void sprintf(std::string &out, const char *pattern, unsigned value)
 }
 }
 
-struct fs_browser_task_t
-{
-	enum { Absent = -1, Failed = -2, TooLarge = -3 };
-	std::map<std::string,std::vector<uint8_t>> files;
-	bool interrupt = false;
-	bool unreadable = false;
-	int readImage(const char *path, uint8_t *out, unsigned capacity)
-	{
-		if(unreadable) return Failed;
-		if(!files.count(path)) return Absent;
-		auto &data = files[path];
-		if(data.size() > capacity) return TooLarge;
-		if(!data.empty()) memcpy(out, data.data(), data.size());
-		return data.size();
-	}
-	bool replaceImage(const char *path, const uint8_t *data, unsigned length)
-	{
-		files[path].assign(data, data + (interrupt ? length/2 : length));
-		return !interrupt;
-	}
-	size_t read(const char *path, unsigned offset, unsigned n, void *out)
-	{
-		if(!files.count(path) || offset+n > files[path].size()) return 0;
-		memcpy(out, files[path].data()+offset, n);
-		return n;
-	}
-	int check_wave(char *path, size_t)
-	{
-		if(!files.count(std::string(path)+"/test.wav")) return false;
-		strcat(path,"/test.wav");
-		return true;
-	}
-	void write(const char*, int, unsigned, void*) {}
-};
+#include "../memory_disk.h"
+using fs_browser_task_t = MemoryDisk;
 inline fs_browser_task_t disk, *fs_browser_task = &disk;
 constexpr unsigned FS_PRESETS_COUNT = 49;
 inline uint8_t prog_init[256], fs_but, ext_fsw_a1, ext_fsw_a2, ext_fsw_b1, ext_fsw_b2, int_fsw_a1;
-inline int proc_run, ind_clean;
-inline float coef_cab[1024], adc_delta;
+inline int ind_clean;
+inline float coef_cab[1024];
 inline int adc_get_val() { return 0; }
 inline struct { int left, right; } adc_data[32], dac_data[32];
-inline struct { void pin0_set(){} void pin1_set(){} void pin13_set(){} } gpioa, gpioe, gpiod;
-using system_file_t = decltype(system_file);
-
-namespace System { inline bool save(){return true;} }
+inline struct { bool pin3(){return true;} void pin0_set(){} void pin1_set(){} void pin13_set(){} } gpioa, gpioe, gpiod;
+inline void adc_init() {}
+inline void adc_contr_init() {}
+inline void init_ext_fs() {}
+inline uint8_t ind_clean1 = 1;
+inline struct { void TunInit() {} } display, *display_task = &display;

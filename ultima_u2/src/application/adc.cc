@@ -90,7 +90,7 @@ void adc_init(void)
 
 
 
-float adc_delta;
+
 uint16_t adc_buff[32];
 volatile uint8_t adc_po;
 volatile uint16_t adc_bu1[2];
@@ -122,19 +122,12 @@ uint16_t mediann(uint16_t *array, int length)  // массив и его дли�
 }
 
 volatile uint8_t adc_old;
-extern uint8_t adcinv_fl;
+
 extern uint16_t light_per_po;
 IRQ_HANDLER(adc)
 {
 	adc.converter_1.regular_channel_eoc_clear();
-	int16_t a = adc.converter_1.regular_data - system_file.exp_calib_lo;
-	if(a < 0)
-		a = 0;
-	adc_val = a * adc_delta;
-	if(adc_val > 127)
-		adc_val = 127;
-	if(adcinv_fl)
-		adc_val = 127 - adc_val;
+	adc_val = systemState.pedalPosition(adc.converter_1.regular_data);
 	adc_buff[adc_po++] = adc_val;
 	if(adc_po == 32)
 		adc_po = 0;
@@ -143,7 +136,7 @@ IRQ_HANDLER(adc)
 	{
 		if((adc_val != adc_bu1[1]))
 		{
-			if(system_file.exp_On_Off && (adc_val != adc_old))
+			if(systemState.pedalAvailable() && (adc_val != adc_old))
 			{
 				gui_task->notifyPedal(adc_val);
 				adc_old = adc_val;

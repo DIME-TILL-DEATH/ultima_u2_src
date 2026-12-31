@@ -1,3 +1,5 @@
+#include "u2_system.h"
+#include "processing/tone_stages.h"
 #include "dsp_service_task.h"
 #include "preset_io.h"
 #include "processing/compressorstage.h"
@@ -14,9 +16,9 @@ static_assert(__atomic_always_lock_free(sizeof(uint32_t), nullptr));
 
 TModuleRuntime &instance(unsigned slot)
 {
-	if(slot == gateSlot) return globalGateRuntime;
-	if(slot == metroSlot) return metronomeRuntime;
-	if(slot == masterSlot) return masterRuntime;
+	if(slot == gateSlot) return systemState.gate();
+	if(slot == metroSlot) return systemState.metronome();
+	if(slot == masterSlot) return systemState.master();
 	return moduleRuntime[slot];
 }
 }
@@ -29,6 +31,8 @@ void dsp_service_task_t::request(TModuleRuntime &runtime, uint32_t mask)
 		if(&instance(slot) != &runtime) continue;
 		runtime.changedParams |= mask;
 		++runtime.requestedRevision;
+		if(runtime.descriptor->type == PR_MODULE && (mask & (1u << PreampStage::Mode)))
+			__atomic_store_n(&routeHeld, 1, __ATOMIC_RELEASE);
 		xTaskNotify(get_handle(), 1u << slot, eSetBits);
 		return;
 	}
@@ -39,7 +43,6 @@ void dsp_service_task_t::invalidatePreset()
 	tunerMode = TunerMode::Off;
 	// Called muted, before rebinding any descriptor. Global slots survive.
 	__atomic_fetch_and(&ready, ~((1u << gateSlot) - 1), __ATOMIC_ACQ_REL);
-	__atomic_fetch_and(&applied, ~((1u << gateSlot) - 1), __ATOMIC_ACQ_REL);
 	for(auto &runtime : moduleRuntime)
 		runtime.changedParams = 0;
 }
@@ -53,6 +56,8 @@ void dsp_service_task_t::preparePreset()
 		if(!runtime.stage || !runtime.descriptor) continue;
 		runtime.changedParams = AbstractStage::fullRefresh;
 		++runtime.requestedRevision;
+		if(runtime.descriptor->type == PR_MODULE)
+			__atomic_store_n(&routeHeld, 1, __ATOMIC_RELEASE);
 		slots |= 1u << i;
 	}
 	if(slots) xTaskNotify(get_handle(), slots, eSetBits);
@@ -118,10 +123,9 @@ void dsp_service_task_t::code()
 	}
 }
 
-bool dsp_service_task_t::applyReady()
+void dsp_service_task_t::applyReady()
 {
 	uint32_t slots = __atomic_exchange_n(&ready, 0, __ATOMIC_ACQUIRE);
-	const auto completed = slots;
 	while(slots)
 	{
 		unsigned index = __builtin_ctz(slots);
@@ -129,11 +133,8 @@ bool dsp_service_task_t::applyReady()
 		auto &runtime = instance(index);
 		runtime.stage->applyParams(runtime.preparedParams);
 		__atomic_store_n(&runtime.appliedRevision, runtime.preparedRevision, __ATOMIC_RELEASE);
+		// A superseded bank must never release the analogue transition.
+		if(runtime.descriptor->type == PR_MODULE && runtime.preparedRevision == runtime.requestedRevision)
+			__atomic_store_n(&routeHeld, 0, __ATOMIC_RELEASE);
 	}
-	return completed && !__atomic_fetch_or(&applied, completed, __ATOMIC_RELEASE);
-}
-
-uint32_t dsp_service_task_t::takeApplied()
-{
-	return __atomic_exchange_n(&applied, 0, __ATOMIC_ACQUIRE);
 }
