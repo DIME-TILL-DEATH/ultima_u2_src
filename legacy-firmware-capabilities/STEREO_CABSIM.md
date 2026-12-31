@@ -94,3 +94,6 @@ coef_cab_temp[temp--] = (float)(impulse_data.val >> 8) * 0.000000119f;
 4. Save/recall both IR references and levels, use explicit channel metadata; one→two→one transition, audition cancellation, copy preset, short/long/invalid WAV, wrong sample rate/format. Preserve input files; no unbounded scans.
 5. Stereo volume and controller transitions, MIDI PC and previous preset. Check gain law and headroom against reference; avoid double attenuation ambiguity. Determine physical L/R mapping via test tones.
 6. Measure CPU worst-case and DTCM/stack/Flash after implementation; 1024 taps each, no simultaneous operation with other profiles. Adapt common DSP, do not copy firmware scaffolding. No build, sound or hardware tests performed in this audit.
+
+## Актуальное решение о хранении IR
+L/R ссылаются на существующие WAV в /Impulses или в папке пресета; не копировать при сохранении, одинаковый ресурс допустим для обоих каналов. Полные логические ссылки должны различать директории и одинаковые имена. Legacy fallback по пустому полю остаётся. Исторический copy workflow выше не переносится. Формат ссылки согласовать с CP100FX и библиотекой NAM. См. IR_BROWSER.md и LEGACY_PRESET_STORAGE.md.
