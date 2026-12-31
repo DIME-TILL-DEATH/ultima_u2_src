@@ -11,14 +11,14 @@ BaseParam::BaseParam(gui_param_type paramType, TParamDescriptor* paramDescriptor
 {
 	m_type = paramType;
 	m_descriptor = paramDescriptor;
-	if(m_descriptor) setBounds(m_descriptor->min, m_descriptor->max);
 }
 
 void BaseParam::bind(TModuleRuntime &runtime, unsigned field)
 {
 	m_address = parameterAddress(runtime, field);
 	m_descriptor = &runtime.descriptor->parameter[field];
-	setBounds(m_descriptor->min, m_descriptor->max);
+	const auto &spec = runtime.descriptor->spec(field);
+	setBounds(spec.min, spec.max);
 }
 
 void BaseParam::writeValue(int value)
@@ -50,7 +50,7 @@ void BaseParam::select(bool& selected)
 
 const char* BaseParam::name()
 {
-	return m_descriptor ? m_descriptor->name : "";
+	return m_address.runtime ? m_address.runtime->descriptor->spec(m_address.field).name : "";
 }
 
 void BaseParam::setByteSize(uint8_t size)

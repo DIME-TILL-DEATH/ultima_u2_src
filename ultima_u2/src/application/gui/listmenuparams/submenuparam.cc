@@ -27,14 +27,7 @@ void SubmenuParam::printParam(uint8_t yDisplayPosition)
 
 const char* SubmenuParam::name()
 {
-	if(!m_descriptor) return m_menuName;
-
-	if(m_disabled) return " -- ";
-	else
-	{
-		if(!m_descriptor) return "";
-		else return m_descriptor->name;
-	}
+	return m_descriptor ? BaseParam::name() : m_menuName;
 }
 
 void SubmenuParam::showSubmenu()

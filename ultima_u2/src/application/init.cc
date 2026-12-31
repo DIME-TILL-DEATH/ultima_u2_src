@@ -1,3 +1,4 @@
+#include "footswitch.h"
 #include <u2_system.h>
 #include "init.h"
 
@@ -460,9 +461,6 @@ void init(void)
 	uart5.enable();
 	uart5.rx_not_empty_interupt_enable();
 //------------------------------------------------------------init codec-------------------------------------------
-	prog_data[fx_type] = 1;
-	prog_data[er_on] = 1;
-	prog_data[od_on] = 1;
 
 	m_vol_fl = 1;
 	while(m_vol_fl != 2)
@@ -570,13 +568,13 @@ IRQ_HANDLER(exti9_5)
 				}
 				else
 				{
-					if(tap_fs_fl && prog_data[ifs_type] == 1)
+					if(tap_fs_fl && currentPreset.internalSwitch == 1)
 					{
 						tap_temp_global();
 					}
 					else
 					{
-						if(prog_data[ifs_type] != 3)
+						if(currentPreset.internalSwitch != 3)
 						{
 							if(int_fsw_a1)
 							{
@@ -692,11 +690,11 @@ IRQ_HANDLER(exti15_10)
 //					if(condish == start_screen)
 //					{
 //						m_vol_fl = 1;
-//						prog1 = prog_old;
+//						prog1 = system_file.preset_old;
 //						encoder_but = 1;
 //						gui_task->update();
 //					}
-					if(gui_task->selectingPreset()) gui_task->requestPreset(prog_old);
+					if(gui_task->selectingPreset()) gui_task->requestPreset(system_file.preset_old);
 				}
 				else
 				{
@@ -714,7 +712,7 @@ IRQ_HANDLER(exti15_10)
 			{
 				tim2.disable();
 				tim2.update_interrupt_flag_clear();
-				if(tap_ext_fl && prog_data[del_ex_tap] == 2)
+				if(tap_ext_fl == 2)
 				{
 					tap_temp_global();
 				}
@@ -796,7 +794,7 @@ IRQ_HANDLER(exti15_10)
 			{
 				tim2.disable();
 				tim2.update_interrupt_flag_clear();
-				if(tap_ext_fl && prog_data[del_ex_tap] == 1)
+				if(tap_ext_fl == 1)
 				{
 					tap_temp_global();
 				}

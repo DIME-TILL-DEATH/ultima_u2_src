@@ -71,11 +71,11 @@ IRQ_HANDLER(uart5)
 		if(data < FS_PRESETS_COUNT)
 		{
 //			prog1 = (uart5.rx_data + 1);
-//			if(prog1 != prog)
+//			if(prog1 != system_file.preset_num)
 //			{
 //				uart_flag = 1;
 //			}
-			if(data + 1 != prog) uart_flag = data + 1;
+			if(data + 1 != system_file.preset_num) uart_flag = data + 1;
 		}
 		midi_id = 0;
 		break;

@@ -1,3 +1,4 @@
+#include "u2_system.h"
 #include "processing/effects.h"
 #include "mainmenu.h"
 #include "modulemenufactory.h"
@@ -16,17 +17,7 @@ public:
 
 	void show(TShowMode mode) override
 	{
-		m_vol_fl = 1;
-		while(m_vol_fl != 2);
-		ind_clean = 1;
-		while(!ind_clean1);
-		proc_run = 0;
-		display_task->TunInit();
-		dsp_service_task->requestTunerCompressor(fromSwitch);
-		tuner_use = 1;
-		// SpectrumBuffsUpdate is inside the proc_run guard. Keep output muted.
-		proc_run = 1;
-		m_vol_fl = 0;
+		System::enterTuner(fromSwitch);
 	}
 
 	void keyEditEsc() override { gui_task->reloadPreset(); }
@@ -53,13 +44,13 @@ class SaveDestinationMenu final : public PresetSelectionMenu
 public:
 	void show(TShowMode mode) override
 	{
-		number = prog;
+		number = system_file.preset_num;
 		drawPreset(true);
 	}
 
 	void encoderPressed() override
 	{
-		PresetIO::save(number);
+		if(!PresetIO::save(number)) return display_task->line_5x7(0, 7, "Save failed", 0);
 		gui_task->reloadPreset();
 	}
 
@@ -125,7 +116,7 @@ public:
 	void encoderCounterClockwise() override { select(false); }
 	void encoderPressed() override
 	{
-		if(confirm) PresetIO::erase();
+		if(confirm && !PresetIO::erase()) return display_task->line_5x7(0, 7, "Clear failed", 0);
 		gui_task->reloadPreset();
 	}
 	void keyEditEsc() override { gui_task->reloadPreset(); }
@@ -174,8 +165,8 @@ void PresetSelectionMenu::drawPreset(bool preview)
 	missingImpulse = preview ? !PresetIO::preview(number) : !impulse_flag;
 	display_task->clear();
 	char name[16] = {}, author[16] = {};
-	memcpy(name, preview ? (char*)prog_data_t : currentPreset.name, 15);
-	memcpy(author, preview ? (char*)prog_data_t + 15 : currentPreset.author, 15);
+	memcpy(name, preview ? PresetIO::previewInfo().name : currentPreset.name, 15);
+	memcpy(author, preview ? PresetIO::previewInfo().author : currentPreset.author, 15);
 	display_task->line_5x7(2, 0, name, 0);
 	display_task->line_5x7(2, 1, author, 0);
 	display_task->prog_indic(number, 1, missingImpulse);
@@ -196,26 +187,39 @@ void PresetSelectionMenu::task()
 
 void MainMenu::show(TShowMode mode)
 {
-	number = prog;
+	number = system_file.preset_num;
 	showImpulse = false;
+	lastIcons = PresetIO::activeIcons();
 	drawPreset(false);
+	if(auto *message = PresetIO::loadWarning()) display_task->line_5x7(0, 7, message, 0);
 }
 
 void MainMenu::drawFooter()
 {
 	showImpulse = false;
-	if(number == prog && previewActive) tap_fs_fl = 0;
+	if(number == system_file.preset_num && previewActive) tap_fs_fl = 0;
 	PresetSelectionMenu::drawFooter();
 }
 
 void MainMenu::refresh()
 {
-	if(number == prog && !showImpulse && !tap_fs_fl) display_task->icon_eff(0);
+	if(number == system_file.preset_num && !showImpulse && !tap_fs_fl)
+	{
+		lastIcons = PresetIO::activeIcons();
+		display_task->icon_eff(0);
+	}
+}
+
+void MainMenu::parametersApplied(uint32_t slots)
+{
+	if(previewActive || showImpulse || tap_fs_fl || !(slots & ((1u << MAX_PRESET_MODULES)-1))) return;
+	const auto icons = PresetIO::activeIcons();
+	if(icons != lastIcons) refresh();
 }
 
 void MainMenu::task()
 {
-	if(number == prog) return;
+	if(number == system_file.preset_num) return;
 	PresetSelectionMenu::task();
 	gui_task->blinkIndicators(blinkFlag);
 }
@@ -229,7 +233,7 @@ void MainMenu::tapChanged()
 
 void MainMenu::encoderPressed()
 {
-	if(number != prog)
+	if(number != system_file.preset_num)
 	{
 		gui_task->requestPreset(number);
 		return;
@@ -251,7 +255,7 @@ void MainMenu::encoderPressed()
 	display_task->line_12x13_clean(0, 6, 127);
 	if(showImpulse)
 	{
-		if(impulse_flag) display_task->line_5x7(1, 4, PresetIO::impulsePath() + 4, 0);
+		if(impulse_flag) display_task->line_5x7(1, 4, PresetIO::impulsePath(), 0);
 		else display_task->line_5x7(0, 4, "No impulse", 0);
 		return;
 	}
@@ -266,28 +270,25 @@ void MainMenu::encoderPressed()
 
 void MainMenu::encoderLongPressed()
 {
-	if(number == prog) showChild(Screens::system());
+	if(number == system_file.preset_num) showChild(Screens::system());
 }
 
 void MainMenu::keyEditEsc()
 {
-	if(number == prog) showChild(Screens::editPreset());
+	if(number == system_file.preset_num) showChild(Screens::editPreset());
 	else
 	{
-		number = prog;
+		number = system_file.preset_num;
 		drawPreset(true);
 	}
 }
 
 void MainMenu::footswitchLongPressed()
 {
-	switch(prog_data[ifs_type])
+	switch(currentPreset.internalSwitch)
 	{
 		case 0:
-			number = prog_old;
-			prog_old = prog;
-			prog = number;
-			gui_task->reloadPreset();
+			gui_task->requestPreset(system_file.preset_old);
 			break;
 		case 1:
 			showImpulse = false;
@@ -299,7 +300,7 @@ void MainMenu::footswitchLongPressed()
 				tap_fs_fl = 0;
 				refresh();
 			}
-			else if(prog_data[er_on] && !prog_data[fx_type])
+			else if(presetRuntime(FX_MODULE)->descriptor->parameter[0].value == EffectsStage::Delay)
 			{
 				tap_fs_fl = 1;
 				display_task->line_12x13(45, 2, "TAP", 0);

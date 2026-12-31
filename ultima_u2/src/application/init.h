@@ -58,11 +58,7 @@ extern float pow_temp;
 extern ad_data_t adc_data[];
 extern da_data_t dac_data[];
 extern float *rev_pre_buf;
-extern uint8_t prog_data[];
-extern uint8_t prog_data_t[];
 extern uint8_t controller[];
-extern uint8_t prog;
-extern uint8_t prog_old;
 extern uint8_t encoder_fl;
 extern uint8_t encoder_fl1;
 extern uint8_t encoder_but;
@@ -115,10 +111,6 @@ extern float pr_ga;
 
 void init_ext_fs(void);
 void start_irq(void);
-void del_param(uint32_t val);
-void SetHPF_d(float fCut);
-void SetLPF_d(float fCut);
-void rever_par(uint32_t val);
 void rev_init(unsigned type, unsigned size);
 
 void path_fold(emb_string &path);

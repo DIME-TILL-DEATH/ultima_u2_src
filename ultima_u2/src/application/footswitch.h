@@ -3,7 +3,16 @@
 
 #include "appdefs.h"
 
-#include "module.h"
+#include "preset.h"
+struct Target { TModuleType type; unsigned field; };
+extern const Target pedalTargets[expressionCount];
+void importAssignments(TPreset &preset, const uint8_t *bytes);
+bool setAssignment(unsigned row, unsigned owner, unsigned first, unsigned second);
+bool setExpression(unsigned row, unsigned first, unsigned second);
+bool effectsTapIndicator();
+bool switchAction(unsigned legacyId);
+bool reverbSelected();
+void setInternalSwitch(uint8_t mode);
 
 struct Assignment
 {
@@ -15,7 +24,7 @@ struct Assignment
 	uint8_t count = 0;
 };
 
-extern const Assignment assignments[37];
+extern const Assignment assignments[switchCount];
 void applyExpression(bool enabled, unsigned position);
 void releaseAssignment(const Assignment &item);
 bool controll_run(uint8_t selector, uint8_t pressed);

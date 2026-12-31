@@ -14,15 +14,11 @@ uint32_t presetGeneration = 1;
 
 void syncEffects()
 {
-	const int mode = presetRuntime(FX_MODULE)->descriptor->parameter[0].value;
-	prog_data[er_on] = EffectsStage::isEnabled(mode) ? mode : 0;
-	prog_data[fx_type] = EffectsStage::isReverb(mode);
-	tap_ext_fl = presetRuntime(DL_MODULE)->descriptor->parameter[DelayStage::Source].value != 0;
+	tap_ext_fl = presetRuntime(DL_MODULE)->descriptor->parameter[DelayStage::Source].value;
 }
 
 void selectPreamp(unsigned mode)
 {
-	prog_data[od_on] = mode >= 2;
 	if(mode < 2) gpioc.pin2_set();
 	else
 	{
@@ -34,17 +30,17 @@ void selectPreamp(unsigned mode)
 
 }
 
-void bindPreset(const TCabsimConfig &config)
+void activatePreset(const TPreset &preset)
 {
 	dsp_service_task->invalidatePreset();
 	if(!++presetGeneration) ++presetGeneration; // Zero denotes system scope.
-	loadCabsimConfig(currentPreset, config);
+	currentPreset = preset;
+	attachPreset(currentPreset);
 	syncEffects();
 	selectPreamp(presetRuntime(PR_MODULE)->descriptor->parameter[PreampStage::Mode].value);
 	dsp_service_task->preparePreset();
 }
 
-// Runtime parameter order and file offsets are defined by presetOffset().
 namespace
 {
 uint8_t* const globalGateBytes[] =
@@ -60,7 +56,8 @@ void syncGlobalGate()
 	{
 		auto &p = globalGateRuntime.descriptor->parameter[i];
 		const int value = *globalGateBytes[i];
-		p.value = value > p.max ? p.max : value;
+		const int high = globalGateRuntime.descriptor->spec(i).max;
+		p.value = value > high ? high : value;
 	}
 	dsp_service_task->request(globalGateRuntime, AbstractStage::fullRefresh);
 }
@@ -102,13 +99,13 @@ ParamResult setParameter(ParamAddress a, int value, ParamSource source)
 	auto &p = r.descriptor->parameter[a.field];
 	reply.value = p.value;
 	reply.revision = r.requestedRevision;
-	const int offset = presetOffset(a.type, a.field);
-	if((a.generation && offset < 0) || (&r == &globalGateRuntime && a.field >= sizeof(globalGateBytes)/sizeof(*globalGateBytes)))
+	const auto &spec = r.descriptor->spec(a.field);
+	if((&r == &globalGateRuntime && a.field >= sizeof(globalGateBytes)/sizeof(*globalGateBytes)))
 	{
 		reply.status = ParamStatus::Invalid;
 		return reply;
 	}
-	if(value < p.min || value > p.max)
+	if(value < spec.min || value > spec.max)
 	{
 		reply.status = ParamStatus::OutOfRange;
 		return reply;
@@ -150,12 +147,7 @@ ParamResult setParameter(ParamAddress a, int value, ParamSource source)
 	r.expressionMask &= ~bit;
 	p.value = value;
 	if(&r == &globalGateRuntime) *globalGateBytes[a.field] = value;
-	else if(a.generation)
-	{
-		prog_data[offset] = uint8_t(value);
-		if(a.type == DL_MODULE && a.field == DelayStage::Time) prog_data[d_tim_hi] = value >> 8;
-		if(a.type == FX_MODULE || (a.type == DL_MODULE && a.field == DelayStage::Source)) syncEffects();
-	}
+	if(a.type == DL_MODULE && a.field == DelayStage::Source) syncEffects();
 	if(route) selectPreamp(value);
 	dsp_service_task->request(r, 1u << a.field);
 	if(mute) m_vol_fl = 0;

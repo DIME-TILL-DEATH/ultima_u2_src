@@ -1,3 +1,4 @@
+#include "footswitch.h"
 #include "processing/effects.h"
 #include "processing/output_stages.h"
 #include "processing/volumestage.h"
@@ -132,57 +133,68 @@ int presetOffset(TModuleType type, unsigned field)
 #undef FIELD
 }
 
-static void bindModule(TPreset &preset, TModuleDescriptor module, AbstractStage &stage, const TCabsimConfig &config)
+// The slot order is part of U2 V1. Decoding a candidate never changes live bindings.
+static void layout(TPreset &preset, bool attach)
 {
-	const bool volume = module.type == PRESET_LEVEL_MODULE;
-	const unsigned slot = volume ? MAX_PRESET_MODULES : preset.moduleCount;
-	if(!volume && slot >= MAX_PRESET_MODULES) return;
-	const auto *bytes = reinterpret_cast<const unsigned char*>(&config);
-	for(unsigned i = 0; i < module.parameterCount; ++i)
-	{
-		auto &p = module.parameter[i];
-		const int offset = presetOffset(module.type, i);
-		if(offset < 0) continue;
-		int value = p.min < 0 ? int(int8_t(bytes[offset])) : int(bytes[offset]);
-		if(module.type == DL_MODULE && i == DelayStage::Time) value |= config.d_tim_hi << 8;
-		if(module.type == FX_MODULE)
-			value = EffectsStage::mode(config.er_on || config.FX == 2 || config.FX_typ, config.fx_type);
-		p.value = value < p.min ? p.min : value > p.max ? p.max : value;
-	}
-	auto &destination = volume ? preset.presetVolume : preset.module[preset.moduleCount++];
-	destination = module;
-	moduleRuntime[slot].descriptor = &destination;
-	moduleRuntime[slot].stage = &stage;
-}
-void loadCabsimConfig(TPreset& preset, const TCabsimConfig& config)
-{
-
-	memset(&preset, 0, sizeof(preset));
-
-	strncpy(preset.name, "CabSim", sizeof(preset.name) - 1);
-	strncpy(preset.author, "AMT", sizeof(preset.author) - 1);
-	preset.moduleCount = 0;
-
 	uint8_t moduleId = 0;
-
-	for(uint8_t i=0; i<PRESET_RUNTIME_COUNT; i++)
+	auto slot = [&](TModuleDescriptor module, AbstractStage &stage)
 	{
-		moduleRuntime[i].expressionMask = moduleRuntime[i].modulationMask = 0;
-		moduleRuntime[i].stage = nullptr;
-		moduleRuntime[i].descriptor = nullptr;
-	}
+		const auto index = unsigned(module.moduleId);
+		auto &data = index == MAX_PRESET_MODULES ? preset.presetVolume : preset.module[index];
+		if(attach)
+		{
+			auto &runtime = moduleRuntime[index];
+			runtime.expressionMask = runtime.modulationMask = 0;
+			runtime.descriptor = &data;
+			runtime.stage = &stage;
+		}
+		else data = module;
+	};
+	slot(makeNoiseGateModule(moduleId++, 0, MONO_CHANNEL), gate_pres);
+	slot(makeCompressorModule(moduleId++, 0, MONO_CHANNEL), compr);
+	slot(makePhaserModule(moduleId++, 0, MONO_CHANNEL), phaser_stage);
+	slot(makeFlangerModule(moduleId++, 0, MONO_CHANNEL), flanger_stage);
+	slot(makePreampModule(moduleId++, 0, MONO_CHANNEL), preampStage);
+	slot(makeAmpModule(moduleId++, 0, MONO_CHANNEL), amp_stage);
+	slot(makeCabModule(moduleId++, 0, MONO_CHANNEL), cabinet);
+	slot(makeEqModule(moduleId++, 0, MONO_CHANNEL), eqStage);
+	slot(makeReverbModule(moduleId++, 0, MONO_CHANNEL), reverbStage);
+	slot(makeDelayModule(moduleId++, 0, MONO_CHANNEL), delayStage);
+	slot(makeFilterModule(moduleId++), filters);
+	slot(makeEffectsModule(moduleId++), effectsStage);
+	slot(makePresetLevelModule(MAX_PRESET_MODULES), presetLevel);
+}
 
-	bindModule(preset, makeNoiseGateModule(moduleId++, 0, MONO_CHANNEL), gate_pres, config);
-	bindModule(preset, makeCompressorModule(moduleId++, 0, MONO_CHANNEL), compr, config);
-	bindModule(preset, makePhaserModule(moduleId++, 0, MONO_CHANNEL), phaser_stage, config);
-	bindModule(preset, makeFlangerModule(moduleId++, 0, MONO_CHANNEL), flanger_stage, config);
-	bindModule(preset, makePreampModule(moduleId++, 0, MONO_CHANNEL), preampStage, config);
-	bindModule(preset, makeAmpModule(moduleId++, 0, MONO_CHANNEL), amp_stage, config);
-	bindModule(preset, makeCabModule(moduleId++, 0, MONO_CHANNEL), cabinet, config);
-	bindModule(preset, makeEqModule(moduleId++, 0, MONO_CHANNEL), eqStage, config);
-	bindModule(preset, makeReverbModule(moduleId++, 0, MONO_CHANNEL), reverbStage, config);
-	bindModule(preset, makeDelayModule(moduleId++, 0, MONO_CHANNEL), delayStage, config);
-	bindModule(preset, makeFilterModule(moduleId++), filters, config);
-	bindModule(preset, makeEffectsModule(moduleId++), effectsStage, config);
-	bindModule(preset, makePresetLevelModule(MAX_PRESET_MODULES), presetLevel, config);
+void initializePreset(TPreset &preset)
+{
+	preset = {};
+	preset.moduleCount = MAX_PRESET_MODULES;
+	layout(preset, false);
+}
+
+void attachPreset(TPreset &preset)
+{
+	layout(preset, true);
+}
+
+void importLegacy(TPreset &preset, const TCabsimConfig &config)
+{
+	initializePreset(preset);
+	const auto *bytes = reinterpret_cast<const unsigned char*>(&config);
+	for(unsigned slot = 0; slot < PRESET_RUNTIME_COUNT; ++slot)
+	{
+		auto &module = slot == MAX_PRESET_MODULES ? preset.presetVolume : preset.module[slot];
+		for(unsigned i = 0; i < module.parameterCount; ++i)
+		{
+			const auto &spec = module.spec(i);
+			const int offset = presetOffset(module.type, i);
+			if(offset < 0) continue;
+			int value = spec.min < 0 ? int(int8_t(bytes[offset])) : int(bytes[offset]);
+			if(module.type == DL_MODULE && i == DelayStage::Time) value |= config.d_tim_hi << 8;
+			if(module.type == FX_MODULE)
+				value = EffectsStage::mode(config.er_on || config.FX == 2 || config.FX_typ, config.fx_type);
+			module.parameter[i].value = value < spec.min ? spec.min : value > spec.max ? spec.max : value;
+		}
+	}
+	importAssignments(preset, bytes);
 }

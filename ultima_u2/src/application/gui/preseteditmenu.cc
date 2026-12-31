@@ -1,3 +1,4 @@
+#include "footswitch.h"
 #include "processing/output_stages.h"
 #include "processing/powerampstage.h"
 #include "processing/effects.h"
@@ -26,8 +27,7 @@ public:
 				showChild(ModuleMenuFactory::createModuleMenu(this, presetRuntime(types[selected()])));
 				break;
 			case 11:
-				prog_data[ifs_type] = (prog_data[ifs_type] + 1) & 1;
-				tap_fs_fl = prog_data[ifs_type];
+				setInternalSwitch((currentPreset.internalSwitch + 1) & 1);
 				drawValue(11, 3);
 				break;
 			case 12: showChild(Screens::footswitch(1)); break;
@@ -92,7 +92,7 @@ private:
 			}
 			display_task->QuadPrint(6, row, on);
 		}
-		else if(index == 11) display_task->line_5x7(59, row, prog_data[ifs_type] == 1 ? "CTRL/TAP " : "CTRL/PRST", 0);
+		else if(index == 11) display_task->line_5x7(59, row, currentPreset.internalSwitch == 1 ? "CTRL/TAP " : "CTRL/PRST", 0);
 		else if(index == 13) display_task->line_5x7(91, row, switches[external], 0);
 	}
 

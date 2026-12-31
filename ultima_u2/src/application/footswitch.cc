@@ -25,7 +25,7 @@ const char* const preamps[] =
 	"CL  CR ", "CR  CL ", "CL  LD ", "LD  CL ", "CR  LD ", "LD  CR"
 };
 
-const Assignment assignments[] =
+constexpr Assignment assignments[] =
 {
 	{ "NG", Ng, sel_ng, NG_MODULE, 0, toggle, 3 },
 	{ "NG THR", Ng_th, sel_ng_th, NG_MODULE, 1 },
@@ -66,29 +66,107 @@ const Assignment assignments[] =
 	{ "Tuner", Tu, sel_tu, UNKNOWN_MODULE, 0, toggle, 2 }
 };
 
-namespace
-{
-struct Target { TModuleType type; unsigned field; };
-constexpr Target pedalTargets[] = {
+const Target pedalTargets[] = {
 	{PRESET_LEVEL_MODULE, VolumeStage::LEVEL}, {PR_MODULE, P::CleanVolume}, {PR_MODULE, P::DriveVolume},
 	{PA_MODULE, PA::MASTER}, {PA_MODULE, PA::LEVEL}, {PA_MODULE, PA::PRESENCE}
 };
 
+namespace
+{
+constexpr unsigned actionIndex(unsigned key)
+{
+	for(unsigned i = 0; i < switchCount; ++i)
+		if(assignments[i].value == key) return i;
+	return switchCount;
+}
+}
+
+bool effectsTapIndicator()
+{
+	constexpr auto enable = actionIndex(FX), type = actionIndex(FX_typ);
+	static_assert(enable < switchCount && type < switchCount);
+	return currentPreset.switches[enable].ends[0] && currentPreset.switches[type].ends[0];
+}
+
+bool switchAction(unsigned legacyId)
+{
+	for(unsigned i = 0; i < switchCount; ++i)
+		if(assignments[i].value == legacyId) return currentPreset.switches[i].ends[0] != 0;
+	return false;
+}
+
+bool reverbSelected()
+{
+	return EffectsStage::isReverb(presetRuntime(FX_MODULE)->descriptor->parameter[0].value);
+}
+
+void setInternalSwitch(uint8_t mode)
+{
+	if(mode > 1) return;
+	currentPreset.internalSwitch = mode;
+	tap_fs_fl = mode;
+}
+
+bool setAssignment(unsigned row, unsigned owner, unsigned first, unsigned second)
+{
+	if(row >= switchCount || owner > 5 || first > 127 || second > 127) return false;
+	const auto &item = assignments[row];
+	if(item.options && (first >= item.count || second)) return false;
+	const bool active = first || second;
+	if(active && !owner) return false;
+	currentPreset.switches[row] = {uint8_t(active ? owner : 0), {uint8_t(first), uint8_t(second)}};
+	if(!active) releaseAssignment(item);
+	if(item.value == FX_typ && !switchAction(FX))
+		if(auto *fx = presetRuntime(FX_MODULE))
+			setParameter(parameterAddress(*fx, 0), EffectsStage::mode(active, reverbSelected()));
+	return true;
+}
+
+bool setExpression(unsigned row, unsigned first, unsigned second)
+{
+	if(row >= expressionCount || first > 127 || second > 127) return false;
+	currentPreset.expression[row][0] = first;
+	currentPreset.expression[row][1] = second;
+	return true;
+}
+
+void importAssignments(TPreset &preset, const uint8_t *bytes)
+{
+	preset.internalSwitch = bytes[ifs_type] & 3;
+	for(unsigned i = 0; i < switchCount; ++i)
+	{
+		auto &item = assignments[i];
+		const auto owner = bytes[item.owner];
+		const auto first = bytes[item.value];
+		const uint8_t second = item.options ? 0 : bytes[item.value+1];
+		if(owner > 5 || first > 127 || second > 127 || (item.options && first >= item.count)) continue;
+		preset.switches[i] = {owner, {first, second}};
+	}
+	for(unsigned i = 0; i < expressionCount; ++i)
+		for(unsigned end = 0; end < 2; ++end)
+		{
+			auto value = bytes[ex_pr_lo + i*2 + end];
+			preset.expression[i][end] = value > 127 ? 127 : value;
+		}
+}
+
+namespace
+{
 void selectValue(const Assignment &item, int value)
 {
 	if(auto *r = presetRuntime(item.type))
 		setParameter(parameterAddress(*r, item.field), value, ParamSource::Footswitch);
 }
 
-void applySwitch(const Assignment &item, bool pressed)
+void applySwitch(const Assignment &item, const ControllerSetting &setting, bool pressed)
 {
-	unsigned action = prog_data[item.value];
+	unsigned action = setting.ends[0];
 	if(!item.options)
 	{
 		auto *r = presetRuntime(item.type);
-		if(!r || !(action || prog_data[item.value+1])) return;
-		const auto &p = r->descriptor->parameter[item.field];
-		modulateParameter(item.type, item.field, prog_data[item.value + pressed] + p.min);
+		if(!r || !(action || setting.ends[1])) return;
+		const auto &p = r->descriptor->spec(item.field);
+		modulateParameter(item.type, item.field, setting.ends[pressed] + p.min);
 		return;
 	}
 	if(!action || action >= item.count) return;
@@ -114,10 +192,10 @@ void applySwitch(const Assignment &item, bool pressed)
 			break;
 		}
 		case FX:
-			selectValue(item, EffectsStage::mode(enabled, prog_data[fx_type]));
+			selectValue(item, EffectsStage::mode(enabled, reverbSelected()));
 			break;
 		case FX_typ:
-			if(!prog_data[FX]) selectValue(item, EffectsStage::mode(true, enabled));
+			if(!switchAction(FX)) selectValue(item, EffectsStage::mode(true, enabled));
 			break;
 		case Phaz:
 		case Flang:
@@ -143,11 +221,12 @@ bool controll_run(uint8_t selector, uint8_t pressed)
 {
 	if(!selector || selector > 5) return false;
 	bool tuner = false;
-	for(const auto &item : assignments)
+	for(unsigned i = 0; i < switchCount; ++i)
 	{
-		if(prog_data[item.owner] != selector) continue;
-		if(item.value == Tu) tuner = prog_data[Tu] != 0;
-		else applySwitch(item, pressed);
+		const auto &setting = currentPreset.switches[i];
+		if(setting.owner != selector) continue;
+		if(assignments[i].value == Tu) tuner = setting.ends[0] != 0;
+		else applySwitch(assignments[i], setting, pressed);
 	}
 	return tuner;
 }
@@ -158,7 +237,7 @@ void applyExpression(bool enabled, unsigned position)
 	for(unsigned i = 0; i < sizeof(pedalTargets)/sizeof(*pedalTargets); ++i)
 	{
 		auto target = pedalTargets[i];
-		const auto *pair = prog_data + ex_pr_lo + i * 2;
+		const auto *pair = currentPreset.expression[i];
 		if(enabled && (pair[0] || pair[1]))
 		{
 			const int value = (pair[0] * (127 - position) + pair[1] * position + 63) / 127;

@@ -50,9 +50,9 @@ protected:
 	AssignmentMenu(uint8_t count, uint8_t visible, uint8_t left) : count(count), visible(visible), left(left) {}
 
 	virtual const char* label(uint8_t index) const = 0;
-	virtual uint8_t* values(uint8_t index) const = 0;
+	virtual const uint8_t* values(uint8_t index) const = 0;
 	virtual void drawHeader() = 0;
-	virtual void changed() {}
+	virtual void changed(unsigned first, unsigned second) = 0;
 	virtual void finished() {}
 	virtual const char* choice(uint8_t index) const { return nullptr; }
 	uint8_t cursor = 0;
@@ -88,10 +88,11 @@ private:
 	{
 		if(column)
 		{
-			auto& value = values(cursor)[column - 1];
+			auto *pair = values(cursor);
+		auto value = pair[column - 1];
 			if(delta > 0 && value < 127) value = enc_speed_inc(value, 127);
 			if(delta < 0 && value) value = enc_speed_dec(value, 0);
-			changed();
+			changed(column == 1 ? value : pair[0], column == 2 ? value : pair[1]);
 			task();
 			return;
 		}
@@ -116,7 +117,8 @@ private:
 		return names[index];
 	}
 
-	uint8_t* values(uint8_t index) const override { return &prog_data[ex_pr_lo + index * 2]; }
+	const uint8_t* values(uint8_t index) const override { return currentPreset.expression[index]; }
+	void changed(unsigned a, unsigned b) override { setExpression(cursor, a, b); }
 
 	void finished() override
 	{
@@ -134,14 +136,9 @@ public:
 	{
 		const auto& item = assignments[cursor];
 		if(!item.options) return AssignmentMenu::encoderPressed();
-		if(item.value == FX_typ && prog_data[FX]) return;
-		auto& value = prog_data[item.value];
-		value = (value + 1) % item.count;
-		prog_data[item.owner] = value ? selector : 0;
-		if(!value) releaseAssignment(item);
-		if(item.value == FX_typ)
-			if(auto *fx = presetRuntime(FX_MODULE))
-				setParameter(parameterAddress(*fx, 0), EffectsStage::mode(value != 0, prog_data[fx_type]));
+		if(item.value == FX_typ && switchAction(FX)) return;
+		auto value = (values(cursor)[0] + 1) % item.count;
+		setAssignment(cursor, selector, value, 0);
 		refresh();
 	}
 
@@ -155,25 +152,23 @@ private:
 			" Int F.Switch Off On", " Ext F.SW A1  Off On", " Ext F.SW A2  Off On",
 			" Ext F.SW B1  Off On", " Ext F.SW B2  Off On"
 		};
-		auto owner = prog_data[assignments[cursor].owner];
+		auto owner = currentPreset.switches[cursor].owner;
 		display_task->line_5x7(0, 0, headers[(owner && owner <= 5 ? owner : selector) - 1], 1);
 	}
 
 	const char* label(uint8_t index) const override { return assignments[index].name; }
-	uint8_t* values(uint8_t index) const override { return &prog_data[assignments[index].value]; }
+	const uint8_t* values(uint8_t index) const override { return currentPreset.switches[index].ends; }
 
 	const char* choice(uint8_t index) const override
 	{
 		const auto& item = assignments[index];
-		if(item.value == FX_typ && prog_data[FX]) return "--- ---";
-		return item.options ? item.options[prog_data[item.value] % item.count] : nullptr;
+		if(item.value == FX_typ && switchAction(FX)) return "--- ---";
+		return item.options ? item.options[values(index)[0] % item.count] : nullptr;
 	}
 
-	void changed() override
+	void changed(unsigned first, unsigned second) override
 	{
-		auto pair = values(cursor);
-		if(!pair[0] && !pair[1]) releaseAssignment(assignments[cursor]);
-		prog_data[assignments[cursor].owner] = pair[0] || pair[1] ? selector : 0;
+		setAssignment(cursor, selector, first, second);
 		drawHeader();
 	}
 };

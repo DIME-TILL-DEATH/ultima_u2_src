@@ -34,7 +34,7 @@ void dsp_task_t::code()
 	{
 		block_request->take_from_task();
 
-		dsp_service_task->applyReady();
+		if(dsp_service_task->applyReady()) gui_task->update();
 		audioProcessBlock();
 	}
 }

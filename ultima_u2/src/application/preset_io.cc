@@ -1,3 +1,7 @@
+#include "preset_v1.h"
+#include "tasks/dsp_service_task.h"
+#include "processing/effects.h"
+#include "processing/powerampstage.h"
 #include "adc.h"
 #include "preset.h"
 
@@ -20,11 +24,6 @@
 #include "preset_io.h"
 
 
-__attribute__((section(".dtcm_data"))) static uint8_t impulse_buf[4096];
-__attribute__((section(".itcm_data"))) uint8_t prog_data[256];
-__attribute__((section(".itcm_data"))) uint8_t prog_data_t[256];
-uint8_t prog;
-uint8_t prog_old = 1;
 float ear_vol = 1.0f;
 volatile uint8_t impulse_flag = 0;
 uint8_t adcinv_fl = 0;
@@ -46,6 +45,26 @@ void applyCalibration()
 
 namespace
 {
+class AudioUpdate
+{
+public:
+	AudioUpdate() : m_previousRun(proc_run)
+	{
+		m_vol_fl = 1;
+		while(m_vol_fl != 2);
+		proc_run = 0;
+	}
+
+	~AudioUpdate()
+	{
+		proc_run = m_previousRun;
+		m_vol_fl = 0;
+	}
+
+private:
+	uint8_t m_previousRun;
+};
+
 const uint8_t imya_init[16]
 { "Preset        " };
 const uint8_t imya_init1[16]
@@ -54,146 +73,277 @@ const uint8_t fl_in[4] =
 { 63, 0, 31, 50 };
 const uint8_t ph_in[4] =
 { 127, 49, 0, 55 };
-// check_wave appends '/' and up to 127 bytes to the preset folder.
-constexpr size_t impulsePathSize = 3 + 1 + 127 + 1;
-char wave0[impulsePathSize];
-bool previewSelected = false;
-
-bool is_valid_wave(char *path)
+using namespace PresetV1;
+struct Workspace
 {
-	uint8_t wav_hider[4];
-	if(fs_browser_task->read(path, 0, 4, (char*) wav_hider) != 4) return false;
-	// RIFF
-	if(!(wav_hider[0] == 'R' && wav_hider[1] == 'I' && wav_hider[2] == 'F' && wav_hider[3] == 'F'))
-	{
-		return false;
-	}
-	if(fs_browser_task->read(path, 8, 4, (char*) wav_hider) != 4) return false;
-	// WAVE
-	if(!(wav_hider[0] == 'W' && wav_hider[1] == 'A' && wav_hider[2] == 'V' && wav_hider[3] == 'E'))
-	{
-		return false;
-	}
+	uint8_t file[capacity];
+	TPreset candidate;
+	Resource ir;
+	char auditionPath[resourcePathLimit+1];
+	uint8_t selected[irCapacity];
+	unsigned selectedSize;
+};
 
-	uint32_t find_data = 12;
-	while(1)
+// One GUI-owned workspace, never on a task stack or used by the audio ISR.
+Workspace &workspace()
+{
+	static Workspace *const buffer = new Workspace{};
+	return *buffer;
+}
+
+PresetIO::Summary catalog{};
+const char *warning = nullptr;
+bool audition = false;
+static_assert(sizeof(TCabsimConfig) == pdCount && pdCount <= 256);
+
+void prepareIR(Resource ir)
+{
+	impulse_flag = ir.size != 0;
+	memset(coef_cab, 0, 1024 * sizeof(float));
+	if(!ir.size) coef_cab[1023] = 1.f;
+	for(unsigned i = 0; i < ir.size / 3; ++i)
 	{
-		if(fs_browser_task->read(path, find_data++, 4, (char*) wav_hider) != 4) return false;
-		if((wav_hider[0] == 'f' && wav_hider[1] == 'm' && wav_hider[2] == 't' && wav_hider[3] == ' '))
-			break;
+		auto *p = ir.pcm + i*3;
+		int sample = int(p[0]) | int(p[1]) << 8 | int(p[2]) << 16;
+		if(sample >= 0x800000) sample -= 0x1000000;
+		coef_cab[1023-i] = float(sample) * 0.000000119f;
 	}
-	find_data += 3;
-	if(fs_browser_task->read(path, find_data, 4, (char*) wav_hider) != 4) return false; //16 PCM
-	if(wav_hider[0] != 16 && wav_hider[0] != 18)
-		return false;
-	find_data += 4;
-	if(fs_browser_task->read(path, find_data, 2, (char*) wav_hider) != 2) return false; //1 PCM
-	if(wav_hider[0] != 1)
-		return false;
-	find_data += 2;
-	if(fs_browser_task->read(path, find_data, 2, (char*) wav_hider) != 2) return false; //1 mono
-	if(wav_hider[0] != 1)
-		return false;
-	find_data += 2;
-	uint32_t samp_rat;
-	if(fs_browser_task->read(path, find_data, 4, (char*) &samp_rat) != 4) return false; // 48000
-	if(samp_rat != 48000)
-		return false;
-	find_data += 10;
-	if(fs_browser_task->read(path, find_data, 2, (char*) wav_hider) != 2) return false; //24 bit
-	if(wav_hider[0] != 24)
-		return false;
-	find_data += 2;
-	while(1)
+}
+
+uint32_t word(const uint8_t *p)
+{
+	return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24;
+}
+
+// Read only. The old truncate_wave modified the source during audition.
+bool readWave(const char *path, Workspace &w)
+{
+	uint8_t data[16];
+	auto read = [&](unsigned offset, unsigned n) {
+		return fs_browser_task->read(path, offset, n, data) == n;
+	};
+	if(!read(0, 12) || memcmp(data,"RIFF",4) || memcmp(data+8,"WAVE",4)) return false;
+	const uint32_t length = word(data+4);
+	if(length < 36 || length > UINT32_MAX-8) return false;
+	bool format = false;
+	for(unsigned pos = 12; pos <= length && pos < 65536; )
 	{
-		if(fs_browser_task->read(path, find_data++, 4, (char*) wav_hider) != 4) return false;
-		if((wav_hider[0] == 'd' && wav_hider[1] == 'a' && wav_hider[2] == 't' && wav_hider[3] == 'a'))
-			break;
+		if(!read(pos, 8)) return false;
+		const unsigned size = word(data+4);
+		if(size > length-pos) return false;
+		if(!memcmp(data,"fmt ",4))
+		{
+			if(size < 16 || !read(pos+8, 16) || word(data) != 0x00010001 ||
+				word(data+4) != 48000 || word(data+12) != 0x00180003) return false;
+			format = true;
+		}
+		else if(!memcmp(data,"data",4))
+		{
+			if(!format || !size || size%3) return false;
+			unsigned n = size > irCapacity ? irCapacity : size;
+			if(fs_browser_task->read(path, pos+8, n, w.file) != n) return false;
+			w.ir = {w.file, n};
+			return true;
+		}
+		if(size >= 65536) return false;
+		pos += 8 + size + (size & 1);
 	}
-	find_data += 7;
-	fs_browser_task->truncate_wave(path, find_data, 3072, (char*) impulse_buf);
-	impulse_flag = 1;
+	return false;
+}
+
+void legacy(Workspace &w, const uint8_t *payload, const uint8_t *header)
+{
+	TCabsimConfig config{};
+	memcpy(&config, payload, 226);
+	auto *bytes = reinterpret_cast<uint8_t*>(&config);
+	const uint8_t zero[4]{};
+	if(!memcmp(bytes+fl_mix, zero, 4)) memcpy(bytes+fl_mix, fl_in, 4);
+	if(!memcmp(bytes+ph_mix, zero, 4)) memcpy(bytes+ph_mix, ph_in, 4);
+	importLegacy(w.candidate, config);
+	memcpy(w.candidate.name, header ? header : imya_init, 15);
+	memcpy(w.candidate.author, header ? header+15 : imya_init1, 15);
+	w.ir = {};
+}
+
+struct Copies
+{
+	int newest = -1;
+	uint32_t generation = 0;
+	bool buffered = false;
+	bool damaged = false;
+	bool blocked = false;
+};
+
+void imagePath(emb_string &path, uint8_t number, int copy)
+{
+	emb_printf::sprintf(path, copy ? "/%2/U2B.PST" : "/%2/U2A.PST", number);
+}
+
+Copies scan(Workspace &w, uint8_t number)
+{
+	Copies copies;
+	emb_string path;
+	for(int i = 0; i < 2; ++i)
+	{
+		imagePath(path, number, i);
+		int n = fs_browser_task->readImage(path.c_str(), w.file, capacity);
+		if(n == fs_browser_task_t::Absent) continue;
+		copies.buffered = false;
+		if(n < 0) { copies.blocked = true; continue; }
+		uint32_t generation = 0;
+		auto status = decode(w.file, n, w.candidate, w.ir, generation);
+		if(status == Status::Unsupported) copies.blocked = true;
+		else if(status == Status::Damaged) copies.damaged = true;
+		else if(generation > copies.generation)
+		{
+			copies.buffered = true;
+			copies.newest = i;
+			copies.generation = generation;
+		}
+	}
+	return copies;
+}
+
+bool readSlot(Workspace &w, uint8_t number, bool preview)
+{
+	const auto copies = scan(w, number);
+	if(!preview)
+		warning = copies.blocked ? "Preset read error" : copies.damaged ? "Preset recovered" : nullptr;
+	emb_string path;
+	if(copies.newest >= 0)
+	{
+		if(copies.buffered) return true;
+		imagePath(path, number, copies.newest);
+		int n = fs_browser_task->readImage(path.c_str(), w.file, capacity);
+		uint32_t generation = 0;
+		return n > 0 && decode(w.file, n, w.candidate, w.ir, generation) == Status::Valid
+			&& generation == copies.generation;
+	}
+	if(copies.blocked) return false;
+	emb_printf::sprintf(path, "/%2/preset_cab.ult", number);
+	int n = fs_browser_task->readImage(path.c_str(), w.file, 256);
+	if(n == 256) legacy(w, w.file+30, w.file);
+	else if(n == fs_browser_task_t::Absent || n == 0) legacy(w, prog_init, nullptr);
+	else return false;
+	emb_printf::sprintf(path, "/%2", number);
+	strcpy(w.candidate.irPath, path.c_str());
+	const int found = fs_browser_task->check_wave(w.candidate.irPath, sizeof(w.candidate.irPath));
+	if(found < 0) return false;
+	if(!found) w.candidate.irPath[0] = 0;
+	else if(!preview && !readWave(w.candidate.irPath, w))
+	{
+		w.candidate.irPath[0] = 0;
+		warning = "Invalid legacy WAV";
+	}
 	return true;
+}
+
+bool store(uint8_t number, bool clear)
+{
+	if(!number || number > FS_PRESETS_COUNT) return false;
+	auto &w = workspace();
+	const auto copies = scan(w, number);
+	if(copies.blocked || copies.generation == UINT32_MAX) return false;
+	const uint32_t generation = copies.generation + 1;
+	if(clear) legacy(w, prog_init, nullptr);
+	const auto size = encode(w.file, clear ? w.candidate : currentPreset,
+		clear ? Resource{} : Resource{w.selected, w.selectedSize}, generation);
+	if(!size) return false;
+
+	emb_string path;
+	imagePath(path, number, copies.newest == 0 ? 1 : 0);
+	if(!fs_browser_task->replaceImage(path.c_str(), w.file, size)) return false;
+	int n = fs_browser_task->readImage(path.c_str(), w.file, capacity);
+	uint32_t saved = 0;
+	return n == int(size) && decode(w.file, size, w.candidate, w.ir, saved) == Status::Valid && saved == generation;
+}
+
+uint16_t icons(const TPreset &preset, bool hasIR)
+{
+	uint16_t bits = 0;
+	for(unsigned i = 0; i < preset.moduleCount; ++i)
+	{
+		const auto &m = preset.module[i];
+		const auto *p = m.parameter;
+		if(i < 8 && p[0].value && (m.type != IR_MODULE || hasIR)) bits |= 1u << i;
+		if((m.type == FT_MODULE && (p[0].value || p[2].value)) ||
+			(m.type == PA_MODULE && p[PowerAmpStage::PRESENCE_ENABLED].value)) bits |= 1u << 8;
+		if(m.type == FX_MODULE)
+		{
+			if(EffectsStage::isEnabled(p[0].value)) bits |= 1u << 9;
+			if(EffectsStage::isReverb(p[0].value)) bits |= 1u << 10;
+		}
+	}
+	return bits;
 }
 }
 
 namespace PresetIO
 {
-bool hasPreview() { return previewSelected; }
-void selectPreview(bool selected) { previewSelected = selected; }
-const char* impulsePath() { return wave0; }
+const Summary &previewInfo() { return catalog; }
+uint16_t activeIcons() { return icons(currentPreset, impulse_flag); }
+const char *loadWarning() { return warning; }
+const char *impulsePath()
+{
+	const char *path = currentPreset.irPath;
+	const char *slash = strrchr(path, '/');
+	return slash ? slash+1 : *path ? path : "Embedded IR";
+}
 
 bool previewImpulse(char *path)
 {
-	imp_data_t impulse_data;
-	if(is_valid_wave(path) == true)
+	auto &w = workspace();
+	audition = false;
+	if(strlen(path) > resourcePathLimit || !readWave(path, w)) return false;
+	strcpy(w.auditionPath, path);
+	AudioUpdate update;
+	prepareIR(w.ir);
+	audition = true;
+	return true;
+}
+
+void selectPreview(bool selected)
+{
+	auto &w = workspace();
+	if(selected && audition)
 	{
-		uint16_t temp = 1023;
-		for(uint16_t i = 0;i < 1024;i++)
-		{
-			impulse_data.im_1 = impulse_buf[i * 3];
-			impulse_data.im_2 = impulse_buf[i * 3 + 1];
-			impulse_data.im_3 = impulse_buf[i * 3 + 2];
-			impulse_data.im_0 = 0;
-			coef_cab[temp--] = (float) (impulse_data.val >> 8) * 0.000000119f;
-		}
-		return true;
+		memcpy(w.selected, w.ir.pcm, w.ir.size);
+		w.selectedSize = w.ir.size;
+		strcpy(currentPreset.irPath, w.auditionPath);
 	}
-	else
-		return false;
+	audition = false;
 }
 
 void restoreImpulse()
 {
-	emb_string preset_str;
-	emb_printf::sprintf(preset_str, "/%2", prog);
-	strncpy(wave0, preset_str.c_str(), 127);
-	if(fs_browser_task->check_wave(wave0) && previewImpulse(wave0)) return;
-
-	impulse_flag = 0;
-	for(uint16_t i = 0; i < 1024; i++) coef_cab[i] = 0.0f;
-	coef_cab[1023] = 1.0f;
+	auto &w = workspace();
+	AudioUpdate update;
+	prepareIR({w.selected, w.selectedSize});
+	audition = false;
 }
 
-void load()
+static void keepActive()
 {
-	emb_string preset_str;
+	// A forced transition may interrupt audition or leave a tuner override.
+	restoreImpulse();
+	dsp_service_task->invalidatePreset();
+	dsp_service_task->preparePreset();
+	warning = "Preset unavailable";
+}
+
+static void activate(Workspace &w)
+{
 	m_vol_fl = 1;
 	while(m_vol_fl != 2);
-
 	proc_run = 0;
 	ind_clean = 1;
 	gpiod.pin13_set();
-	emb_printf::sprintf(preset_str, "/%2/preset_cab.ult", prog);
-	fs_browser_task->read(preset_str.c_str(), 0, 256, (char*) prog_data);
-	// Only 226 bytes of the in-memory parameter layout are present on disk.
-	constexpr size_t headerSize = 30;
-	constexpr size_t payloadSize = sizeof(prog_data) - headerSize;
-	static_assert(sizeof(TCabsimConfig) == pdCount && pdCount <= sizeof(prog_data));
-	uint8_t header[headerSize];
-	memcpy(header, prog_data, headerSize);
-	memmove(prog_data, prog_data + headerSize, payloadSize);
-	memset(prog_data + payloadSize, 0, sizeof(prog_data) - payloadSize);
-	restoreImpulse();
+	w.selectedSize = w.ir.size;
+	if(w.ir.size) memcpy(w.selected, w.ir.pcm, w.ir.size);
+	prepareIR({w.selected, w.selectedSize});
+	audition = false;
 	tap_fs_fl = 0;
-	uint8_t sum = 0;
-	for(uint8_t i = 0;i < 4;i++)
-		sum += prog_data[fl_mix + i];
-	if(!sum)
-		for(uint8_t i = 0;i < 4;i++)
-			prog_data[fl_mix + i] = fl_in[i];
-	sum = 0;
-	for(uint8_t i = 0;i < 4;i++)
-		sum += prog_data[ph_mix + i];
-	if(!sum)
-		for(uint8_t i = 0;i < 4;i++)
-			prog_data[ph_mix + i] = ph_in[i];
-	// Bind descriptors after applying defaults, keeping runtime pointers stable.
-	TCabsimConfig config;
-	memcpy(&config, prog_data, sizeof(config));
-	bindPreset(config);
-	memcpy(currentPreset.name, header, 15);
-	memcpy(currentPreset.author, header + 15, 15);
+	activatePreset(w.candidate);
 	for(uint8_t i = 0;i < (AbstractStage::audioBlockSize * 2);i++)
 		adc_data[i].left = adc_data[i].right = dac_data[i].left = dac_data[i].right = 0;
 	gpioc.pin13_set();
@@ -205,64 +355,54 @@ void load()
 	m_vol_fl = 0;
 	proc_run = 1;
 	ind_clean = 0;
-	previewSelected = false;
 	fs_but = 0;
 	// Apply the five initial switch positions without triggering a tuner event.
 	for(uint8_t i = 1; i < 6; ++i) controll_run(i, 0);
 	applyExpression(system_file.exp_On_Off && !system_file.f_sw_exp, adc_get_val());
 }
 
-void save(uint8_t destination)
+void load()
 {
-	emb_string str_temp, preset_str;
-	emb_printf::sprintf(str_temp, "/%2", destination);
-	emb_printf::sprintf(preset_str, "/%2/preset_cab.ult", destination);
-	fs_browser_task->write(preset_str.c_str(), 0, 15, (char*) currentPreset.name);
-	fs_browser_task->write(preset_str.c_str(), 15, 15, (char*) currentPreset.author);
-	fs_browser_task->write(preset_str.c_str(), 30, 256 - 30, (char*) prog_data);
-	emb_printf::sprintf(preset_str, "/%2", prog);
-	fs_browser_task->write_impulse((char*) preset_str.c_str(), (char*) str_temp.c_str(), impulse_buf, previewSelected);
+	auto &w = workspace();
+	if(!readSlot(w, system_file.preset_num, false))
+	{
+		if(currentPreset.moduleCount) return keepActive();
+		warning = "Preset unavailable";
+		legacy(w, prog_init, nullptr);
+	}
+	activate(w);
 }
+
+bool save(uint8_t destination) { return store(destination, false); }
 
 bool preview(uint8_t number)
 {
-	emb_string preset_str;
-	char path[impulsePathSize];
-	emb_printf::sprintf(preset_str, "/%2/preset_cab.ult", number);
-	fs_browser_task->read(preset_str.c_str(), 0, 256, (char*) prog_data_t);
-	emb_printf::sprintf(preset_str, "/%2", number);
-	strncpy(path, preset_str.c_str(), 127);
-	return fs_browser_task->check_wave(path) != 0;
+	auto &w = workspace();
+	catalog = {};
+	if(!readSlot(w, number, true))
+	{
+		strcpy(catalog.name, "Read error");
+		return false;
+	}
+	memcpy(catalog.name, w.candidate.name, 16);
+	memcpy(catalog.author, w.candidate.author, 16);
+	bool ir = w.ir.size || w.candidate.irPath[0];
+	catalog.icons = icons(w.candidate, ir);
+	return ir;
 }
 
 void select(uint8_t number)
 {
-	gpioc.pin13_set();
-	fs_but = 0;
-	prog_old = prog;
-	prog = number;
-	system_file.preset_num = prog;
-	system_file.preset_old = prog_old;
-	fs_browser_task->write("/system.ult", 0, sizeof(system_file_t), &system_file);
-	load();
+	auto &w = workspace();
+	if(!number || number > FS_PRESETS_COUNT || !readSlot(w, number, false))
+	{
+		return keepActive();
+	}
+	system_file.preset_old = system_file.preset_num;
+	system_file.preset_num = number;
+	if(!System::save()) warning = "System save failed";
+	activate(w);
 }
 
-void erase()
-{
-	emb_string preset_str;
-	m_vol_fl = 1;
-	while(m_vol_fl != 2)
-		;
-	proc_run = 0;
-	ind_clean = 1;
-	emb_printf::sprintf(preset_str, "/%2", prog);
-	fs_browser_task->priority(1);
-	fs_browser_task->erase_cur_preset((char*) preset_str.c_str(), (char*) prog_data, (char*) prog_init, (char*) imya_init, (char*) imya_init1);
-	fs_browser_task->priority(0UL);
-}
-
-void check()
-{
-	fs_browser_task->check_preset( FS_PRESETS_COUNT, (char*) prog_data, (char*) prog_init, (char*) imya_init, (char*) imya_init1);
-}
+bool erase() { return store(system_file.preset_num, true); }
 }

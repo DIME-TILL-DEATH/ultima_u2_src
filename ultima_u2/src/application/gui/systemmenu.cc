@@ -57,10 +57,8 @@ public:
 			refresh();
 			return;
 		}
-		system_file.exp_calib_lo = minimum;
-		system_file.exp_calib_hi = sample;
-		if(standalone) fs_browser_task->write("/system.ult", 0, sizeof(system_file_t), &system_file);
-		applyCalibration();
+		System::setCalibration(minimum, sample);
+		if(standalone) System::save();
 		returnToParent();
 	}
 
@@ -86,19 +84,10 @@ public:
 		switch(selected())
 		{
 			case 0:
-				system_file.fs_inver = (system_file.fs_inver + 1) % 5;
-				init_ext_fs();
+				System::nextSwitchMode();
 				break;
 			case 1:
-				system_file.f_sw_exp ^= 1;
-				if(system_file.f_sw_exp)
-				{
-					adc_contr_init();
-					gpioe.pin0_set();
-					gpioe.pin1_set();
-				}
-				else adc_init();
-				applyExpression(pedalAvailable(), adc_get_val());
+				System::toggleExpressionPort();
 				expressionChanged();
 				break;
 			case 2:
@@ -106,7 +95,7 @@ public:
 				return;
 			case 3: return ParamListMenu::encoderPressed();
 			case 4: return showChild(ModuleMenuFactory::createModuleMenu(this, &globalGateRuntime));
-			case 5: system_file.glob_cab ^= 1; break;
+			case 5: System::toggleGlobalCab(); break;
 			case 6: return showChild(ModuleMenuFactory::createModuleMenu(this, &metronomeRuntime));
 		}
 		drawValue(selected(), displayRow(selected()));
@@ -114,9 +103,11 @@ public:
 
 	void keyEditEsc() override
 	{
-		fs_browser_task->priority(1);
-		fs_browser_task->write("/system.ult", 0, sizeof(system_file_t), &system_file);
-		fs_browser_task->priority(1);
+		if(!System::save())
+		{
+			display_task->line_5x7(0, 0, "System save failed", 0);
+			return;
+		}
 		gui_task->reloadPreset();
 	}
 
@@ -152,8 +143,7 @@ private:
 
 	void adjust(bool increase) override
 	{
-		if(increase && system_file.midi_ch < 15) ++system_file.midi_ch;
-		if(!increase && system_file.midi_ch) --system_file.midi_ch;
+		System::adjustMidiChannel(increase);
 		drawValue(3, 4);
 	}
 };

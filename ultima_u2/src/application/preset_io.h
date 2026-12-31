@@ -37,15 +37,17 @@ void applyCalibration();
 
 namespace PresetIO
 {
-void check();
+const char *loadWarning();
 void load();
 void select(uint8_t number);
-void save(uint8_t destination);
-void erase();
+bool save(uint8_t destination);
+bool erase();
+struct Summary { char name[16], author[16]; uint16_t icons; };
+const Summary &previewInfo();
+uint16_t activeIcons();
 bool preview(uint8_t number);
 bool previewImpulse(char* path);
 void restoreImpulse();
 void selectPreview(bool selected);
-bool hasPreview();
 const char* impulsePath();
 }

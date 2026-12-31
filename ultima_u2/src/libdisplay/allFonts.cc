@@ -1,3 +1,4 @@
+#include "preset_io.h"
 #include "appdefs.h"
 #include "allFonts.h"
 #include "init.h"
@@ -287,83 +288,30 @@ void print_phas(uint8_t val)
 	}
 	spi3_dma_init_transfer(15,(uint32_t*)font_buf);
 }
+static void drawEffect(unsigned index, uint16_t icons)
+{
+	const bool on = icons & (1u << index);
+	if(index == 0) print_gat(on);
+	else if(index == 1) print_comp(on);
+	else if(index == 2) print_phas(on);
+	else if(index <= 9)
+	{
+		const uint8_t *labels[] = {fl, pr, pa, ir, eq, ft, (icons & (1u << 10)) ? rv : dl};
+		Arsys_ef(2 + (index - 3) * 18, 4, (uint8_t*)labels[index-3], on);
+	}
+}
+
 void eff_ic_init(uint8_t adr)
 {
-	if(!adr)
-	{
-		print_gat(prog_data[ga_on]);
-		print_comp(prog_data[compr_on]);
-		print_phas(prog_data[phaz_on]);
-		if(prog_data[flan_on])Arsys_ef(2,4,(uint8_t*)fl,1);//   2,20,38,56,74,92,110
-		else Arsys_ef(2,4,(uint8_t*)fl,0);
-		if(prog_data[preamp_on] || prog_data[od_on])Arsys_ef(20,4,(uint8_t*)pr,1);
-		else Arsys_ef(20,4,(uint8_t*)pr,0);
-		Arsys_ef(38,4,(uint8_t*)pa,prog_data[amp_on]);
-		if(impulse_flag && prog_data[cab_on])Arsys_ef(56,4,(uint8_t*)ir,1);
-		else Arsys_ef(56,4,(uint8_t*)ir,0);
-		Arsys_ef(74,4,(uint8_t*)eq,prog_data[eq_on]);
-		if(prog_data[lop_on] || prog_data[hip_on] || prog_data[pr_on])Arsys_ef(92,4,(uint8_t*)ft,1);
-		else Arsys_ef(92,4,(uint8_t*)ft,0);
-		if((prog_data[er_on] || (prog_data_t[FX] == 2)) && !prog_data[fx_type])Arsys_ef(110,4,(uint8_t*)dl,1);
-		else {
-			if((prog_data[er_on] || (prog_data_t[FX] == 2)) && prog_data[fx_type])Arsys_ef(110,4,(uint8_t*)rv,1);
-			else Arsys_ef(110,4,(uint8_t*)ef,0);
-		}
-	}
-	else {
-		if(prog_data_t[ga_on + 30] || prog_data_t[Ng + 30])print_gat(1);
-		else print_gat(0);
-		if(prog_data_t[compr_on + 30] || prog_data_t[Compres + 30])print_comp(1);
-		else print_comp(0);
-		if(prog_data_t[phaz_on + 30] || prog_data_t[Phaz + 30])print_phas(1);
-		else print_phas(0);
-		if(prog_data_t[flan_on + 30] || prog_data_t[Flang + 30])Arsys_ef(2,4,(uint8_t*)fl,1);
-		else Arsys_ef(2,4,(uint8_t*)fl,0);                //   2,20,38,56,74,92,110
-		if(prog_data_t[preamp_on + 30] || (prog_data_t[Pr + 30] != 1 && prog_data_t[Pr + 30] != 2 && prog_data_t[Pr + 30] != 0))Arsys_ef(20,4,(uint8_t*)pr,1);
-		else Arsys_ef(20,4,(uint8_t*)pr,0);
-		if(prog_data_t[amp_on + 30] || prog_data_t[Amp + 30])Arsys_ef(38,4,(uint8_t*)pa,1);
-		else Arsys_ef(38,4,(uint8_t*)pa,0);
-//		if(eq_num && (prog_data_t[cab_on + 30] || prog_data_t[Cab + 30] == 2))Arsys_ef(56,4,(uint8_t*)ir,1);
-		if(adr == 2 && (prog_data_t[cab_on + 30] || prog_data_t[Cab + 30] == 2))Arsys_ef(56,4,(uint8_t*)ir,1);
-		else Arsys_ef(56,4,(uint8_t*)ir,0);
-		Arsys_ef(74,4,(uint8_t*)eq,prog_data_t[eq_on + 30]);
-		if(prog_data_t[lop_on + 30] || prog_data_t[hip_on + 30] || prog_data_t[pr_on + 30])Arsys_ef(92,4,(uint8_t*)ft,1);
-		else Arsys_ef(92,4,(uint8_t*)ft,0);
-		if((prog_data_t[er_on + 30] || (prog_data_t[FX + 30] == 2)) && !prog_data_t[fx_type + 30])Arsys_ef(110,4,(uint8_t*)dl,1);
-		else {
-			if((prog_data_t[er_on + 30] || (prog_data_t[FX + 30] == 2)) && prog_data_t[fx_type + 30])Arsys_ef(110,4,(uint8_t*)rv,1);
-			else Arsys_ef(110,4,(uint8_t*)ef,0);
-		}
-	}
+	const auto icons = adr ? PresetIO::previewInfo().icons : PresetIO::activeIcons();
+	for(unsigned i = 0; i < 10; ++i) drawEffect(i, icons);
 }
+
 void eff_ic_id(uint8_t num)
 {
-	switch(num){
-	case 0:print_gat(prog_data[ga_on]);break;
-	case 1:print_comp(prog_data[compr_on]);break;
-	case 2:print_phas(prog_data[phaz_on]);break;
-	case 3:if(prog_data[flan_on])Arsys_ef(2,4,(uint8_t*)fl,1);else Arsys_ef(2,4,(uint8_t*)fl,0);break;
-	case 4:if(prog_data[preamp_on] || prog_data[od_on])Arsys_ef(20,4,(uint8_t*)pr,1);else Arsys_ef(20,4,(uint8_t*)pr,0);break;
-	case 5:Arsys_ef(38,4,(uint8_t*)pa,prog_data[amp_on]);break;
-	case 6:if(impulse_flag && prog_data[cab_on] )Arsys_ef(56,4,(uint8_t*)ir,1);
-	       else Arsys_ef(56,4,(uint8_t*)ir,0);
-	       break;
-	case 7:Arsys_ef(38,4,(uint8_t*)pa,prog_data[eq_on]);break;
-	case 8:if(prog_data[lop_on] || prog_data[hip_on] || prog_data[pr_on])Arsys_ef(92,4,(uint8_t*)ft,1);
-	       else Arsys_ef(92,4,(uint8_t*)ft,0);
-	       break;
-	case 9:if(prog_data[er_on])
-		   {
-				if(prog_data[fx_type])Arsys_ef(110,4,(uint8_t*)rv,1);
-				else Arsys_ef(110,4,(uint8_t*)dl,1);
-		   }
-		   else {
-				if(prog_data[fx_type])Arsys_ef(110,4,(uint8_t*)rv,0);
-				else Arsys_ef(110,4,(uint8_t*)dl,0);
-		   }
-	       break;
-	}
+	if(num < 10) drawEffect(num, PresetIO::activeIcons());
 }
+
 void tun_ini(void)
 {
 	sh1106_clear();

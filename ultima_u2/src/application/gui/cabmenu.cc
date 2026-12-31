@@ -31,13 +31,7 @@ public:
 	{
 		ModuleMenu::printPage(force);
 		if(!force) return;
-		if(PresetIO::hasPreview())
-		{
-			emb_string name;
-			fs_browser_task->browser_name(name);
-			display_task->line_5x7(1, 3, name.c_str(), 0);
-		}
-		else if(impulse_flag) display_task->line_5x7(1, 3, PresetIO::impulsePath() + 3, 0);
+		if(impulse_flag) display_task->line_5x7(1, 3, PresetIO::impulsePath(), 0);
 		else display_task->line_5x7(30, 3, "No impulse", 0);
 	}
 };

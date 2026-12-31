@@ -1,3 +1,4 @@
+#include "footswitch.h"
 #include <u2_system.h>
 #include "adc.h"
 #include "gui.h"
@@ -160,7 +161,7 @@ IRQ_HANDLER(exti0)
 	{
 		if(tim14.update_interrupt_flag())
 		{
-			if(tap_ext_fl && prog_data[del_ex_tap] == 3)
+			if(tap_ext_fl == 3)
 			{
 				tap_temp_global();
 			}
@@ -207,7 +208,7 @@ IRQ_HANDLER(exti1)
 	{
 		if(tim14.update_interrupt_flag())
 		{
-			if(tap_ext_fl && prog_data[del_ex_tap] == 4)
+			if(tap_ext_fl == 4)
 			{
 				tap_temp_global();
 			}

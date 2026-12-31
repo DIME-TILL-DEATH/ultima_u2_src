@@ -70,17 +70,3 @@ void rev_init(unsigned type, unsigned size)
 	case 5:case 6:rev_adr_init_reve(rev_n);ch_r_w = 0.0f;break;
 	}
 }
-void rever_par(uint32_t val)
-{
-  uint32_t va = (val >> 8) & 0xff;
-  switch(val & 0xff){
-    case 0:rv_wet = (va * va) * (1.0f/(127.0f * 127.0f));break;
-    case 2:rev_time = sound_amp((va + 1) , 0.4f) * (1.0f/sound_amp(128.0f,0.4f));spring_tim(va);break;
-    case 4:filt_fed1 = (127 - va) * (1.0f/127.0f);filt_fed2 = va * (1.0f/127.0f);break;
-    case 5:SetLPF_r(powf((127.0f - va),2.0f) * (19000.0f/powf(127.0f,2.0f))+1000.0f);break;
-    case 6:SetHPF_r(powf(va,2.0f) * (980.0f/(powf(127.0f,2.0f)))+20.0f);break;
-    case 7:ph_rev_in = va * (0.000025f/127.0f) + 0.0000001f;break;
-    case 8:rev_diff = (127 - va) * (0.7f/127.0f);break;
-    case 9:rev_pre = va * (27391.0f/127.0f);break;
-   }
-}

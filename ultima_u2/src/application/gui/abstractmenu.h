@@ -3,7 +3,6 @@
 
 #include "appdefs.h"
 
-
 enum gui_menu_type
 {
 	MENU_MAIN_SCREEN,
@@ -30,14 +29,11 @@ public:
 
 	enum TReturnMode
 	{
-//		KeepChild,
 
 		DeleteChild,
 		ReturnToRoot
 	};
 
-//	AbstractMenu() {};
-//	virtual ~AbstractMenu() {};
 	AbstractMenu() = default;
 	AbstractMenu(const AbstractMenu&) = delete;
 	AbstractMenu& operator=(const AbstractMenu&) = delete;
@@ -50,6 +46,7 @@ public:
 	void closeChildren();
 	void returnToRoot();
 	virtual bool usesMeters() const { return false; }
+	virtual void parametersApplied(uint32_t slots) {}
 	virtual void tapChanged() {}
 	virtual void expressionChanged() {}
 	virtual void footswitchLongPressed() {}
@@ -84,16 +81,10 @@ protected:
 
 	gui_menu_type m_menuType{MENU_ABSTRACT};
 
-//	static uint8_t subMenusToRoot;
-//	static bool blinkFlag;
 	static volatile bool blinkFlag;
 
 private:
 	bool closing = false;
 };
-
-//extern AbstractMenu* currentMenu;
-
-
 
 #endif /* _ABSTRACTMENU_H_ */

@@ -44,19 +44,6 @@ float panR2 = 1.0f;
 float dl_dry;
 float dl_wet;
 
-void SetLPF_d(float fCut)
-{
-	del_lp1.SetLPF(fCut);
-	del_lp2.SetLPF(fCut);
-	del_lp3.SetLPF(fCut);
-}
-void SetHPF_d(float fCut)
-{
-	del_hp1.SetHPF(fCut);
-	del_hp2.SetHPF(fCut);
-	del_hp3.SetHPF(fCut);
-}
-
 uint32_t direc;
 uint8_t hpf_fl = 0;
 uint8_t lpf_fl = 0;
@@ -169,80 +156,3 @@ void del_proc(float *ls, float *rs)
 		}
 	}
 }
-volatile uint32_t del_p2_temp;
-
-void del_param(uint32_t val)
-{
-	uint32_t va = val >> 8;
-	val &= 0xff;
-	switch(val & 0xff)
-	{
-	case 0:
-		dl_wet = (va * va) * pow_temp;
-		break;
-
-	case 2:
-		del_fe = va * (1.0f / 127.0f);
-		break;
-	case 3:
-		if(va)
-			lpf_fl = 1;
-		else
-			lpf_fl = 0;
-		SetLPF_d(powf((127.0f - va), 2.0f) * (19000.0f / powf(127.0f, 2.0f)) + 1000.0f);
-		break;
-	case 4:
-		if(va)
-			hpf_fl = 1;
-		else
-			hpf_fl = 0;
-		SetHPF_d(powf(va + 0.001, 2.0f) * (980.0f / powf(127.0f, 2.0f)) + 20.0f);
-		break;
-	case 5:
-		if(va < 63)
-			panR1 = va * (1.0f / 63.0f);
-		else
-			panR1 = 1.0f;
-		if(va > 63)
-			panL1 = (126 - va) * (1.0f / 63.0f);
-		else
-			panL1 = 1.0f;
-		break;
-	case 6:
-		del_vo1 = (va * va) * pow_temp;
-		break;
-	case 7:
-		if(va < 63)
-			panR2 = va * (1.0f / 63.0f);
-		else
-			panR2 = 1.0f;
-		if(va > 63)
-			panL2 = (126 - va) * (1.0f / 63.0f);
-		else
-			panL2 = 1.0f;
-		break;
-	case 8:
-		del_p2_temp = va;
-		del_p2 = del_p2_temp * (del_p1 / 127.0f);
-		break;
-	case 9:
-		del_wh = powf(va, 2.0f) * (510.0f / powf(127.0f, 2.0f));
-		break;
-	case 10:
-		del_ra = powf(va, 2.0f) * (0.0002f / powf(127.0f, 2.0f)) + 0.00001f;
-		break;
-	case 11:
-		direc = va;
-		break;
-	case 1:
-		del_p1 = va * 48;
-		if(del_p >= del_p1) del_p = 0;
-		del_p2 = del_p2_temp * (del_p1 / 127.0f);
-		if(direc && !effectsStage.reverb())
-			for(int i = 0;i < 131072;i++)
-				del_buf[i] = 0;
-		del_p_rev = 0;
-		break;
-	}
-}
-

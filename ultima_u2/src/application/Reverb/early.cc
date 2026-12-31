@@ -71,7 +71,12 @@ void early_refl(void)
       if(!ear_point)ear_point = pre_size;
       ear_point--;
 }
-void early_par(float val)
+void prepareEarly(float val, uint32_t *out)
 {
-	for(uint32_t i = 0 ; i < 30 ; i++)early_ind[i] = early_ind_def[i] * val;
+	for(uint32_t i = 0 ; i < 30 ; i++)out[i] = early_ind_def[i] * val;
+}
+
+void applyEarly(const uint32_t *values)
+{
+	for(unsigned i = 0; i < 30; ++i) early_ind[i] = values[i];
 }

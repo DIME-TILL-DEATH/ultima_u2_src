@@ -16,10 +16,35 @@
 #include "processing/tone_stages.cc"
 #include "processing/output_stages.cc"
 #include "processing/volumestage.cc"
+extern float ear_vol;
+float dl_wet, del_fe, del_vo1, panL1, panR1, panL2, panR2, del_wh, del_ra;
+uint8_t hpf_fl, lpf_fl;
+uint32_t direc;
+int32_t del_p, del_p_rev, del_p1, del_p2;
+FirstOrderFilter del_lp1, del_lp2, del_lp3, del_hp1, del_hp2, del_hp3, rev_lp, rev_hp;
+float rv_wet, rev_time, filt_fed1, filt_fed2, ph_rev_in, rev_diff;
+uint16_t rev_pre;
+void prepareSpring(int,float*) {}
+void applySpring(const float*) {}
+void prepareEarly(float,uint32_t*) {}
+void applyEarly(const uint32_t*) {}
 #include "processing/effects.cc"
 #include "parameters.cc"
 #include "footswitch.cc"
 TPreset currentPreset;
+#include "preset_v1.cc"
+#include "preset_io.cc"
+
+void roundTrip()
+{
+	uint8_t file[PresetV1::capacity];
+	auto length = PresetV1::encode(file, currentPreset, {}, 1);
+	TPreset candidate;
+	PresetV1::Resource ir;
+	uint32_t generation;
+	assert(length && PresetV1::decode(file, length, candidate, ir, generation) == PresetV1::Status::Valid);
+	activatePreset(candidate);
+}
 
 PowerAmpStage amp_stage;
 GateStage gate_pres;
@@ -41,6 +66,125 @@ struct PreemptedStage : AbstractStage
 	void applyParams(uint32_t mask) override { applied = mask; }
 };
 
+void testStorage()
+{
+	using namespace PresetV1;
+	assert(crc(reinterpret_cast<const uint8_t*>("123456789"), 9) == 0xcbf43926);
+	const char *a = "/01/U2A.PST", *b = "/01/U2B.PST";
+	auto &legacyFile = disk.files["/01/preset_cab.ult"];
+	legacyFile.resize(256);
+	memcpy(legacyFile.data(), "Legacy", 6);
+	legacyFile[30 + q5] = uint8_t(-57);
+	legacyFile[30 + pres_lev] = 87;
+	const auto original = legacyFile;
+	auto &wav = disk.files["/01/test.wav"];
+	wav.resize(44+3075);
+	memcpy(wav.data(), "RIFF", 4);
+	put32(wav.data()+4, wav.size()-8);
+	memcpy(wav.data()+8, "WAVEfmt ", 8);
+	put32(wav.data()+16, 16);
+	put32(wav.data()+20, 0x10001);
+	put32(wav.data()+24, 48000);
+	put32(wav.data()+32, 0x180003);
+	memcpy(wav.data()+36, "data", 4);
+	put32(wav.data()+40, 3075);
+	wav[46] = 0x80;
+	const auto source = wav;
+	system_file.preset_num = 1;
+	PresetIO::load();
+	assert(!strcmp(currentPreset.name, "Legacy") && currentPreset.module[7].parameter[EqStage::Q+4].value == -57);
+	assert(currentPreset.presetVolume.parameter[0].value == 87 && coef_cab[1023] < -0.99f);
+	assert(!currentPreset.switches[36].owner);
+	assert(setAssignment(36, 4, 1, 0));
+	assert(setAssignment(7, 1, 8, 92));
+	assert(setAssignment(12, 3, 9, 10));
+	assert(setAssignment(20, 2, 12, 15));
+	assert(setAssignment(21, 5, 23, 24));
+	assert(setExpression(5, 97, 3));
+	assert(!setAssignment(37, 1, 0, 0) && !setExpression(5, 128, 0));
+	setInternalSwitch(1);
+	assert(PresetIO::save(1));
+	assert(original == legacyFile && source == wav);
+	auto first = disk.files.at(a);
+	assert(u32(first.data()+64) == irCapacity);
+	assert(!memcmp(first.data()+first.size()-irCapacity, source.data()+44, irCapacity));
+	disk.files.erase("/01/test.wav");
+	disk.files.erase("/01/preset_cab.ult");
+	PresetIO::load();
+	assert(currentPreset.switches[36].owner == 4 && currentPreset.switches[7].ends[1] == 92);
+	assert(currentPreset.switches[12].owner == 3 && currentPreset.switches[20].owner == 2);
+	assert(currentPreset.switches[21].owner == 5 && currentPreset.expression[5][0] == 97);
+	assert(currentPreset.internalSwitch == 1 && impulse_flag && coef_cab[1023] < -0.99f);
+	assert(PresetIO::preview(1) && !strcmp(PresetIO::previewInfo().name, "Legacy"));
+	auto &preview = disk.files["demo.wav"];
+	preview = source;
+	preview[46] = 0x40;
+	char path[] = "demo.wav";
+	assert(PresetIO::previewImpulse(path) && coef_cab[1023] > 0);
+	PresetIO::restoreImpulse();
+	assert(coef_cab[1023] < 0);
+	assert(PresetIO::previewImpulse(path));
+	PresetIO::selectPreview(true);
+	strcpy(currentPreset.name, "New");
+	disk.interrupt = true;
+	assert(!PresetIO::save(1) && disk.files.at(a) == first && !strcmp(currentPreset.name, "New"));
+	disk.interrupt = false;
+	assert(PresetIO::preview(1) && !strcmp(PresetIO::previewInfo().name, "Legacy"));
+	assert(PresetIO::save(1));
+	PresetIO::load();
+	assert(!strcmp(currentPreset.name,"New") && !strcmp(currentPreset.irPath,path) && coef_cab[1023] > 0);
+	auto &second = disk.files.at(b);
+	second.back() ^= 1;
+	PresetIO::load();
+	assert(!strcmp(currentPreset.name,"Legacy") && PresetIO::loadWarning());
+	disk.unreadable = true;
+	const auto number = system_file.preset_num;
+	PresetIO::select(2);
+	assert(number == 1 && system_file.preset_num == number && !strcmp(currentPreset.name, "Legacy"));
+	assert(!PresetIO::save(1) && disk.files.at(a) == first);
+	PresetIO::load();
+	assert(!strcmp(currentPreset.name, "Legacy") && impulse_flag);
+	disk.unreadable = false;
+	second[0] = 'X';
+	assert(!PresetIO::save(1));
+	second[0] = 'U';
+	second[4] = 2;
+	assert(!PresetIO::save(1));
+	second[4] = 1;
+	assert(PresetIO::erase());
+	PresetIO::load();
+	assert(!impulse_flag && !currentPreset.switches[36].owner);
+
+	TPreset candidate;
+	Resource ir;
+	uint32_t generation;
+	auto rejected = [&](unsigned size) {
+		return decode(first.data(), size, candidate, ir, generation) != Status::Valid;
+	};
+	for(unsigned n = 0; n < first.size(); ++n) assert(rejected(n));
+	for(unsigned i = 0; i < first.size(); ++i)
+	{
+		first[i] ^= 0x80;
+		assert(rejected(first.size()));
+		first[i] ^= 0x80;
+	}
+	put32(first.data()+52, UINT32_MAX);
+	put32(first.data()+96, 0);
+	put32(first.data()+96, crc(first.data(), headerSize));
+	assert(rejected(first.size()));
+
+	// Largest V1 record, including all 43 bindings and the longest path.
+	candidate = currentPreset;
+	memset(candidate.irPath, 'a', resourcePathLimit);
+	for(auto &s : candidate.switches) s = {5,{1,0}};
+	for(auto &e : candidate.expression) e[1] = 127;
+	uint8_t largest[capacity];
+	auto size = encode(largest, candidate, {source.data()+44,irCapacity}, 9);
+	assert(size == 4380);
+	assert(decode(largest, size, candidate, ir, generation) == Status::Valid);
+	assert(generation == 9 && ir.size == irCapacity && strlen(candidate.irPath) == resourcePathLimit);
+	assert(candidate.switches[36].owner == 5 && candidate.expression[5][1] == 127);
+}
 int main()
 {
 	dsp_service_task_t service("DspServiceTask", 512, 1);
@@ -57,8 +201,14 @@ int main()
 	drain();
 	service.request(slot, 2);
 	drain();
-	service.applyReady();
+	assert(service.applyReady());
 	assert(probe.applied == 3 && slot.appliedRevision == 2);
+	probe.applied = 0;
+	service.request(slot, 3);
+	drain();
+	assert(!service.applyReady());
+	assert(service.takeApplied() == (1u << 2) && !service.takeApplied());
+	assert(probe.applied == 3 && slot.appliedRevision == 3);
 	slot = {};
 
 	FlangerStage flanger;
@@ -131,12 +281,13 @@ int main()
 	config.er_on = 1;
 	config.ir_mix = 126;
 	config.cab_vol = 85;
-	loadCabsimConfig(preset, config);
+	importLegacy(preset, config);
+	attachPreset(preset);
 	auto *delay = preset.module[9].parameter, *reverb = preset.module[8].parameter;
 	assert(preset.module[9].parameterCount == 17 && delay[1].value == 2730);
 	assert(delay[12].value == 5 && delay[13].value == 1 && preset.module[11].parameter[0].value == EffectsStage::Delay);
 	assert(reverb[5].value == 17 && reverb[6].value == 43);
-	assert(!strcmp(reverb[5].name, "LPF") && !strcmp(reverb[6].name, "HPF"));
+	assert(!strcmp(preset.module[8].spec(5).name, "LPF") && !strcmp(preset.module[8].spec(6).name, "HPF"));
 	assert(reverb[10].value == 50 && reverb[11].value == 61);
 	assert(preset.module[6].parameter[1].value == 126 && preset.module[6].parameter[2].value == 85);
 	service.preparePreset();
@@ -165,7 +316,8 @@ int main()
 	config.d_tim_lo = 116;
 	config.d_tap_t = 4;
 	config.fx_type = 1;
-	loadCabsimConfig(preset, config);
+	importLegacy(preset, config);
+	attachPreset(preset);
 	assert(preset.module[11].parameter[0].value == EffectsStage::Reverb);
 	assert(delay[1].value == 884 && delay[12].value == 4 && delay[13].value == 1);
 	service.preparePreset();
@@ -202,8 +354,8 @@ int main()
 	config.q5 = uint8_t(-100);
 	config.fr5 = 100;
 	config.eq5 = 30;
-	memcpy(prog_data, &config, sizeof(config));
-	bindPreset(config);
+	importLegacy(preset, config);
+	activatePreset(preset);
 	drain();
 	service.applyReady();
 	using P = PreampStage;
@@ -229,7 +381,7 @@ int main()
 	assert(setParameter(band, -101).status == ParamStatus::OutOfRange);
 	assert(setParameter(band, 99).status == ParamStatus::Accepted);
 	auto edit = setParameter(band, -42, ParamSource::External);
-	assert(int8_t(prog_data[offsetof(TCabsimConfig,q5)]) == -42);
+	assert(eq.descriptor->parameter[EqStage::Q+4].value == -42);
 	auto bad = band;
 	bad.type = PR_MODULE;
 	assert(setParameter(bad, 0).status == ParamStatus::Invalid);
@@ -246,8 +398,7 @@ int main()
 	assert(parameterApplied(edit) && parameterApplied(sys));
 	for(float value : coeff_eq) assert(std::isfinite(value));
 	for(float value : coeff_preamp) assert(std::isfinite(value));
-	memcpy(&config, prog_data, sizeof(config));
-	bindPreset(config);
+	roundTrip();
 	assert(setParameter(band, 3).status == ParamStatus::Stale && !parameterApplied(edit));
 	assert(parameterApplied(sys));
 	drain();
@@ -275,12 +426,10 @@ int main()
 	auto phaserOn = parameterAddress(*presetRuntime(PH_MODULE), 0);
 	assert(setParameter(phaserOn, 3).status == ParamStatus::OutOfRange);
 	assert(setParameter(phaserOn, 2, ParamSource::Footswitch).value == 2);
-	assert(prog_data[offsetof(TCabsimConfig,phaz_on)] == 2);
+	assert(phaserOn.runtime->descriptor->parameter[0].value == 2);
 	assert(modulateParameter(PR_MODULE, P::DriveVolume, 120));
-	TCabsimConfig fromFile{};
 	static_assert(sizeof(config) == 236);
-	memcpy(&fromFile, prog_data, 226);
-	bindPreset(fromFile);
+	roundTrip();
 	drain();
 	service.applyReady();
 	assert(od_volume == P::volume(51) && pream_vol == P::volume(17));
@@ -313,7 +462,7 @@ int main()
 			const int offset = presetOffset(r.descriptor->type, i);
 			assert(offset >= 0 && offset < 226);
 			const auto &field = r.descriptor->parameter[i];
-			assert(field.value >= field.min && field.value <= field.max);
+			assert(field.value >= r.descriptor->spec(i).min && field.value <= r.descriptor->spec(i).max);
 		}
 	}
 	assert(phaser_stage.position == 2);
@@ -323,16 +472,17 @@ int main()
 	auto time = parameterAddress(dl, DelayStage::Time);
 	assert(setParameter(time, 9).status == ParamStatus::OutOfRange);
 	assert(setParameter(time, 2731).status == ParamStatus::OutOfRange);
+	const bool sameRoute = effectsStage.reverb();
 	setParameter(fxMode, EffectsStage::OffReverb);
-	assert(!prog_data[er_on] && prog_data[fx_type]);
+	assert(fx.descriptor->parameter[0].value == EffectsStage::OffReverb);
 	drain();
-	assert(!EffectsStage::ready());
+	assert(EffectsStage::ready() == sameRoute);
 	service.applyReady();
 	assert(EffectsStage::ready() && !effectsStage.enabled() && effectsStage.reverb());
 	memrev[123] = 1;
 	setParameter(fxMode, EffectsStage::Delay);
 	setParameter(parameterAddress(dl, DelayStage::Source), 4);
-	assert(tap_ext_fl && prog_data[del_ex_tap] == 4);
+	assert(tap_ext_fl == 4);
 	setParameter(parameterAddress(dl, DelayStage::Source), 0);
 	assert(!tap_ext_fl);
 	const unsigned expected[] = {500,333,250,166,125,1000};
@@ -341,12 +491,19 @@ int main()
 		setParameter(parameterAddress(dl, DelayStage::Division), i);
 		setTapTicks(1500);
 		assert(unsigned(dl.descriptor->parameter[DelayStage::Time].value) == expected[i]);
-		assert(unsigned((prog_data[d_tim_hi] << 8) | prog_data[d_tim_lo]) == expected[i]);
+		assert(setParameter(time, expected[i]).status == ParamStatus::Unchanged);
 		drain();
 		service.applyReady();
-		assert(delayMs == expected[i]);
+		assert(del_p1 == int(expected[i]*48));
 	}
 	assert(!memrev[123] && effectsStage.enabled() && !effectsStage.reverb());
+	const float oldWet = dl_wet;
+	setParameter(parameterAddress(dl, DelayStage::Volume), 96);
+	setParameter(parameterAddress(*presetRuntime(RV_MODULE), ReverbStage::Volume), 64);
+	drain();
+	assert(EffectsStage::ready() && dl_wet == oldWet);
+	service.applyReady();
+	assert(dl_wet == volume(96) && rv_wet == volume(64));
 	setTapTicks(8190);
 	assert(dl.descriptor->parameter[DelayStage::Time].value == 2730);
 	setTapTicks(1);
@@ -366,7 +523,7 @@ int main()
 	drain();
 	service.applyReady();
 	assert(parameterApplied(masterChange) && masterOutput.blockGain(false) == VolumeStage::scale(97));
-	assert(prog_data[pres_lev] == 64 && presetLevel.blockGain(false) == VolumeStage::scale(64));
+	assert(level.descriptor->parameter[0].value == 64 && presetLevel.blockGain(false) == VolumeStage::scale(64));
 	float cabSamples[AbstractStage::audioBlockSize] = {0.5f};
 	cabinet.process(cabSamples, nullptr);
 	assert(cabSamples[0] == 0.5f);
@@ -377,13 +534,12 @@ int main()
 	// Temporary sources share the setter and cannot overwrite one another on release.
 	for(unsigned i = 0; i < 6; ++i)
 	{
-		prog_data[ex_pr_lo + 2*i] = 127;
-		prog_data[ex_pr_hi + 2*i] = 1;
+		assert(setExpression(i, 127, 1));
 	}
 	applyExpression(true, 0);
 	drain();
 	service.applyReady();
-	assert(presetLevel.blockGain(false) == 1 && prog_data[pres_lev] == 64);
+	assert(presetLevel.blockGain(false) == 1 && level.descriptor->parameter[0].value == 64);
 	auto &power = *presetRuntime(PA_MODULE);
 	assert(power.expressionMask == 14 && pre.expressionMask == 12);
 	applyExpression(true, 127);
@@ -398,19 +554,17 @@ int main()
 	releaseParameter(PA_MODULE, PowerAmpStage::MASTER);
 	assert(!power.modulationMask && !parameterApplied(fs));
 	assert(!modulateParameter(PA_MODULE, PowerAmpStage::PRESENCE, 128));
-	prog_data[sel_pres] = prog_data[sel_ph] = prog_data[sel_amp_sl] = 3;
-	prog_data[Presenc] = 1;
-	prog_data[Phaz] = 3;
-	prog_data[Amp_slave] = 10;
-	prog_data[Amp_slave+1] = 87;
-	const auto savedLevel = prog_data[amp_slave];
+	assert(setAssignment(30, 3, 1, 0));
+	assert(setAssignment(3, 3, 3, 0));
+	assert(setAssignment(24, 3, 10, 87));
+	const auto savedLevel = power.descriptor->parameter[PowerAmpStage::LEVEL].value;
 	controll_run(3, 0);
-	assert(!prog_data[phaz_on] && !prog_data[pr_on]);
+	assert(!phaserOn.runtime->descriptor->parameter[0].value && !power.descriptor->parameter[PowerAmpStage::PRESENCE_ENABLED].value);
 	controll_run(3, 1);
 	drain();
 	service.applyReady();
-	assert(phaser_stage.position == 2 && prog_data[pr_on] && amp_stage.m_presenceEnabled);
-	assert(power.modulation[PowerAmpStage::LEVEL] == 87 && prog_data[amp_slave] == savedLevel);
+	assert(phaser_stage.position == 2 && power.descriptor->parameter[PowerAmpStage::PRESENCE_ENABLED].value && amp_stage.m_presenceEnabled);
+	assert(power.modulation[PowerAmpStage::LEVEL] == 87 && power.descriptor->parameter[PowerAmpStage::LEVEL].value == savedLevel);
 	for(auto &item : assignments)
 	{
 		assert(item.owner < pdCount && item.value < pdCount);
@@ -418,4 +572,5 @@ int main()
 		auto *r = presetRuntime(item.type);
 		assert(r && item.field < r->descriptor->parameterCount);
 	}
+	testStorage();
 }

@@ -25,5 +25,17 @@ struct system_file_t
 
 extern system_file_t system_file;
 
+namespace System
+{
+void initialize();
+void enterTuner(bool fromSwitch);
+void nextSwitchMode();
+void toggleExpressionPort();
+void setCalibration(uint16_t low, uint16_t high);
+void toggleGlobalCab();
+void adjustMidiChannel(bool increase);
+bool save();
+}
+
 
 #endif /* U2_SYSTEM_H_ */

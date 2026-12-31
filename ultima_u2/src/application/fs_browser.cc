@@ -53,33 +53,14 @@ void fs_browser_task_t::stop()
 
 void fs_browser_task_t::fscheck()
 {
-	emb_string temp;
 	controls.usb_vbus_irq_disable();
-
-	if((fres = f_mount(&fs, "", 1)) != FR_OK) /* Create FAT volume on the logical drive 0 */
+	if((fres = f_mount(&fs, "", 1)) != FR_OK)
 	{
-		uint8_t *buf;
-		if(!(buf = new uint8_t[FF_MAX_SS]))          // Working buffer for f_fdisk function.
-		{
-			display_task->line_12x13(0, 4, "buffer allocated fail", 0);
-			std::__throw_memmgr_error("buffer allocated fail");
-		}
-
-		if((fres = f_mkfs("", FM_ANY, 0, buf, FF_MAX_SS)) != FR_OK)
-		{
-			display_task->line_12x13(0, 4, "f_mkfs fail", 0);
-			display_task->line_12x13(0, 6, f_err2str(fres), 0);
-			std::__throw_memmgr_error("buffer allocated fail");
-		}
-
-		delete buf;
-
-		if((fres = f_mount(&fs, "", 1)) != FR_OK) /* Create FAT volume on the logical drive 0 */
-		{
-			display_task->line_12x13(0, 4, "f_mkfs fail after f_mkfs", 0);
-			display_task->line_12x13(0, 6, f_err2str(fres), 0);
-			std::__throw_memmgr_error("f_mkfs fail after f_mkfs");
-		}
+		// A mount error is not permission to format a user's preset bank.
+		display_task->line_12x13(0, 0, "Mount failed", 0);
+		display_task->line_12x13(0, 2, f_err2str(fres), 0);
+		controls.usb_vbus_irq_enable();
+		return;
 	}
 
 	if((fres = f_open(&file0, "/system.ult", FA_OPEN_ALWAYS)) != FR_OK)
@@ -95,14 +76,11 @@ void fs_browser_task_t::fscheck()
 	for(size_t i = 1;i <= FS_PRESETS_COUNT;i++)
 	{
 		emb_printf::sprintf(str, "/%2", i);
-		emb_printf::sprintf(temp, "/%2/preset_cab.ult", i);
 
 		fres = f_opendir(&dir, str.c_str());
 		switch(fres)
 		{
 		case FR_OK:
-			f_open(&file0, temp.c_str(), FA_OPEN_ALWAYS);
-			f_close(&file0);
 			f_closedir(&dir);
 			break;
 		case FR_NO_PATH:
@@ -116,8 +94,6 @@ void fs_browser_task_t::fscheck()
 			}
 			display_task->line_12x13(0, 6, str.c_str(), 1);
 			display_task->line_12x13(0, 6, str.c_str(), 0);
-			f_open(&file0, temp.c_str(), FA_OPEN_ALWAYS);
-			f_close(&file0);
 			break;
 		default:
 		{
@@ -191,81 +167,38 @@ size_t fs_browser_task_t::write(const char *path, const size_t offset, const siz
 	return bytes_write;
 }
 
-void fs_browser_task_t::truncate_wave(const char *path, const size_t offset, const size_t len, char *buf)
+int fs_browser_task_t::readImage(const char *path, uint8_t *out, unsigned capacity)
 {
-	size_t bytes_readed;
-	if((fres = f_open(&file0, path, FA_READ | FA_WRITE)) != FR_OK)
-	{
-		return;
-	}
-	if((fres = f_lseek(&file0, offset)) != FR_OK)
-	{
-		return;
-	}
-	if((fres = f_read(&file0, buf, len, &bytes_readed)) != FR_OK)
-	{
-		return;
-	}
-
-	if(bytes_readed < len)
-		memset(buf + bytes_readed, 0, len - bytes_readed);
-
-	if((fres = f_truncate(&file0)) != FR_OK)
-	{
-		return;
-	}
-
-	f_close(&file0);
+	const auto result = f_open(&file0, path, FA_READ);
+	if(result == FR_NO_FILE) return Absent;
+	if(result != FR_OK) return Failed;
+	const auto size = f_size(&file0);
+	UINT count = 0;
+	const bool ok = size <= capacity && f_read(&file0, out, size, &count) == FR_OK && count == size;
+	if(f_close(&file0) != FR_OK) return Failed;
+	if(size > capacity) return TooLarge;
+	return ok ? int(count) : Failed;
 }
-size_t fs_browser_task_t::wave_find(char *path)
+
+bool fs_browser_task_t::replaceImage(const char *path, const uint8_t *data, unsigned length)
 {
-	FILINFO fno; /* File information */
-	fres = f_findfirst(&dir, &fno, path, "*.wav"); /* Start to search for photo files */
-	size_t wave_count = 0;
-	if(fres == FR_OK && fno.fname[0])
-		wave_count += 1;
-	return wave_count;
+	if(f_open(&file0, path, FA_CREATE_ALWAYS | FA_WRITE) != FR_OK) return false;
+	UINT written = 0;
+	const bool ok = f_write(&file0, data, length, &written) == FR_OK && written == length
+		&& f_sync(&file0) == FR_OK;
+	return f_close(&file0) == FR_OK && ok;
 }
-size_t fs_browser_task_t::check_wave(char *path0)
+
+int fs_browser_task_t::check_wave(char *path, size_t capacity)
 {
-	FILINFO fno; /* File information */
-	fres = f_findfirst(&dir, &fno, path0, "*.wav"); /* Start to search for photo files */
-	size_t wave_count = 0;
-	if(fres == FR_OK && fno.fname[0])
-	{
-		wave_count += 1;
-		strncat(path0, "/", 127);
-		strncat(path0, fno.fname, 127);
-
-		f_closedir(&dir);
-	}
-
-	return wave_count;
-}
-void fs_browser_task_t::check_preset(const size_t preset_count, char *data, const char *init, const char *name0, const char *name1)
-{
-	emb_string path;
-	for(uint8_t i = 1;i <= preset_count;i++)
-	{
-		emb_printf::sprintf(path, "/%2/preset_cab.ult", i);
-		if(!read(path.c_str(), 0, 256, (char*) data))
-		{
-			for(uint8_t j = 0;j < 15;j++)
-			{
-				data[j] = name0[j];
-				data[j + 15] = name1[j];
-			}
-
-			for(uint8_t j = 0;j < (256 - 30);j++)
-				data[j + 30] = init[j];
-
-			fs_browser_task->write(path.c_str(), 0, 256, (char*) data);
-
-			path.resize(2);
-
-			display_task->line_12x13(0, 6, path.c_str(), 0);
-		}
-	}
+	FILINFO entry{};
+	if(f_findfirst(&dir, &entry, path, "*.wav") != FR_OK) return Failed;
+	if(f_closedir(&dir) != FR_OK) return Failed;
+	if(!entry.fname[0]) return 0;
+	if(strlen(path) + 2 + strlen(entry.fname) > capacity) return TooLarge;
+	strcat(path, "/");
+	strcat(path, entry.fname);
+	return 1;
 }
 
 void fs_browser_task_t::action(action_param_t val, uint8_t play_index, uint8_t play_next)

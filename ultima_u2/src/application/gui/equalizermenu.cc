@@ -16,11 +16,13 @@ AbstractMenu *bandMenu(AbstractMenu *parent, TModuleRuntime &runtime, unsigned b
 	auto *menu = new ModuleMenu(parent, MENU_ABSTRACT, &runtime);
 	auto *p = runtime.descriptor->parameter;
 	auto *frequency = new RealParam(p + EqStage::Frequency + band);
+	frequency->bind(runtime, EqStage::Frequency + band);
 	frequency->setDisplayPosition(74);
 	frequency->setDisplayBounds(EqStage::hz(band, frequency->minValue()), EqStage::hz(band, frequency->maxValue()));
 	frequency->setDisplayPrecision(0);
 	frequency->setUnits("Hz", 2);
 	auto *q = new RealParam(p + EqStage::Q + band);
+	q->bind(runtime, EqStage::Q + band);
 	q->setDisplayPosition(80);
 	q->setDisplayBounds(0.11f, 20.01f);
 	BaseParam *rows[] = {frequency, q};

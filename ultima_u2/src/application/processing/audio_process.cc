@@ -1,3 +1,4 @@
+#include "footswitch.h"
 #include "processing/effects.h"
 #include "processing/output_stages.h"
 #include "processing/volumestage.h"
@@ -101,7 +102,7 @@ uint8_t gate_fl = 0;
 arm_fir_instance_f32 cab_inst;
 arm_biquad_casd_df1_inst_f32 eq_instance;
 arm_biquad_casd_df1_inst_f32 preamp_instance;
-float coef_cab[num_tab_cab];
+__attribute__((section(".dtcm_data"))) float coef_cab[num_tab_cab];
 float state_cab[num_tab_cab + AbstractStage::audioBlockSize  - 1];
 float coeff_eq[eq_stage * 5];
 float stage_eq[eq_stage * 4];
@@ -143,7 +144,7 @@ IRQ_HANDLER(dma2_stream5)
 	if(tap_temp < 8191)
 		tap_temp += 1;
 
-	if(tap_fs_fl || tap_ext_fl || (prog_data[FX] && prog_data[FX_typ]))
+	if(tap_fs_fl || tap_ext_fl || effectsTapIndicator())
 	{
 		uint32_t temp = del_p1 * 0.0625f;
 		if(del_tim_ind)

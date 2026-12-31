@@ -39,6 +39,7 @@ void dsp_service_task_t::invalidatePreset()
 	tunerMode = TunerMode::Off;
 	// Called muted, before rebinding any descriptor. Global slots survive.
 	__atomic_fetch_and(&ready, ~((1u << gateSlot) - 1), __ATOMIC_ACQ_REL);
+	__atomic_fetch_and(&applied, ~((1u << gateSlot) - 1), __ATOMIC_ACQ_REL);
 	for(auto &runtime : moduleRuntime)
 		runtime.changedParams = 0;
 }
@@ -117,9 +118,10 @@ void dsp_service_task_t::code()
 	}
 }
 
-void dsp_service_task_t::applyReady()
+bool dsp_service_task_t::applyReady()
 {
 	uint32_t slots = __atomic_exchange_n(&ready, 0, __ATOMIC_ACQUIRE);
+	const auto completed = slots;
 	while(slots)
 	{
 		unsigned index = __builtin_ctz(slots);
@@ -128,4 +130,10 @@ void dsp_service_task_t::applyReady()
 		runtime.stage->applyParams(runtime.preparedParams);
 		__atomic_store_n(&runtime.appliedRevision, runtime.preparedRevision, __ATOMIC_RELEASE);
 	}
+	return completed && !__atomic_fetch_or(&applied, completed, __ATOMIC_RELEASE);
+}
+
+uint32_t dsp_service_task_t::takeApplied()
+{
+	return __atomic_exchange_n(&applied, 0, __ATOMIC_ACQUIRE);
 }

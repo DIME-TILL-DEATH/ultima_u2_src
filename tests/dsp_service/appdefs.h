@@ -52,21 +52,18 @@ inline float coeff_eq[25], coeff_preamp[30], pr_ga, pream_vol, od_volume;
 struct FirstOrderFilter;
 struct Distor { void applyFilters(const FirstOrderFilter&, const FirstOrderFilter&) {} };
 inline Distor dist;
-inline uint8_t prog_data[256];
+
 #include "preset_bytes.h"
-inline bool tap_ext_fl;
+inline uint8_t tap_ext_fl, tap_fs_fl;
 inline const float tap_tim_v[] = {1.f, 0.6666f, .5f, .3333f, .25f, 2.f};
 inline arm_fir_instance_f32 cab_inst;
 constexpr unsigned pre_size = 31488, rev_size = 65536;
-inline float ear_mem[pre_size], memrev[rev_size], ear_vol, rev_fb_val, rev_nopr;
-inline unsigned delayMs;
-inline void del_param(unsigned value) { if((value & 255) == 1) delayMs = value >> 8; }
-inline void rever_par(unsigned) {}
+inline float ear_mem[pre_size], memrev[rev_size], rev_fb_val, rev_nopr;
 inline void rev_init(unsigned, unsigned) {}
-inline void early_par(float) {}
-inline struct { uint8_t gat_on, gat_thresh, gat_att, gat_dec; } system_file;
+inline struct { uint8_t gat_on, gat_thresh, gat_att, gat_dec, preset_num, preset_old, exp_On_Off, f_sw_exp; uint16_t exp_calib_lo, exp_calib_hi; } system_file;
 inline struct {
 	bool clean = true, lead = false;
+	void pin13_set() {}
 	void pin2_set() { clean = true; }
 	void pin2_reset() { clean = false; }
 	void pin3_set() { lead = true; }

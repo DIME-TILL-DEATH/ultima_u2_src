@@ -37,11 +37,18 @@ enum TModuleChannel
 
 typedef void (*updateModuleParametersHandler)(void);
 
-#define MAX_MODULE_PARAMS 19
+constexpr unsigned MAX_MODULE_PARAMS = 23;
+struct TModuleSchema
+{
+	TParamSpec fields[MAX_MODULE_PARAMS];
+	uint8_t count;
+};
 typedef struct
 {
 	TModuleType type;
 	TModuleChannel channel;
+	const TModuleSchema *schema;
+	const TParamSpec &spec(unsigned index) const { return schema->fields[index]; }
 	TParamDescriptor parameter[MAX_MODULE_PARAMS];
 	uint8_t parameterCount;
 	int8_t moduleId;	// negative values for global modules
