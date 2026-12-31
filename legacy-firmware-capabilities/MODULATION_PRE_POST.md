@@ -2,14 +2,16 @@
 
 Статус: статическое исследование ZIP; не реализация. Все пути M=amt_ultima_f7_modulation/src/application/, P=amt_ultima_f7_pre_post/src/application/. Нумерация строк оригинальных файлов. [Описание AMT](https://media.amtelectronics.ru/firmware-for-u-2/) (Modulation 1.02.01, Pre/Post 1.02.11); [официальный Pre/Post manual](https://amtelectronics.ru/manuals/AMT-Pangaea-U2-Pre_Post-Firmware-ENG-(v.1).pdf), pp.1–2. Бинарная эквивалентность исходникам не доказана. Snapshot актуальной базы нужен только для обнаружения новых функций, не для поиска дефектов.
 
-## 1. Профили и физическая топология
+## 1. Исторические конфигурации и физическая топология
+
+Решение владельца от 2026-12-31: Pre/Post переносится как модуль Insert для совместимых моно-конфигураций, НЕ как отдельный профиль. Ниже исторический контракт для обоснования; требования к новому модулю в [INSERT.md](INSERT.md).
 
 ### Modulation FX
 M/audio_process.cc:105–192; M/init.h:11, M/gui.cc:110–150. block_samples=1, номинально 48 kHz. IN L и IN R — независимые сигналы; уровень компрессора определяется по каналу с большим abs(sample), одна gain envelope для обоих; Wah получает control от L и применяет общий коэффициент к двум независимым фильтрам; затем linked compressor → stereo Phaser → stereo Flanger → stereo Chorus → two-channel Delay → добавление метронома → выходной Tremolo → clip/выходы L/R. Phaser/Flanger/Chorus вызываются даже при выключении, учитывают enable через собственное сглаживание. Tremolo вызывается в proc_run, коэффициенты умножают выход и метроном. Wah on проверяется до вызова. Нет требования к сохранению такой организации IRQ (переносить функции, а не архитектуру старого кода).
 
 AMT также заявляет global Noise Gate; в проверенном M/audio_process.cc:105–192 отдельный gate не вызывается, в M/gui.cc:114 список системных настроек без него, gt_on в enum есть. Считать заявленной возможностью, реализация в данном проекте не подтверждена; в финальном профиле предусмотреть gate как требование документации либо уточнить с владельцем. 2-Preamps тоже заявлен, но M/gui.cc:122 список fs_inv Direct/Inverse/MIDI/CTR A без этого режима; отдельная проверка switching. Не считать одни строки enum доказательством работы.
 
-### G19: Pre/Post FX — внешний preamp loop (новая функция относительно IR CabSim/FX)
+### G19: Pre/Post FX — внешний preamp loop (исторический reference для Insert)
 P/audio_process.cc:185–215,217–288,322–332; manual pp.1–2. Два физических тракта, не stereo L/R одного алгоритма:
 - PRE: IN L → DC block + detector gate (global/preset) → Wah PRE → Compressor → Phaser PRE → Flanger PRE → clean Preamp/EQ → OUT R.
 - POST: IN R → IR/Dry mix → EQ → HPF → LPF → gate gains, рассчитанные с PRE-входа → Wah POST → Phaser POST → Flanger POST → Delay+ER или Reverb → OUT L. Метроном только в POST. Полярность PRE: в архиве ccl=out_clip(-inp_sample[i]) и DAC right; подтвердить электрическую полярность и уровни на железе, не переносить инверсию вслепую.
