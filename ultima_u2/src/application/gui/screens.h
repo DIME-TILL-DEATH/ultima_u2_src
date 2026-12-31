@@ -1,6 +1,7 @@
 #pragma once
 
 class AbstractMenu;
+class UsbSession;
 
 namespace Screens
 {
@@ -10,5 +11,6 @@ AbstractMenu* system();
 AbstractMenu* expression();
 AbstractMenu* footswitch(unsigned selector);
 AbstractMenu* tuner(bool fromFootswitch);
-AbstractMenu* usb();
+AbstractMenu* usb(UsbSession&);
+AbstractMenu* usbDrive();
 }

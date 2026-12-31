@@ -17,10 +17,11 @@ inline void sprintf(std::string &out, const char *pattern, unsigned value)
 }
 
 #include "../memory_disk.h"
-using fs_browser_task_t = MemoryDisk;
-inline fs_browser_task_t disk, *fs_browser_task = &disk;
+using FileSystem = MemoryDisk;
+inline FileSystem disk;
+inline auto &files() { return disk; }
 constexpr unsigned FS_PRESETS_COUNT = 49;
-inline uint8_t prog_init[256], fs_but, ext_fsw_a1, ext_fsw_a2, ext_fsw_b1, ext_fsw_b2, int_fsw_a1;
+inline uint8_t prog_init[256], ext_fsw_a1, ext_fsw_a2, ext_fsw_b1, ext_fsw_b2, int_fsw_a1;
 inline int ind_clean;
 inline float coef_cab[1024];
 inline struct { int left, right; } adc_data[32], dac_data[32];

@@ -12,8 +12,6 @@ LIB_FLAGS=	-I./ \
             -I$(FATFS_SRC_DIR) \
             -I$(SRC_DIR)/libdisplay \
             -I$(SRC_DIR)/libusb \
-            -I$(SRC_DIR)/libusb/usbdev/core \
-            -I$(SRC_DIR)/libusb/usbdev/class/msc \
             -I$(SRC_DIR)/libst_dsp \
 			$(APP_DEFS) \
 			$(HARDWARE_DEFS) \

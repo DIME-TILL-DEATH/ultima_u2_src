@@ -1,8 +1,8 @@
+#include "controls.h"
 #include "footswitch.h"
 #include <u2_system.h>
 #include "init.h"
 
-#include "tasks/usb_task.h"
 
 #include "gui.h"
 #include "fs_browser.h"
@@ -523,23 +523,15 @@ void tap_temp_global()
 IRQ_HANDLER(tim3)
 {
 	tim3.cc1_interrupt_flag_clear();
-	encoder_fl1 = 1;
+
 	if(tim3.direction())
-		encoder_fl = 2;
+		controls.pending.direction = 2;
 	else
-		encoder_fl = 1;
+		controls.pending.direction = 1;
 	gui_task->update();
 }
 IRQ_HANDLER(exti9_5)
 {
-	if(exti.pin9_pending())
-	{
-		exti.pin9_pending_clear();
-		m_vol_fl = 1;
-		gui_task->storageBusy();
-		fs_browser_task->stop();
-		usb_task->start();
-	}
 	if(exti.pin7_pending())
 	{
 		exti.pin7_pending_clear();
@@ -579,19 +571,19 @@ IRQ_HANDLER(exti9_5)
 							if(int_fsw_a1)
 							{
 								int_fsw_a1 = 0;
-								fs_but = 0;
-								f_sw_sel = 1;
+								controls.pending.position = 0;
+								controls.pending.selector = 1;
 								gpioc.pin13_set();
-								foot_sw_dub_short = 1;
+								controls.pending.foot = 1;
 								gui_task->update();
 							}
 							else
 							{
 								int_fsw_a1 = 1;
-								fs_but = 1;
-								f_sw_sel = 1;
+								controls.pending.position = 1;
+								controls.pending.selector = 1;
 								gpioc.pin13_reset();
-								foot_sw_dub_short = 1;
+								controls.pending.foot = 1;
 								gui_task->update();
 							}
 						}
@@ -613,10 +605,10 @@ IRQ_HANDLER(exti9_5)
 		{
 			if(tim14.update_interrupt_flag())
 			{
-				if(edit_but)
-					edit_but = 0;
+				if(controls.pending.edit)
+					controls.pending.edit = 0;
 				else
-					edit_but = 1;
+					controls.pending.edit = 1;
 				exti.pin8_falling_trigger_disable();
 				exti.pin8_rising_trigger_enable();
 				gui_task->update();
@@ -645,7 +637,7 @@ IRQ_HANDLER(exti15_10)
 		{
 			if(tim13.update_interrupt_flag())
 			{
-				encoder_but = 1;
+				controls.pending.pressed = 1;
 				enc_but_fl = 1;
 				exti.pin11_falling_trigger_disable();
 				exti.pin11_rising_trigger_enable();
@@ -665,7 +657,7 @@ IRQ_HANDLER(exti15_10)
 					encoder_but_fl = 0;
 				else
 				{
-					encoder_but_dub_short = 1;
+					controls.pending.released = 1;
 					tim2.disable();
 					gui_task->update();
 				}
@@ -690,7 +682,7 @@ IRQ_HANDLER(exti15_10)
 //					if(condish == start_screen)
 //					{
 //						m_vol_fl = 1;
-//						encoder_but = 1;
+//						controls.pending.pressed = 1;
 //						gui_task->update();
 //					}
 					if(gui_task->selectingPreset()) gui_task->requestPreset(systemState.previousPreset());
@@ -729,11 +721,11 @@ IRQ_HANDLER(exti15_10)
 //								if(condish == start_screen)
 								if(gui_task->selectingPreset())
 								{
-									encoder_fl1 = 1;
+
 									if(!systemState.switchMode())
-										encoder_fl = 2;
+										controls.pending.direction = 2;
 									else
-										encoder_fl = 1;
+										controls.pending.direction = 1;
 									gui_task->right_ind();
 									gui_task->left_ind_cl();
 									gui_task->update();
@@ -741,20 +733,20 @@ IRQ_HANDLER(exti15_10)
 							}
 							else
 							{
-								f_sw_sel = 3;
+								controls.pending.selector = 3;
 								if(ext_fsw_a2 == 1)
 								{
 									ext_fsw_a2 = 0;
 									gpioa.pin0_set();
-									fs_but = 0;
-									foot_sw_dub_short = 1;
+									controls.pending.position = 0;
+									controls.pending.foot = 1;
 								}
 								else
 								{
 									ext_fsw_a2 = 1;
 									gpioa.pin0_reset();
-									fs_but = 1;
-									foot_sw_dub_short = 1;
+									controls.pending.position = 1;
+									controls.pending.foot = 1;
 								}
 								gui_task->update();
 							}
@@ -811,11 +803,11 @@ IRQ_HANDLER(exti15_10)
 //								if(condish == start_screen)
 								if(gui_task->selectingPreset())
 								{
-									encoder_fl1 = 1;
+
 									if(!systemState.switchMode())
-										encoder_fl = 1;
+										controls.pending.direction = 1;
 									else
-										encoder_fl = 2;
+										controls.pending.direction = 2;
 									gui_task->left_ind();
 									gui_task->right_ind_cl();
 									gui_task->update();
@@ -823,20 +815,20 @@ IRQ_HANDLER(exti15_10)
 							}
 							else
 							{
-								f_sw_sel = 2;
+								controls.pending.selector = 2;
 								if(ext_fsw_a1)
 								{
 									ext_fsw_a1 = 0;
 									gpioa.pin1_set();
-									fs_but = 0;
-									foot_sw_dub_short = 1;
+									controls.pending.position = 0;
+									controls.pending.foot = 1;
 								}
 								else
 								{
 									ext_fsw_a1 = 1;
 									gpioa.pin1_reset();
-									fs_but = 1;
-									foot_sw_dub_short = 1;
+									controls.pending.position = 1;
+									controls.pending.foot = 1;
 								}
 								gui_task->update();
 							}
@@ -863,7 +855,7 @@ IRQ_HANDLER(tim2)
 		{
 			encoder_but_fl = 1;
 			enc_but_fl = 0;
-			encoder_but_dub_long = 1;
+			controls.pending.held = 1;
 			gui_task->update();
 		}
 		if(fs_but_fl)
@@ -872,7 +864,7 @@ IRQ_HANDLER(tim2)
 			fs_but_fl1 = 1;
 			if(gui_task->selectingPreset() && systemState.switchMode() != 4)
 			{
-				ext_but_long_fl = 1;
+				controls.pending.pressed = 1;
 				gui_task->left_ind_cl();
 				gui_task->right_ind_cl();
 				gui_task->update();
@@ -882,7 +874,7 @@ IRQ_HANDLER(tim2)
 		{
 			foot_sw_fl = 0;
 			foot_but_fl = 1;
-			foot_sw_dub_long = 1;
+			controls.pending.footHeld = 1;
 			gui_task->update();
 		}
 	}

@@ -1,3 +1,5 @@
+#include "usb/session.h"
+#include "fonts/font.h"
 #include "u2_system.h"
 #include "processing/effects.h"
 #include "mainmenu.h"
@@ -28,14 +30,58 @@ private:
 	bool fromSwitch;
 };
 
-class UsbMenu final : public AbstractMenu
+class UsbDriveMenu final : public AbstractMenu
 {
 public:
-	void show(TShowMode mode) override
-	{
-		display_task->clear();
-		display_task->line_12x13(5, 0, "PC is connected", 0);
-	}
+    void show(TShowMode) override
+    {
+        display_task->clear();
+        display_task->line_12x13(5, 0, "USB drive", 0);
+        display_task->line_5x7(0, 5, "Eject before unplug", 0);
+    }
+};
+
+class UsbMenu final : public AbstractMenu
+{
+    UsbSession& session;
+    uint8_t row = 0;
+    uint32_t started = 0;
+    int seconds = 10;
+    void draw()
+    {
+        const char *names[] = {"Serial port", "USB drive", "USB audio"};
+        display_task->clear();
+        for (unsigned i = 0; i < 3; ++i)
+            display_task->line_5x7(0, 2 * i, names[i], row == i ? Font::fnsHighlight : Font::fnsNormal);
+        if (seconds > 0) {
+            display_task->line_5x7(0, 7, "Autoconnect after", 0);
+            display_task->num_5x7(108, 7, seconds, 0);
+        }
+    }
+    void move(int delta)
+    {
+        seconds = -1;
+        if (row + delta >= 0 && row + delta < 3) row += delta;
+        draw();
+    }
+public:
+    explicit UsbMenu(UsbSession& session) : session(session) {}
+    void show(TShowMode) override { started = xTaskGetTickCount(); draw(); }
+    void encoderClockwise() override { move(1); }
+    void encoderCounterClockwise() override { move(-1); }
+    void encoderPressed() override
+    {
+        seconds = -1;
+        if (!session.select(static_cast<Usb::Mode>(row)))
+            display_task->line_5x7(0, 7, "Storage unavailable", 0);
+    }
+    void task() override
+    {
+        if (seconds < 0) return;
+        const unsigned elapsed = (xTaskGetTickCount() - started) / configTICK_RATE_HZ;
+        if (elapsed >= 10) encoderPressed();
+        else if (seconds != int(10 - elapsed)) { seconds = 10 - elapsed; draw(); }
+    }
 };
 
 class SaveDestinationMenu final : public PresetSelectionMenu
@@ -144,7 +190,8 @@ void SaveMenu::encoderPressed()
 }
 
 AbstractMenu* Screens::tuner(bool fromSwitch) { return new TunerMenu(fromSwitch); }
-AbstractMenu* Screens::usb() { return new UsbMenu; }
+AbstractMenu* Screens::usbDrive() { return new UsbDriveMenu; }
+AbstractMenu* Screens::usb(UsbSession& session) { return new UsbMenu(session); }
 AbstractMenu* Screens::savePreset() { return new SaveMenu; }
 
 void PresetSelectionMenu::move(bool forward)

@@ -3,7 +3,6 @@
 
 #include "fs_browser.h"
 #include "gui.h"
-#include "init.h"
 #include "tasks/display_task.h"
 
 IrBrowserMenu::IrBrowserMenu(AbstractMenu* parent)
@@ -27,9 +26,9 @@ void IrBrowserMenu::show(TShowMode showMode)
 
 void IrBrowserMenu::readEntry()
 {
-	fs_browser_task->browser_name(m_name);
-	fs_browser_task->curr_path(m_directory);
-	m_isDirectory = fs_browser_task->status_path() != 0;
+	files().browser_name(m_name);
+	files().curr_path(m_directory);
+	m_isDirectory = files().status_path() != 0;
 	m_validFile = false;
 }
 
@@ -42,9 +41,7 @@ void IrBrowserMenu::skipRootParent()
 {
 	if(!isRootParent()) return;
 
-	fs_browser_task->priority(1);
-	fs_browser_task->next_notify();
-	fs_browser_task->priority(0UL);
+	files().next();
 	readEntry();
 }
 
@@ -70,12 +67,11 @@ void IrBrowserMenu::refresh()
 		return;
 	}
 
-	// Preserve the legacy folded-path presentation, using a local copy.
-	emb_string path = m_directory;
-	path.append("/");
+	// Keep one slash for each nested directory.
+	emb_string path;
+	for(size_t i = 1; i < m_directory.length(); ++i)
+		if(m_directory[i] == '/') path.append("/");
 	path.append(m_name.c_str());
-	path_fold(path);
-	path.erase(0, 2);
 	display_task->line_5x7(0, 0, path.c_str(), 0);
 
 	if(!m_isDirectory && !m_validFile)
@@ -84,12 +80,10 @@ void IrBrowserMenu::refresh()
 
 void IrBrowserMenu::move(bool forward)
 {
-	fs_browser_task->priority(1);
 	if(forward)
-		fs_browser_task->next_notify();
+		files().next();
 	else
-		fs_browser_task->prev_notify();
-	fs_browser_task->priority(0UL);
+		files().prev();
 
 	readEntry();
 	skipRootParent();
@@ -113,9 +107,7 @@ void IrBrowserMenu::encoderPressed()
 
 	if(m_isDirectory)
 	{
-		fs_browser_task->priority(1);
-		fs_browser_task->action_notify();
-		fs_browser_task->priority(0UL);
+		files().action();
 		readEntry();
 		skipRootParent();
 		previewEntry();
@@ -134,16 +126,4 @@ void IrBrowserMenu::keyEditEsc()
 {
 	PresetIO::restoreImpulse();
 	returnToParent();
-}
-
-void path_fold(emb_string &path)
-{
-	auto it = path.end();
-	while(*(--it) != '/' && it != path.begin())
-		;
-	while(--it != path.begin())
-	{
-		if(*it != '/')
-			path.erase(it);
-	}
 }

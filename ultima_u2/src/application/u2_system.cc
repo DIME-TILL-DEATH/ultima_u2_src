@@ -34,9 +34,9 @@ bool SystemState::save() const
 		uint8_t(ends >> 16), uint8_t(ends >> 24), uint8_t(detected), mode, legacySwitch,
 		legacyType, previous, channel, 0, 0, 0, 0, uint8_t(bypass), uint8_t(controller)};
 	for(unsigned i = 0; i < 4; ++i) bytes[12+i] = gateData.parameter[i].value;
-	if(!fs_browser_task->replaceImage(systemPath, bytes, systemSize)) return false;
+	if(!files().replaceImage(systemPath, bytes, systemSize)) return false;
 	uint8_t check[systemSize];
-	return fs_browser_task->readImage(systemPath, check, systemSize) == int(systemSize)
+	return files().readImage(systemPath, check, systemSize) == int(systemSize)
 		&& !memcmp(bytes, check, systemSize);
 }
 
@@ -54,8 +54,8 @@ bool SystemState::selectPreset(uint8_t number)
 bool SystemState::initialize()
 {
 	uint8_t bytes[systemSize]{};
-	const int n = fs_browser_task->readImage(systemPath, bytes, systemSize);
-	const bool empty = n == 0 || n == fs_browser_task_t::Absent;
+	const int n = files().readImage(systemPath, bytes, systemSize);
+	const bool empty = n == 0 || n == FileSystem::Absent;
 	writable = empty || n == int(systemSize);
 	detected = gpioa.pin3();
 	if(n == int(systemSize))

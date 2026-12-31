@@ -1,4 +1,6 @@
+#define FIRMWARE_VER "2.00.00"
 #include "gui.cc"
+#include "gui/startupmenu.cc"
 #include "module.cc"
 #include "configs/cabsim_config.cc"
 #include "tasks/dsp_service_task.h"
@@ -95,37 +97,43 @@ void step()
 	switch (c)
 	{
 	case 's':
-		gui_task->storageReady();
+		usbMock.state = UsbMock::Idle;
 		break;
 	case 'u':
-		gui_task->usbConnected();
+		usbMock.state = UsbMock::Choose;
 		break;
+	case 'D': Usb::cable = false; break;
+	case 'X': fs.fault = true; break;
+	case 'A': usbMock.state = UsbMock::Active; break;
+	case 'C': usbMock.state = UsbMock::Closed; break;
+	case 'T': ticks += 10000; break;
+	case 'F': usbMock.state = UsbMock::Failed; break;
 	case 'm':
 		gui_task->requestPreset(22);
 		break;
 	case '+':
-		encoder_fl1 = 1;
-		encoder_fl = 2;
+
+		controls.pending.direction = 2;
 		break;
 	case '-':
-		encoder_fl1 = 1;
-		encoder_fl = 1;
+
+		controls.pending.direction = 1;
 		break;
 	case 'p':
-		encoder_but = 1;
+		controls.pending.pressed = 1;
 		break;
 	case 'r':
-		encoder_but_dub_short = 1;
+		controls.pending.released = 1;
 		break;
 	case 'h':
-		encoder_but_dub_long = 1;
+		controls.pending.held = 1;
 		break;
 	case 'e':
-		edit_but = 1;
+		controls.pending.edit = 1;
 		break;
 	case 'f':
-		foot_sw_dub_short = 1;
-		f_sw_sel = 5;
+		controls.pending.foot = 1;
+		controls.pending.selector = 5;
 		break;
 	case 'b':
 		irq_tim4();
@@ -147,10 +155,10 @@ void step()
 		gui_task->notifyTap(1500);
 		break;
 	case 'j':
-		encoder_but = edit_but = 1;
+		controls.pending.pressed = controls.pending.edit = 1;
 		break;
 	case 'k':
-		encoder_but = encoder_but_dub_short = 1;
+		controls.pending.pressed = controls.pending.released = 1;
 		break;
 	case 'd':
 		gui_task->ind_exp_on(0);
@@ -161,13 +169,14 @@ void step()
 		break;
 	case 'x':
 		tim9.flag = false;
-		encoder_but = 1;
+		controls.pending.pressed = 1;
 		break;
 	}
 }
 void run(std::string events)
 {
 	++scenarios;
+	Usb::cable = true; fs.fault = false;
 	systemState.leaveTuner();
 	ind_clean1 = 1;
 	counter = 0;
@@ -296,9 +305,19 @@ int main()
 	run("se+++++++++++++++pp+pep");
 	assert(currentPreset.name[0] == 'a');
 	run("se+++++++++++u");
-	assert(screen.labels[0] == "PC is connected");
-	run("se+++++++++++us");
+	assert(screen.labels[0] == "Serial port");
+	run("se+++++++++++u+pAC");
 	assert(gui.selectingPreset());
+	run("suT"); assert(usbMock.state == UsbMock::Requested && usbMock.mode == Usb::Mode::Serial);
+	run("su+T"); assert(usbMock.state == UsbMock::Choose);
+	run("su+pA"); assert(screen.labels[0] == "USB drive" && !gui.selectingPreset());
+	run("su++pA"); assert(gui.selectingPreset() && usbMock.mode == Usb::Mode::Audio);
+	run("su+pF"); assert(gui.selectingPreset());
+	run("suDC"); assert(gui.selectingPreset());
+	run("su+Xp"); assert(!fs.host && usbMock.state == UsbMock::Choose);
+	run("su+pAXC"); assert(!fs.host && !fs.mounted && screen.labels[0] == "Mount failed");
+	run("su+pACu++pA"); assert(!fs.host && gui.selectingPreset() && usbMock.mode == Usb::Mode::Audio);
+	run("sx+pu++pA"); assert(!systemState.tunerActive() && gui.selectingPreset());
 	run("sx+p");
 	assert(systemState.tunerActive());
 	run("sfm");

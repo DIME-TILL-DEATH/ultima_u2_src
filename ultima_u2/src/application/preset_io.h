@@ -46,6 +46,7 @@ uint16_t activeIcons();
 bool preview(uint8_t number);
 bool previewImpulse(char* path);
 void restoreImpulse();
+void restoreProcessing();
 void selectPreview(bool selected);
 const char* impulsePath();
 }

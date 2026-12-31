@@ -1,3 +1,6 @@
+#include "controls.h"
+#include "usb/session.h"
+#include "gui/startupmenu.h"
 #include "gui.h"
 #include "gui/mainmenu.h"
 #include "adc.h"
@@ -10,19 +13,9 @@
 
 gui_task_t *gui_task;
 
-uint8_t encoder_fl = 0;
-uint8_t encoder_fl1 = 0;
-uint8_t encoder_but = 0;
-uint8_t encoder_but_dub_short = 0;
-uint8_t encoder_but_dub_long = 0;
-uint8_t edit_but = 0;
-uint8_t foot_sw_dub_short = 0;
-uint8_t foot_sw_dub_long = 0;
-uint8_t ext_but_long_fl = 0;
-uint8_t fs_but;
 volatile uint8_t ind_clean = 0;
 volatile uint8_t ind_clean1 = 0;
-uint8_t f_sw_sel = 7;
+
 
 const float tap_tim_v[6] =
 { 1.0f, 0.6666f, 0.5f, 0.3333f, 0.25f, 2.0f };
@@ -41,39 +34,21 @@ void gui_task_t::blinkIndicators(bool enabled)
 	}
 }
 
-namespace
-{
-struct PanelInput
-{
-	uint8_t direction;
-	bool pressed, released, held, edit, foot, footHeld;
-	uint8_t selector, position;
-};
-
-PanelInput takeInput()
-{
-	// Caller masks the input interrupts only while taking the snapshot.
-	PanelInput event = { uint8_t(encoder_fl1 ? encoder_fl : 0), bool(encoder_but || ext_but_long_fl),
-			bool(encoder_but_dub_short), bool(encoder_but_dub_long), bool(edit_but),
-			bool(foot_sw_dub_short), bool(foot_sw_dub_long), f_sw_sel, fs_but };
-	encoder_fl1 = encoder_but = ext_but_long_fl = edit_but = 0;
-	encoder_but_dub_short = encoder_but_dub_long = 0;
-	foot_sw_dub_short = foot_sw_dub_long = 0;
-	return event;
-}
-}
-
 void gui_task_t::code()
 {
+	UsbSession usb;
 	MainMenu root;
 	bool initialized = false;
-	Storage previous = Busy;
+	StartupMenu startup;
+	startup.show();
+	if(!files().mount()) display_task->line_5x7(0, 0, "Mount failed", 0);
+	start_irq();
+	update();
 	for(;;)
 	{
 		update_request->take_from_task();
 		scheduler_t::enter_critical();
-		const Storage state = storage;
-		const PanelInput event = takeInput();
+		const PanelInput event = controls.takeInput();
 		const int8_t pedal = expression;
 		const int position = pedalValue;
 		pedalValue = -1;
@@ -85,30 +60,88 @@ void gui_task_t::code()
 		scheduler_t::exit_critical();
 
 		if(pedal >= 0) systemState.pedalConnected(pedal);
-		if(state != Ready)
+		auto deliver = [&](bool choosing)
 		{
+			AbstractMenu& screen = root.activeMenu();
+			// Several edges may be latched before one wakeup. Stop delivery
+			// as soon as the original recipient requests a transition.
+			auto dispatch = [&](bool pending, void (AbstractMenu::*handler)())
+			{
+				if(pending && !screen.transitionPending() && (choosing || (!reload && !requestedPreset)))
+					(screen.*handler)();
+			};
+			if(!choosing)
+			{
+				dispatch(event.foot, &AbstractMenu::footswitchPressed);
+				dispatch(pedal >= 0, &AbstractMenu::expressionChanged);
+				if(tap && !preset) setTapTicks(tap);
+				dispatch(tap, &AbstractMenu::tapChanged);
+				dispatch(true, &AbstractMenu::task);
+			}
+			dispatch(event.direction == 1, &AbstractMenu::encoderCounterClockwise);
+			dispatch(event.direction == 2, &AbstractMenu::encoderClockwise);
+			dispatch(event.pressed, &AbstractMenu::encoderPressed);
+			if(choosing)
+			{
+				// Encoder movement must cancel auto-connect even on the last tick.
+				dispatch(!event.pressed, &AbstractMenu::task);
+				return;
+			}
+			dispatch(event.released, &AbstractMenu::encoderDblPressed);
+			dispatch(event.held, &AbstractMenu::encoderLongPressed);
+			dispatch(event.footHeld, &AbstractMenu::footswitchLongPressed);
+			dispatch(event.edit, &AbstractMenu::keyEditEsc);
+		};
+
+		const auto connection = usb.poll();
+		switch(connection)
+		{
+		case UsbSession::ShowChooser:
 			atHome = false;
 			meters = false;
-			if(state == Usb && previous != Usb)
+			if(systemState.tunerActive())
 			{
 				systemState.leaveTuner();
-				root.closeChildren();
-				root.showChild(Screens::usb());
+				delay(100);
+				PresetIO::restoreProcessing();
 			}
-			previous = state;
+			else if(root.activeMenu().menuType() == MENU_IR_BROWSER) PresetIO::restoreImpulse();
+			root.showChild(Screens::usb(usb));
 			continue;
+		case UsbSession::Choosing:
+			deliver(true);
+			continue;
+		case UsbSession::Wait: continue;
+		case UsbSession::Drive:
+			root.showChild(Screens::usbDrive());
+			continue;
+		case UsbSession::MountFailed:
+			root.closeChildren();
+			display_task->clear();
+			display_task->line_5x7(0, 0, "Mount failed", 0);
+			continue;
+		case UsbSession::Reload:
+			initialized = false;
+			reload = false;
+			// Fall through to re-read both system.ult and the selected preset.
+			[[fallthrough]];
+		case UsbSession::StartFailed:
+		case UsbSession::Return:
+			root.closeChildren();
+			break;
+		case UsbSession::None: break;
 		}
+		if(!files().available()) continue;
 
 		if(!initialized)
 		{
 			const bool settingsOk = systemState.initialize();
 			PresetIO::load();
-			start_irq();
 			initialized = true;
 			root.show();
 			if(!settingsOk) display_task->line_5x7(0, 7, "System file error", 0);
 		}
-		else if(previous != Ready || reload || preset)
+		else if(reload || preset)
 		{
 			atHome = false;
 			meters = false;
@@ -123,6 +156,7 @@ void gui_task_t::code()
 			reload = false;
 			root.show(AbstractMenu::ReturnShow);
 		}
+		else if(connection != UsbSession::None) root.show(AbstractMenu::ReturnShow);
 		else
 		{
 			if(pedal >= 0 || position >= 0)
@@ -141,32 +175,13 @@ void gui_task_t::code()
 			}
 			else
 			{
-				AbstractMenu& screen = root.activeMenu();
-				// Several edges may be latched before one wakeup. Stop delivery
-				// as soon as the original recipient requests a transition.
-				auto dispatch = [&](bool pending, void (AbstractMenu::*handler)())
-				{
-					if(pending && !screen.transitionPending() && !reload && !requestedPreset)
-						(screen.*handler)();
-				};
-				dispatch(event.foot, &AbstractMenu::footswitchPressed);
-				dispatch(pedal >= 0, &AbstractMenu::expressionChanged);
-				if(tap && !preset) setTapTicks(tap);
-				dispatch(tap, &AbstractMenu::tapChanged);
-				dispatch(true, &AbstractMenu::task);
-				dispatch(event.direction == 1, &AbstractMenu::encoderCounterClockwise);
-				dispatch(event.direction == 2, &AbstractMenu::encoderClockwise);
-				dispatch(event.pressed, &AbstractMenu::encoderPressed);
-				dispatch(event.released, &AbstractMenu::encoderDblPressed);
-				dispatch(event.held, &AbstractMenu::encoderLongPressed);
-				dispatch(event.footHeld, &AbstractMenu::footswitchLongPressed);
-				dispatch(event.edit, &AbstractMenu::keyEditEsc);
+				deliver(false);
 			}
 			if(meters && root.activeMenu().transitionPending()) meters = false;
 			root.finishEvent();
 		}
 
-		previous = state;
+		if(connection == UsbSession::StartFailed) display_task->line_5x7(0, 7, "USB start failed", 0);
 		atHome = &root.activeMenu() == &root;
 		meters = root.activeMenu().usesMeters();
 	}

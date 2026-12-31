@@ -22,13 +22,7 @@ int main(void)
 
 	display_task = new display_task_t("DisplayTask", 5 * configMINIMAL_STACK_SIZE, 0);
 
-	bool usb_suspend = !controls.usb_vbus();
-
-	if(usb_suspend)
-		controls.usb_vbus_irq_enable();
-
-	usb_task = new usb_task_t("UsbTask", 5 * configMINIMAL_STACK_SIZE, 0, usb_suspend);
-	fs_browser_task = new fs_browser_task_t("FsBrowserTask", 10 * configMINIMAL_STACK_SIZE, 0, !usb_suspend);
+	usb_task = new usb_task_t("UsbTask", 12 * configMINIMAL_STACK_SIZE, 1, false);
 	gui_task = new gui_task_t("GuiTask", 30 * configMINIMAL_STACK_SIZE, 0, 16);
 	cc_task = new cc_task_t("CcTask", 5 * configMINIMAL_STACK_SIZE, 0);
 	dsp_service_task = new dsp_service_task_t("DspServiceTask", 8 * configMINIMAL_STACK_SIZE, 1);

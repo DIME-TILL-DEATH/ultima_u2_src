@@ -1,55 +1,22 @@
-#ifndef __MSC_H__
-#define __MSC_H__
-
+#pragma once
 #include "appdefs.h"
-#include "stm32f7xx_hal_pcd.h"
-#include "usbd_core.h"
-#include "usbd_desc.h"
-#include "usbd_msc.h"
-#include "ff.h"
+#include "usb/device.h"
 
-class usb_task_t: public task_t
+// Only GuiTask requests attachment, after releasing any local volume.
+// Closed is acknowledged after remount, even for a rapid reconnect.
+class usb_task_t : public task_t
 {
 public:
-
-	enum device_state_t
-	{
-		undefined, defaults, addressed, configured, suspended
-	};
-
-	inline usb_task_t(const char *name, const int stack_size, const int priority, bool suspend) :
-			task_t(name, stack_size, priority, suspend)
-	{
-		pcd.handler_mode = pool;
-	}
-
-	virtual ~usb_task_t()
-	{
-	}
-	;
-
-	inline device_state_t device_state()
-	{
-		return (device_state_t) usbd.dev_state;
-	}
-
-	void start();
-	void stop();
-
-protected:
-
-	void state_handler();
-
+    using task_t::task_t;
+    enum Phase : uint8_t { Idle, Choose, Cancelled, Requested, Active, Failed, Closed };
+    Phase phase() const { return __atomic_load_n(&state, __ATOMIC_ACQUIRE); }
+    void request(Usb::Mode mode) { profile = mode; publish(Requested); }
+    void cancel() { publish(Cancelled); }
+    void acknowledge() { publish(Idle); }
 private:
-	void code();
-
-	pcd_t pcd;
-	usbd_t usbd;
-
-	device_state_t prev_device_state;
+    Phase state = Idle;
+    Usb::Mode profile = Usb::Mode::Serial;
+    void publish(Phase value) { __atomic_store_n(&state, value, __ATOMIC_RELEASE); }
+    void code() override;
 };
-
 extern usb_task_t *usb_task;
-
-#endif /*__MSC_H__*/
-

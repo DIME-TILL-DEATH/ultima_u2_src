@@ -161,7 +161,8 @@ __data_load_start__ = __code_end__ ;
 	        .itcm_data :								/* collect all initialized .data sections that go into RAM  */ 
 	        {
 		       . = ALIGN(4) ;
-		       __itcm_data_start__ = . ;
+		       __itcm_data_start__ = . ;ifdef(`RESERVE_ITCM_ZERO', `
+		       LONG(0) /* Keep C++ objects away from the null address. */')
 		       *(.itcm_data*) 						/* all .itcm_data sections  */
 		       . = ALIGN(4);
 		       __itcm_data_end__ = .;							/* define a global symbol marking the end of the .data section  */

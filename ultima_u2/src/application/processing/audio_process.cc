@@ -1,3 +1,5 @@
+#include "audio_link.h"
+__attribute__((section(".itcm_data.audio_link"))) AudioLink audioLink;
 #include "footswitch.h"
 #include "processing/effects.h"
 #include "processing/output_stages.h"
@@ -388,8 +390,11 @@ void audioProcessBlock()
 	for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
 	{
 		uint8_t a = i + dma_ht_fl * AbstractStage::audioBlockSize ; //pointer
-		ccl[i] = out_clip(inp_sampleL[i]) * 8388607.0f * mute_mas * p_vol * mas_v;
-		ccr[i] = out_clip(inp_sampleR[i]) * 8388607.0f * mute_mas * p_vol * mas_v;
+        float left = proc_run ? out_clip(inp_sampleL[i]) * p_vol : 0.f;
+        float right = proc_run ? out_clip(inp_sampleR[i]) * p_vol : 0.f;
+        audioLink.process(left, right);
+        ccl[i] = left * 8388607.0f * mute_mas * mas_v;
+        ccr[i] = right * 8388607.0f * mute_mas * mas_v;
 		ccl[i] = ccl[i] << 8;
 		ccr[i] = ccr[i] << 8;
 

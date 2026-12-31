@@ -106,7 +106,7 @@ bool readWave(const char *path, Workspace &w)
 {
 	uint8_t data[16];
 	auto read = [&](unsigned offset, unsigned n) {
-		return fs_browser_task->read(path, offset, n, data) == n;
+		return files().read(path, offset, n, data) == n;
 	};
 	if(!read(0, 12) || memcmp(data,"RIFF",4) || memcmp(data+8,"WAVE",4)) return false;
 	const uint32_t length = word(data+4);
@@ -127,7 +127,7 @@ bool readWave(const char *path, Workspace &w)
 		{
 			if(!format || !size || size%3) return false;
 			unsigned n = size > irCapacity ? irCapacity : size;
-			if(fs_browser_task->read(path, pos+8, n, w.file) != n) return false;
+			if(files().read(path, pos+8, n, w.file) != n) return false;
 			w.ir = {w.file, n};
 			return true;
 		}
@@ -172,8 +172,8 @@ Copies scan(Workspace &w, uint8_t number)
 	for(int i = 0; i < 2; ++i)
 	{
 		imagePath(path, number, i);
-		int n = fs_browser_task->readImage(path.c_str(), w.file, capacity);
-		if(n == fs_browser_task_t::Absent) continue;
+		int n = files().readImage(path.c_str(), w.file, capacity);
+		if(n == FileSystem::Absent) continue;
 		copies.buffered = false;
 		if(n < 0) { copies.blocked = true; continue; }
 		uint32_t generation = 0;
@@ -200,20 +200,20 @@ bool readSlot(Workspace &w, uint8_t number, bool preview)
 	{
 		if(copies.buffered) return true;
 		imagePath(path, number, copies.newest);
-		int n = fs_browser_task->readImage(path.c_str(), w.file, capacity);
+		int n = files().readImage(path.c_str(), w.file, capacity);
 		uint32_t generation = 0;
 		return n > 0 && decode(w.file, n, w.candidate, w.ir, generation) == Status::Valid
 			&& generation == copies.generation;
 	}
 	if(copies.blocked) return false;
 	emb_printf::sprintf(path, "/%2/preset_cab.ult", number);
-	int n = fs_browser_task->readImage(path.c_str(), w.file, 256);
+	int n = files().readImage(path.c_str(), w.file, 256);
 	if(n == 256) legacy(w, w.file+30, w.file);
-	else if(n == fs_browser_task_t::Absent || n == 0) legacy(w, prog_init, nullptr);
+	else if(n == FileSystem::Absent || n == 0) legacy(w, prog_init, nullptr);
 	else return false;
 	emb_printf::sprintf(path, "/%2", number);
 	strcpy(w.candidate.irPath, path.c_str());
-	const int found = fs_browser_task->check_wave(w.candidate.irPath, sizeof(w.candidate.irPath));
+	const int found = files().check_wave(w.candidate.irPath, sizeof(w.candidate.irPath));
 	if(found < 0) return false;
 	if(!found) w.candidate.irPath[0] = 0;
 	else if(!preview && !readWave(w.candidate.irPath, w))
@@ -238,8 +238,8 @@ bool store(uint8_t number, bool clear)
 
 	emb_string path;
 	imagePath(path, number, copies.newest == 0 ? 1 : 0);
-	if(!fs_browser_task->replaceImage(path.c_str(), w.file, size)) return false;
-	int n = fs_browser_task->readImage(path.c_str(), w.file, capacity);
+	if(!files().replaceImage(path.c_str(), w.file, size)) return false;
+	int n = files().readImage(path.c_str(), w.file, capacity);
 	uint32_t saved = 0;
 	return n == int(size) && decode(w.file, size, w.candidate, w.ir, saved) == Status::Valid && saved == generation;
 }
@@ -308,12 +308,17 @@ void restoreImpulse()
 	audition = false;
 }
 
-static void keepActive()
+void restoreProcessing()
 {
 	// A forced transition may interrupt audition or leave a tuner override.
 	restoreImpulse();
 	dsp_service_task->invalidatePreset();
 	dsp_service_task->preparePreset();
+}
+
+static void keepActive()
+{
+	restoreProcessing();
 	warning = "Preset unavailable";
 }
 
@@ -337,11 +342,10 @@ static void activate(Workspace &w)
 	gpioa.pin1_set();
 	gpioe.pin0_set();
 	gpioe.pin1_set();
-	fs_but = ext_fsw_a1 = ext_fsw_a2 = ext_fsw_b1 = ext_fsw_b2 = int_fsw_a1 = 0;
+	ext_fsw_a1 = ext_fsw_a2 = ext_fsw_b1 = ext_fsw_b2 = int_fsw_a1 = 0;
 	m_vol_fl = 0;
 	proc_run = 1;
 	ind_clean = 0;
-	fs_but = 0;
 	// Apply the five initial switch positions without triggering a tuner event.
 	for(uint8_t i = 1; i < 6; ++i) controll_run(i, 0);
 	applyExpression(systemState.pedalAvailable(), adc_get_val());

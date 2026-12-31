@@ -42,7 +42,6 @@ struct
 		int regular_data = 50;
 	} converter_1;
 } adc;
-void path_fold(emb_string &);
 TPreset currentPreset;
 TModuleRuntime moduleRuntime[PRESET_RUNTIME_COUNT];
 

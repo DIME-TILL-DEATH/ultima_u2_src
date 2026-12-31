@@ -17,15 +17,6 @@ typedef union
 	};
 } imp_data_t;
 
-extern uint8_t encoder_fl1;
-extern uint8_t encoder_but;
-extern uint8_t edit_but;
-extern uint8_t encoder_but_dub_short;
-extern uint8_t encoder_but_dub_long;
-extern uint8_t foot_sw_dub_short;
-extern uint8_t foot_sw_dub_long;
-extern uint8_t ext_but_long_fl;
-extern uint8_t fs_but;
 extern const uint8_t eq_list[][10];
 extern volatile uint8_t impulse_flag;
 
@@ -53,9 +44,6 @@ public:
 
 	void requestPreset(uint8_t number) { requestedPreset = number; update(); }
 	void reloadPreset() { reload = true; update(); }
-	void storageReady() { storage = Ready; update(); }
-	void usbConnected() { storage = Usb; update(); }
-	void storageBusy() { storage = Busy; }
 	void notifyTap(uint16_t ticks) { tapPending = ticks; update(); }
 	void notifyPedal(uint8_t value) { pedalValue = value; update(); }
 	void ind_exp_on(uint8_t pos) { expression = pos; update(); }
@@ -90,8 +78,6 @@ public:
 private:
 	void code();
 
-	enum Storage : uint8_t { Busy, Ready, Usb };
-	volatile Storage storage = Busy;
 	volatile uint8_t requestedPreset = 0;
 	volatile int8_t expression = -1;
 	volatile int16_t pedalValue = -1;

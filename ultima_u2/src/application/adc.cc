@@ -1,3 +1,4 @@
+#include "controls.h"
 #include "footswitch.h"
 #include <u2_system.h>
 #include "adc.h"
@@ -160,20 +161,20 @@ IRQ_HANDLER(exti0)
 			}
 			else
 			{
-				f_sw_sel = 4;
+				controls.pending.selector = 4;
 				if(ext_fsw_b1)
 				{
 					ext_fsw_b1 = 0;
 					gpioe.pin1_set();
-					fs_but = 0;
-					foot_sw_dub_short = 1;
+					controls.pending.position = 0;
+					controls.pending.foot = 1;
 				}
 				else
 				{
 					ext_fsw_b1 = 1;
 					gpioe.pin1_reset();
-					fs_but = 1;
-					foot_sw_dub_short = 1;
+					controls.pending.position = 1;
+					controls.pending.foot = 1;
 				}
 			}
 			exti.pin0_falling_trigger_disable();
@@ -207,18 +208,18 @@ IRQ_HANDLER(exti1)
 			}
 			else
 			{
-				f_sw_sel = 5;
+				controls.pending.selector = 5;
 				if(ext_fsw_b2)
 				{
 					ext_fsw_b2 = 0;
 					gpioe.pin0_set();
-					fs_but = 0;
-					foot_sw_dub_short = 1;
+					controls.pending.position = 0;
+					controls.pending.foot = 1;
 				}
 				else
 				{
-					fs_but = 1;
-					foot_sw_dub_short = 1;
+					controls.pending.position = 1;
+					controls.pending.foot = 1;
 					ext_fsw_b2 = 1;
 					gpioe.pin0_reset();
 				}

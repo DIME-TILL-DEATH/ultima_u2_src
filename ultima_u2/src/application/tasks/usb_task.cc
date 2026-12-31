@@ -1,70 +1,35 @@
 #include "usb_task.h"
-
-#include "usbd_storage_if.h"
-#include "controls.h"
-#include "fs_browser.h"
 #include "gui.h"
-
-#include "tasks/display_task.h"
 
 usb_task_t *usb_task;
 
 void usb_task_t::code()
 {
-	prev_device_state = undefined;
-	start();
-
-	while(1)
-	{
-		pcd_handler(&pcd);
-		state_handler();
-	}
+    for (;;) {
+        delay(10);
+        if (!Usb::cablePresent()) continue;
+        delay(30);
+        if (!Usb::cablePresent()) continue;
+        publish(Choose);
+        gui_task->update();
+        while (phase() == Choose && Usb::cablePresent()) delay(10);
+        // Only GuiTask can leave Choose, including cancellation on unplug.
+        while (phase() == Choose) {
+            gui_task->update();
+            delay(10);
+        }
+        if (phase() == Requested && Usb::cablePresent()) {
+            const bool ok = Usb::start(profile);
+            publish(ok ? Active : Failed);
+            gui_task->update();
+            while (Usb::cablePresent()) {
+                if (ok) Usb::service();
+                else delay(20);
+            }
+            if (ok) Usb::stop();
+        }
+        publish(Closed);
+        gui_task->update();
+        while (phase() != Idle) delay(10);
+    }
 }
-
-void usb_task_t::start()
-{
-	usbd_init(&pcd, &usbd, &usbd_descriptors, full_speed);
-	usbd_register_class(&usbd, &msc_usbd_class);
-	usbd_msc_register_storage(&usbd, &usbd_msc_io);
-	usbd_start(&usbd);
-
-	resume();
-
-	controls.usb_vbus_irq_disable();
-}
-void usb_task_t::stop()
-{
-	usbd_stop(&usbd);
-	usbd_deinit(&usbd);
-
-	// At boot with VBUS present the browser task has never run. Its entry
-	// point mounts the volume before waiting for IR navigation requests.
-	if(task_utilities_t::task_state(fs_browser_task->get_handle()) == eSuspended)
-		fs_browser_task->resume();
-	else
-		fs_browser_task->start();
-	controls.usb_vbus_irq_enable();
-//	gui_task->preset_check();
-//	gui_task->prog_ch();
-
-	suspend();
-
-}
-
-void usb_task_t::state_handler()
-{
-	device_state_t curr_device_state = device_state();
-	if((curr_device_state == configured) && (prev_device_state != configured))
-	{
-//		gui_task->suspend();
-//		display_task->clear();
-//		display_task->line_12x13(5, 0, "PC is connected", 0);
-		gui_task->usbConnected();
-	}
-	if((curr_device_state != configured) && (prev_device_state == configured))
-	{
-		stop();
-	}
-	prev_device_state = curr_device_state;
-}
-

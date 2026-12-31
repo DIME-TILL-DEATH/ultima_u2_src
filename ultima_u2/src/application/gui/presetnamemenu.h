@@ -18,14 +18,15 @@ public:
 
 	void keyEditEsc() override;
 
-//	bool editMode() { return m_editMode; } // temporaly while refactoring
 
 
 private:
-	void redrawName();
-	void redrawSelector();
-	void drawKeyboard();
-	void commitCurrentSymbol();
+    void move(int delta);
+    uint8_t& letter(int i);
+    char symbol() const;
+    void drawName(int i, int style);
+    void drawKey(int style);
+    void drawKeyboard();
 
 	// Persistent preset data used outside this menu.
 	uint8_t* m_name{nullptr};
@@ -36,10 +37,7 @@ private:
 	uint8_t m_symbolIndex{0};
 	bool m_editMode{false};
 	bool m_shift{false};
-	uint8_t m_tempChar{0};
 
-	Font::TFontState presetNameCursorType(bool editing);
-	Font::TFontState keyCursorType();
 };
 
 #endif /* PRESETNAMEMENU_H_ */
