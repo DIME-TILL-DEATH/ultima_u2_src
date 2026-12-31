@@ -38,7 +38,9 @@ else ccr[i] = out_r_DI[i] * 8388607.0f * mute_mas * p_vol * mas_v;
 ```
 Эти строки — reference формулы и места съёма, а не код для копирования в IRQ новой архитектуры.
 
-## 4. G05 — Compressor position
+## 4. G05 — Compressor position (историческая справка; отдельная функция исключена)
+
+**Решение владельца: отдельные переключатели PRE/POST у эффектов не переносить.** Модуль имеет фиксированную позицию (например IR, Reverb) либо назначается в один из доступных слотов. Исторический PRE/POST — только описание старой маршрутизации, не параметр новой прошивки. Insert остаётся отдельным модулем внешней петли в совместимых моно-конфигурациях.
 B/gui.cc:107,169–176,4793–4795; B/audio_process.cc:192,227–229. Manual p.7.
 | raw compr_on | Mode | Position |
 |---:|---|---|
@@ -46,7 +48,7 @@ B/gui.cc:107,169–176,4793–4795; B/audio_process.cc:192,227–229. Manual p.7
 | 1 | Pre | после Wah, перед PH/CH |
 | 2 | Post | после CabSim, HPF/EQ/LPF/Presence, перед gain Gate и DL/RV |
 
-Один compressor state применяется в одном выбранном месте, не два компрессора одновременно. Исторический GUI список threshold, ratio, volume, attack, decay; defaults raw 50,127,84,0,10 (B/init.cc:887). B/compressor.cc:151–162 conversion: threshold -(24+36 sqrt(v/127)) dB; остальные параметры передаются Compressor_Change; не требуется повторять старую DSP реализацию, использовать подходящий общий модуль. FS mapping case 6 (B/gui.cc:905–915) переключает 0/1, не 2: публичный режим POST доступен в редакторе, а исходник не доказывает прямое переключение PRE/POST футсвитчем. В будущей схеме отделить enable и position либо сформировать семантический enum; возможность FS менять положение — новое решение, не обязательная историческая функция.
+Один compressor state применяется в одном выбранном месте, не два компрессора одновременно. Исторический GUI список threshold, ratio, volume, attack, decay; defaults raw 50,127,84,0,10 (B/init.cc:887). B/compressor.cc:151–162 conversion: threshold -(24+36 sqrt(v/127)) dB; остальные параметры передаются Compressor_Change; не требуется повторять старую DSP реализацию, использовать подходящий общий модуль. FS mapping case 6 (B/gui.cc:905–915) переключает 0/1, не 2: публичный режим POST доступен в редакторе, а исходник не доказывает прямое переключение PRE/POST футсвитчем. В будущей схеме только enable и фиксированная позиция либо назначение в допустимый слот. Не переносить PRE/POST enum или FS-переключение позиции.
 
 ## 5. G21 — PH/CH slot, mono modulation
 B/gui.cc:134–160,943–948,2805–2811; B/audio_process.cc:201–202. Переключаемый слот Off/Phaser/Chorus, только один из двух одновременно. FS может выбирать любую направленную пару между состояниями (Off→PH, Off→CH, PH→Off, CH→Off, PH→CH, CH→PH; 0 no assignment). Сохранять переключение эффектов и индивидуальные настройки; не переносить raw enum. Для моно-конфигураций с большим числом блоков порядок/ограничение слота может быть обобщён позже.
@@ -66,9 +68,9 @@ B/gui.cc:95–99,127–131,143,153–155,830–1150. FS targets: L/R Mix, NG, NG
 - EXP (adc.cc:129–149): calibrated input t=adc_val/127; six min/max targets Preset Vol, PH Mix, CH Mix, DL Volume, RV Volume, DL/RV Time. Equal endpoints disable most mappings; Wah EXP independent shaped sweep pow(t*.5,1.5)*sqrt(2). Last target named DL/RV Time actually sets delay feedback via del_param(2) and rev_time; assignment rev_time unconditional in switch case. Record divergence rather than bake it into future UX. Decide intended time vs feedback mapping from specialized Delay/Reverb spec. Preset Vol EXP sets linear p_vol; encoder param_set square. Preserve capability, verify desired transfer curve.
 
 ## 8. Transfer and acceptance
-G05/G06/G07/G21 — mostly own implementation integrating shared DSP. Add reusable input blend, dry tap/output mode, compressor position and modulation slot/mappings. Existing Modulation reference is richer than mono BassMix algorithms; no extra duplicate DSP source package for BassMix.
+G06/G07/G21 — mostly own implementation integrating shared DSP. Add reusable input blend, dry tap/output mode and modulation slot/mappings. G05 как отдельный переключатель исключён; положение определяется конфигурацией/слотом. Existing Modulation reference is richer than mono BassMix algorithms; no extra duplicate DSP source package for BassMix.
 - Input blend tests at raw 0,31,63,95,126 using isolated L/R tones and in-phase signals; FS reverses weights, center unchanged; persist/reload.
 - Dry tap test with Wah, gate, IR, time FX, tuner/metronome and level changes; R contains mixed dry before processing, L unaffected. Full Mix restores processed R. Test conflict policy for Insert (IN R/OUT R).
-- Compressor PRE vs POST responds to intended signal location; only one state, transitions controlled. PH/CH FS pair permutations and separate parameters, EXP endpoints and disabled mapping; test channel isolation.
+- Compressor работает в выбранной допустимой позиции/слоте; отдельного PRE/POST параметра нет. PH/CH FS pair permutations and separate parameters, EXP endpoints and disabled mapping; test channel isolation.
 - Compare public DL/RV behavior with dedicated sources on next relevant stage; no expectation that unreachable archive code works.
 No firmware code changed, no build/audio tests. Historical source observations are functional evidence, not work items for refactoring current firmware.

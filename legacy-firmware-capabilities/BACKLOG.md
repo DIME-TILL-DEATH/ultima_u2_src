@@ -1,6 +1,6 @@
 # Матрица исторического функционала и план
 
-Историческая инвентаризация этапа 1, обновлена решениями владельца. L: каталог архива amt_ultima_f7_<имя>/src/application/. C: текущий ultima_u2/src/application/. Номера строк относятся к архиву и закреплённому commit из README. Не приписывать экспериментам статус релизных функций.
+Историческая инвентаризация этапа 1, обновлена решениями владельца. L: каталог архива amt_ultima_f7_<имя>/src/application/. C: текущий ultima_u2/src/application/. Номера строк относятся к архиву и закреплённому commit из README. Не приписывать экспериментам статус релизных функций. **Решение владельца: отдельные переключатели PRE/POST у эффектов не переносить.** Модуль имеет фиксированную позицию (например IR, Reverb) либо назначается в один из доступных слотов. Исторический PRE/POST — только описание старой маршрутизации, не параметр новой прошивки. Insert остаётся отдельным модулем внешней петли в совместимых моно-конфигурациях.
 
 | Семейство на сайте (версия) | Исторический проект | Статус |
 |---|---|---|
@@ -19,14 +19,14 @@
 ## Реестр gaps (стабильные ID сохраняем)
 | ID | Возможность | Текущая база | Источник и подход |
 |---|---|---|---|
-| G01 | Wah LPF/HPF/BPF, LFO/DYN/EXP, random, PRE/POST | не найден | L:pre_post audio_process.cc:192,239, gui.cc:102–108, moog.cc; modulation gui.cc:123–128; изолировать DSP |
+| G01 | Wah LPF/HPF/BPF, LFO/DYN/EXP, random; размещение по слотам | не найден | L:pre_post audio_process.cc:192,239, gui.cc:102–108, moog.cc; modulation gui.cc:123–128; изолировать DSP |
 | G02 | Chorus X1/S/X3/X3 S, Detune, MidSide Dub | не найден | L:modulation audio_process.cc:149, gui.cc:134–137, chorus.cc; bass audio_process.cc:201–202 |
 | G03 | Tremolo mono/stereo, sinus/square/sawtooth, LFO Mod | не найден | L:modulation audio_process.cc:157,182–183; gui.cc:138–140; tremolo.cc |
 | G04 | Phaser 12 stages | 4/6/8 в меню | L:pre_post gui.cc:110–112, modulation gui.cc:129–131; сравнить phaser.h |
-| G05 | Compressor PRE/POST | фиксированная позиция | L:bass audio_process.cc:192,227; gui.cc:107,4793–4795; [BASSMIX](BASSMIX.md) |
+| G05 | Compressor placement (исторический PRE/POST) | отдельный переключатель исключён | Закрыто как самостоятельная функция по решению владельца: фиксированная позиция или доступный слот. Исторические доказательства L:bass audio_process.cc:192,227; [BASSMIX](BASSMIX.md) |
 | G06 | L/R Input Mix + FS зеркальный баланс | не найден | L:bass audio_process.cc:178–184, gui.cc:835–847; [BASSMIX](BASSMIX.md), новый routing |
 | G07 | DI/Dry IN L+R на R | не найден | L:bass audio_process.cc:184,315–316, gui.cc:126,1631–1647; [BASSMIX](BASSMIX.md), out_r_DI / outR_sel |
-| G08 | True Stereo CabSim, два IR | один IR | L:stereocab audio_process.cc:125–151, gui.cc:323–432; cab_inst/cab_instr |
+| G08 | True Stereo CabSim: два IR, два уровня, linked EQ/filters с независимым состоянием, 1-WAV fallback | один IR | [STEREO_CABSIM](STEREO_CABSIM.md); L:stereocab audio_process.cc:125–177, init.cc:36–46,85–90, gui.cc:327–437 |
 | G09 | True Stereo Delay + ER | mono→stereo | L:delay audio_process.cc:104–127; delay.cc, early.cc |
 | G10 | True Stereo Reverb | mono→stereo | L:reverb audio_process.cc:109–116; Reverb/reverb.cc:238+ |
 | G11 | Gold Verb | эквивалентность не установлена | L:reverb gui.cc:67; Reverb/reverb.cc; сравнить DSP |
@@ -47,7 +47,7 @@
 2. [x] Снимок текущих возможностей для сравнения достаточен. Дальнейший аудит текущих багов, рефакторинга, параметров и приложения вне scope по уточнению владельца.
 3. [ ] Modulation/Pre-Post: G01–G04, G13, G18–G20. Первый подробный проход: [MODULATION_PRE_POST.md](MODULATION_PRE_POST.md), [DSP_REFERENCE.md](DSP_REFERENCE.md). Основные эффекты, параметры/defaults/формулы и физическая маршрутизация описаны; [полные исходники DSP](reference/modulation/README.md) сохранены. Insert — модуль, не профиль; осталось уточнить controller/bypass state machine и Delay cross-reference на этапе Stereo Delay.
 4. [x] BassMix: G05–G07, G21, контроллеры/маршрутизация — [BASSMIX.md](BASSMIX.md); требования Delay/Reverb и отличия экспериментального DSP уточнить на этапе 6.
-5. [ ] Stereo CabSim: G08, IR storage и фильтры по каналам.
+5. [x] Stereo CabSim: G08 — [STEREO_CABSIM.md](STEREO_CABSIM.md), два IR и уровни, общие параметры EQ/filters, независимые состояния, загрузка и хранение; проверки на железе в будущем.
 6. [ ] Stereo Delay/Reverb: G09–G12, варианты алгоритмов, хвосты, freeze, ресурсы отдельного профиля.
 7. [ ] Pitch1: G14; Octaver: G17. Независимые спецификации и будущие тесты DSP.
 8. [ ] Итоговые профили, формат, совместимость PangaeaApps, ресурсы каждого профиля, критерии тестов и порядок будущей реализации.

@@ -4,6 +4,8 @@
 
 ## 1. Исторические конфигурации и физическая топология
 
+**Решение владельца: отдельные переключатели PRE/POST у эффектов не переносить.** Модуль имеет фиксированную позицию (например IR, Reverb) либо назначается в один из доступных слотов. Исторический PRE/POST — только описание старой маршрутизации, не параметр новой прошивки. Insert остаётся отдельным модулем внешней петли в совместимых моно-конфигурациях.
+
 Решение владельца от 2026-12-31: Pre/Post переносится как модуль Insert для совместимых моно-конфигураций, НЕ как отдельный профиль. Ниже исторический контракт для обоснования; требования к новому модулю в [INSERT.md](INSERT.md).
 
 ### Modulation FX
@@ -17,8 +19,8 @@ P/audio_process.cc:185–215,217–288,322–332; manual pp.1–2. Два физ
 - POST: IN R → IR/Dry mix → EQ → HPF → LPF → gate gains, рассчитанные с PRE-входа → Wah POST → Phaser POST → Flanger POST → Delay+ER или Reverb → OUT L. Метроном только в POST. Полярность PRE: в архиве ccl=out_clip(-inp_sample[i]) и DAC right; подтвердить электрическую полярность и уровни на железе, не переносить инверсию вслепую.
 - P/gui.cc:133,486–487,4270–4343: Volume Pre и Volume Post раздельно, raw 0–127, gain пропорционален raw². Это два уровня пресета, не перемещение master volume между блоками. Manual: OUT L balanced, с TS unbalanced; выход регулируется от нуля до +4 dBV; IR on для line, off для amp return. Эти электрические характеристики не доказываются DSP-кодом.
 - С внешним предусилителем: Guitar→IN L, OUT R→preamp input, preamp output→IN R, OUT L→усилитель/line. В двух Bricks mode выбор футсвитча одного предусилителя переводит второй в bypass и меняет preset U2; собственный FS U2 управляет контроллерами. Сохранить функциональность, не переносить GPIO/GUI как есть.
-- Wah/Phaser/Flanger on enum: 0 Off,1 Pre,2 Post; именно выбор физического тракта, а не только перестановка в mono-chain. В M эти эффекты stereo on/off.
-- Отличие от описания сайта: Pre/Post manual старее release notes; в архиве Wah тоже допускает POST, на странице описания помещён в PRE. Сохранить расширенный режим, доказанный кодом.
+- Исторический Wah/Phaser/Flanger on enum: 0 Off,1 Pre,2 Post; именно выбор физического тракта, а не только перестановка в mono-chain. Не переносить этот enum как UI/параметр новой реализации. В M эти эффекты stereo on/off.
+- Отличие от описания сайта: Pre/Post manual старее release notes; в архиве Wah тоже допускает POST, на странице описания помещён в PRE. Исторический режим доказан кодом; отдельный переключатель не переносится, доступность Wah в допустимых слотах определяет конфигурация.
 
 ## 2. Общие обозначения для параметров
 v = исторический raw byte, обычно 0..127; categorical значения ниже. Все defaults извлечены из M/init.cc:846+ и P/init.cc:891+; не новые рекомендованные defaults. GUI bounds для Wah M/gui.cc:1338–1430, P:1903–1989; Phaser M:1431–1519, Flanger 1520–1588, Chorus 1589–1717, Tremolo 1718–1793. Формулы ниже — исторические, не гарантируют точную частоту/глубину на реальном железе. Для LFO с циклом phase 0..1: Hz≈48000*phase_increment, если вызывается один раз на отсчёт. Mix для всех указанных DSP в M/P (кроме особенностей выходного суммирования): v<=63 dry=1,wet=v/63; иначе wet=1,dry=(127-v)/64. Это не constant-power crossfade.
@@ -123,7 +125,7 @@ M/gui.cc:89–93,113–122,2580–2733 and adc.cc:128–145.
 - P two-level preset controls are confirmed (G19). 49 presets for both (src/include/platform_config.h:130). Legacy parameter enum offsets differ between M and P; extract semantic maps in future, do not force raw compatibility across profiles.
 
 ## 10. Transfer checklist / tests
-- G01 Wah: preserve 3 responses, three sources, seven LFO variants, ranges, wet/dry, controller pairs and mono PRE/POST/stereo use; measure frequency response, resonance, EXP endpoints and envelope on positive/negative inputs; verify L/R isolation.
+- G01 Wah: preserve 3 responses, three sources, seven LFO variants, ranges, wet/dry, controller pairs and mono/stereo use; place module in allowed slots; measure frequency response, resonance, EXP endpoints and envelope on positive/negative inputs; verify L/R isolation.
 - G02 Chorus: all six modes with correct mode-dependent UI; test wet delay modulation, sweep direction, detune cents/window periodicity, fixed-band doubler, stereo phase, silence/reset, buffer wrap.
 - G03 Tremolo: 3 shapes × 2 modes, shape controls, intensity/rate, shared TAP and switch mapping; measure waveform/rate/duty/pan and bypass. Check transient and click suppression.
 - G04/G13: 4/6/8/12-stage phaser, stereo state, feedback and correct mix; flanger all LFOs, width/delay/interpolation and feedback; check memory and stability.
