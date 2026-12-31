@@ -6,7 +6,7 @@
 #include "processing/tone_stages.h"
 #include "footswitch.h"
 
-#include "adc.h"
+#include "ports/external_ports.h"
 #include "u2_system.h"
 #include "init.h"
 
@@ -224,7 +224,7 @@ bool setExpression(unsigned row, unsigned first, unsigned second)
 	currentPreset.expression[row][0] = first;
 	currentPreset.expression[row][1] = second;
 	// Re-evaluate only this binding. Other rows may be owned by a footswitch.
-	applyPedalTarget(row, systemState.pedalAvailable(), adc_get_val());
+	applyPedalTarget(row, systemState.pedalAvailable(), ExpressionPort::position());
 	return true;
 }
 

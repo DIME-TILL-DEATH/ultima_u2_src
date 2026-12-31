@@ -25,9 +25,5 @@ inline uint8_t prog_init[256], ext_fsw_a1, ext_fsw_a2, ext_fsw_b1, ext_fsw_b2, i
 inline int ind_clean;
 inline float coef_cab[1024];
 inline struct { int left, right; } adc_data[32], dac_data[32];
-inline struct { bool pin3(){return true;} void pin0_set(){} void pin1_set(){} void pin13_set(){} } gpioa, gpioe, gpiod;
-inline void adc_init() {}
-inline void adc_contr_init() {}
-inline void init_ext_fs() {}
 inline uint8_t ind_clean1 = 1;
 inline struct { void TunInit() {} } display, *display_task = &display;

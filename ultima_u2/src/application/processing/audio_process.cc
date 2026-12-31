@@ -1,3 +1,4 @@
+#include "ports/indicators.h"
 #include "audio_link.h"
 __attribute__((section(".itcm_data.audio_link"))) AudioLink audioLink;
 #include "footswitch.h"
@@ -126,21 +127,21 @@ IRQ_HANDLER(dma2_stream5)
 		light_per++;
 		light_per &= 0x3f;
 		if(light_per > light_per_po)
-			gpioe.pin0_set();
+			Indicators::set(Indicators::Led::B2, false);
 		else
-			gpioe.pin0_reset();
+			Indicators::set(Indicators::Led::B2, true);
 		light_per_po1 = 63 - light_per_po;
 		if(light_per > light_per_po1)
-			gpioe.pin1_set();
+			Indicators::set(Indicators::Led::B1, false);
 		else
-			gpioe.pin1_reset();
+			Indicators::set(Indicators::Led::B1, true);
 	}
 	else
 	{
 		if(!ind_flag)
 		{
-			gpioe.pin0_set();
-			gpioe.pin1_set();
+			Indicators::set(Indicators::Led::B2, false);
+			Indicators::set(Indicators::Led::B1, false);
 		}
 	}
 //-----------------------------------------------tap select-------------------------------
@@ -155,9 +156,9 @@ IRQ_HANDLER(dma2_stream5)
 		else
 			del_tim_ind = temp;
 		if(!del_tim_ind)
-			gpiod.pin13_set();
+			Indicators::set(Indicators::Led::Tap, false);
 		if(del_tim_ind == (temp >> 3))
-			gpiod.pin13_reset();
+			Indicators::set(Indicators::Led::Tap, true);
 	}
 //---------------------------------------------------Fade IN OUT-----------------------------------
 	if(m_vol_fl == 1)
@@ -222,13 +223,13 @@ void audioCaptureBlock()
 		{
 			if(ind_in_p[0] > 7600000)
 			{
-				gpiod.pin13_reset();
+				Indicators::set(Indicators::Led::Tap, true);
 				clip_ind = 10000;
 			}
 			else
 			{
 				if(!clip_ind)
-					gpiod.pin13_set();
+					Indicators::set(Indicators::Led::Tap, false);
 				else
 					clip_ind--;
 			}

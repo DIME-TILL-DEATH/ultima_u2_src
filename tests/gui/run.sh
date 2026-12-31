@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 app=$(realpath ../../ultima_u2/src/application)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp -r ../memory_disk.h *.h run.cc processing tasks "$tmp/"
+cp -r ../board.h ../memory_disk.h *.h run.cc processing tasks "$tmp/"
 cd "$tmp"
 mkdir configs
 touch format.h
@@ -24,5 +24,5 @@ echo "extern CompressorStage compr;" >> processing/compressorstage.h
 cp "$app"/{parameters.cc,preset_io.cc} .; cp "$app"/processing/tone_stages.h processing/
 cp "$app"/preset_bytes.h .; cp "$app"/processing/{effects,output_stages,volumestage}.h processing/
 cp "$app"/footswitch.cc .
-g++ -std=c++20 -g -O0 -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -I. -I"$app" run.cc -o run
+g++ -std=c++20 -g -O0 -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -I. -I"$app" -include board.h run.cc -o run
 ./run

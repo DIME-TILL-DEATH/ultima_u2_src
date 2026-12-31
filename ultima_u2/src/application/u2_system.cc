@@ -1,8 +1,10 @@
+#include "ports/indicators.h"
+#include "ports/panel.h"
 #include <u2_system.h>
 
 #include "init.h"
 #include "gui.h"
-#include "adc.h"
+#include "ports/external_ports.h"
 #include "fs_browser.h"
 #include "preset_io.h"
 #include "footswitch.h"
@@ -57,7 +59,7 @@ bool SystemState::initialize()
 	const int n = files().readImage(systemPath, bytes, systemSize);
 	const bool empty = n == 0 || n == FileSystem::Absent;
 	writable = empty || n == int(systemSize);
-	detected = gpioa.pin3();
+	detected = Panel::pedalConnected();
 	if(n == int(systemSize))
 	{
 		current = bytes[0] && bytes[0] <= FS_PRESETS_COUNT ? bytes[0] : 1;
@@ -78,11 +80,10 @@ bool SystemState::initialize()
 		controller = bytes[17] != 0;
 	}
 	else if(empty) gateData.parameter[3].value = 10;
-	if(controller) adc_contr_init();
-	else adc_init();
+	ExpressionPort::configure(controller ? ExpressionPort::Mode::Switches : ExpressionPort::Mode::Pedal);
 	dsp_service_task->request(gateSlot, AbstractStage::fullRefresh);
 	dsp_service_task->request(masterSlot, AbstractStage::fullRefresh);
-	init_ext_fs();
+	SwitchPort::configure(mode == 2 ? SwitchPort::Mode::Midi : SwitchPort::Mode::Switches);
 	return writable && (!empty || save());
 }
 
@@ -104,20 +105,19 @@ void SystemState::enterTuner(bool fromSwitch)
 void SystemState::nextSwitchMode()
 {
 	mode = (mode + 1) % 5;
-	init_ext_fs();
+	SwitchPort::configure(mode == 2 ? SwitchPort::Mode::Midi : SwitchPort::Mode::Switches);
 }
 
 void SystemState::toggleExpressionPort()
 {
 	controller = !controller;
+	ExpressionPort::configure(controller ? ExpressionPort::Mode::Switches : ExpressionPort::Mode::Pedal);
 	if(controller)
 	{
-		adc_contr_init();
-		gpioe.pin0_set();
-		gpioe.pin1_set();
+		Indicators::set(Indicators::Led::B2, false);
+		Indicators::set(Indicators::Led::B1, false);
 	}
-	else adc_init();
-	applyExpression(pedalAvailable(), adc_get_val());
+	applyExpression(pedalAvailable(), ExpressionPort::position());
 }
 
 bool SystemState::setCalibration(uint16_t heel, uint16_t toe)

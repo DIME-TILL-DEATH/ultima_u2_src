@@ -1,5 +1,12 @@
 #include "tinyusb_sdk.h"
-#include "controls.h"
+#include "hardware/ultima_u2/panel.h"
+
+void Board::initCableDetection()
+{
+    gpioa.clock_enable();
+    gpioa.pin(gpio_t::mode_t::pin9_t::input, gpio_t::pull_t::pin9_t::down);
+    exti.pin9_interrupt_masked();
+}
 
 extern "C" void usb_irq_enable() { nvic.otg_fs_enable(); }
 extern "C" void usb_irq_disable() { nvic.otg_fs_disable(); }
@@ -9,7 +16,7 @@ extern "C" uint32_t tusb_time_millis_api()
     return (cpu_exception_num() ? xTaskGetTickCountFromISR() : xTaskGetTickCount()) * portTICK_PERIOD_MS;
 }
 namespace Usb {
-bool cablePresent() { return controls.usb_vbus(); }
+bool cablePresent() { return (gpioa.input & gpio_t::b9) != 0; }
 void hardwareInit()
 {
     rcc.usbfs_enable();

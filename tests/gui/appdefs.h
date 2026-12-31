@@ -20,19 +20,6 @@ struct Timer
 	void enable() {}
 	void disable() {}
 } tim4, tim6, tim9;
-struct Pin
-{
-	void pin0_set() {}
-	void pin1_set() {}
-	void pin0_reset() {}
-	void pin1_reset() {}
-	void pin2_set() {}
-	void pin2_reset() {}
-	void pin3_set() {}
-	void pin3_reset() {}
-	void pin13_set() {}
-	bool pin3() { return true; }
-} gpioa, gpioc, gpiod, gpioe;
 constexpr int eSetBits = 1, portMAX_DELAY = -1;
 struct Idle {};
 struct task_t

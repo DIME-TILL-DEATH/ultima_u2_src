@@ -1,3 +1,7 @@
+#include "controls.h"
+#include "panel_contacts.h"
+#include "ports/indicators.h"
+#include "ports/panel.h"
 #include <u2_system.h>
 #include "cc_task.h"
 #include "init.h"
@@ -17,42 +21,57 @@ cc_task_t::cc_task_t(const char *name, const int stack_size, const int priority)
 }
 //------------------------------------------------------------------------------
 
+namespace {
+bool publishSwitch(uint8_t selector, uint8_t &position, Indicators::Led led)
+{
+	if(tap_ext_fl == selector - 1)
+	{
+		tap_temp_global();
+		return false;
+	}
+	position = !position;
+	Indicators::set(led, position);
+	controls.pending.selector = selector;
+	controls.pending.position = position;
+	controls.pending.foot = true;
+	return true;
+}
+}
+
 void cc_task_t::code()
 {
-	while(1)
+	PanelContacts contacts;
+	for(;;)
 	{
-		if(uart_flag)
+		scheduler_t::enter_critical();
+		const auto number = uart_flag;
+		uart_flag = 0;
+		const auto frame = Panel::read();
+		if(!(frame.fresh & Panel::B1)) contacts.disconnectB();
+		contacts.sample(frame, xTaskGetTickCount() * portTICK_PERIOD_MS);
+		bool wake = contacts.take(Panel::Edit);
+		if(wake) controls.pending.edit = true;
+		// Keep the second press latched until GuiTask consumes the first.
+		if(!controls.pending.foot)
 		{
-//			gui_task->preset_set();
-//			uart_flag = 0;
-			scheduler_t::enter_critical();
-			uint8_t number = uart_flag;
-			uart_flag = 0;
-			scheduler_t::exit_critical();
-			gui_task->requestPreset(number);
+			if(contacts.take(Panel::B1))
+				wake |= publishSwitch(4, ext_fsw_b1, Indicators::Led::B1);
+			else if(contacts.take(Panel::B2))
+				wake |= publishSwitch(5, ext_fsw_b2, Indicators::Led::B2);
 		}
-		if(gpioa.pin3())
+		scheduler_t::exit_critical();
+		if(wake) gui_task->update();
+		if(number) gui_task->requestPreset(number);
+		const bool connected = Panel::pedalConnected();
+		if(ind_flag != connected)
 		{
-			if(ind_flag != gpioa.pin3())
-			{
-				ind_flag = 1;
-				gui_task->ind_exp_on(ind_flag);
-				delay(50);
-			}
+			ind_flag = connected;
+			gui_task->ind_exp_on(ind_flag);
 		}
-		else
-		{
-			if(ind_flag != gpioa.pin3())
-			{
-				ind_flag = 0;
-				gui_task->ind_exp_on(ind_flag);
-				delay(50);
-			}
-		}
+		delay(1);
 	}
 }
-//------------------------------------------------------------------------------
-//uint8_t midi_id = 0;
+
 IRQ_HANDLER(uart5)
 {
 //	uart5.tx_data = uart5.rx_data;

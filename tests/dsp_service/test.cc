@@ -362,12 +362,12 @@ int main()
 	auto &eq = *presetRuntime(EQ_MODULE);
 	auto *p = pre.descriptor->parameter;
 	assert(p[P::Clean + P::Low].value == -64 && p[P::Crunch + P::Low].value == 23);
-	assert(p[P::Lead + P::Low].value == -31 && preampStage.mode == 2 && !gpioc.clean);
+	assert(p[P::Lead + P::Low].value == -31 && preampStage.mode == 2 && TestBoard::preamp == 2);
 	assert(eqStage.post && eq.descriptor->parameter[EqStage::Q+4].value == -100);
 	assert(EqStage::hz(4, eq.descriptor->parameter[EqStage::Frequency+4].value) == 11000);
 	auto mode = parameterAddress(pre, P::Mode);
 	auto result = setParameter(mode, 3, ParamSource::Footswitch);
-	assert(result.status == ParamStatus::Accepted && gpioc.lead && !parameterApplied(result));
+	assert(result.status == ParamStatus::Accepted && TestBoard::preamp == 3 && !parameterApplied(result));
 	assert(setParameter(mode, 3).status == ParamStatus::Unchanged);
 	assert(setParameter(mode, 256).status == ParamStatus::OutOfRange);
 	assert(pre.requestedRevision == result.revision && service.routePending());
@@ -616,4 +616,21 @@ int main()
 	assert(!systemState.save());
 	disk.interrupt=false;
 	assert(systemState.save());
+
+	// Loading and changing modes must address the same logical ports.
+	const auto beforeCycle = disk.files.at("/system.ult");
+	assert(beforeCycle[6] == TestBoard::connected);
+	for(unsigned i = 0; i < 6; ++i)
+	{
+		assert(TestBoard::switchMode == (systemState.switchMode() == 2 ?
+			SwitchPort::Mode::Midi : SwitchPort::Mode::Switches));
+		if(i < 5) systemState.nextSwitchMode();
+	}
+	for(unsigned i = 0; i < 3; ++i)
+	{
+		assert(TestBoard::expressionMode == (systemState.controllerPort() ?
+			ExpressionPort::Mode::Switches : ExpressionPort::Mode::Pedal));
+		if(i < 2) systemState.toggleExpressionPort();
+	}
+	assert(systemState.save() && disk.files.at("/system.ult") == beforeCycle);
 }

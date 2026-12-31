@@ -1,9 +1,10 @@
+#include "ports/indicators.h"
 #include "controls.h"
 #include "usb/session.h"
 #include "gui/startupmenu.h"
 #include "gui.h"
 #include "gui/mainmenu.h"
-#include "adc.h"
+#include "ports/external_ports.h"
 #include "gui/screens.h"
 #include "init.h"
 #include "u2_system.h"
@@ -22,16 +23,8 @@ const float tap_tim_v[6] =
 
 void gui_task_t::blinkIndicators(bool enabled)
 {
-	if(right_ind_fl)
-	{
-		if(enabled) gpioa.pin0_reset();
-		else gpioa.pin0_set();
-	}
-	if(left_ind_fl)
-	{
-		if(enabled) gpioa.pin1_reset();
-		else gpioa.pin1_set();
-	}
+	if(right_ind_fl) Indicators::set(Indicators::Led::A2, enabled);
+	if(left_ind_fl) Indicators::set(Indicators::Led::A1, enabled);
 }
 
 void gui_task_t::code()
@@ -160,7 +153,7 @@ void gui_task_t::code()
 		else
 		{
 			if(pedal >= 0 || position >= 0)
-				applyExpression(systemState.pedalAvailable(), position >= 0 ? position : adc_get_val());
+				applyExpression(systemState.pedalAvailable(), position >= 0 ? position : ExpressionPort::position());
 			bool openTuner = false;
 			if(event.foot)
 			{

@@ -1,3 +1,4 @@
+#include "ports/analog_path.h"
 #include "processing/effects.h"
 #include "processing/volumestage.h"
 #include "preset_io.h"
@@ -17,17 +18,6 @@ void syncEffects()
 	tap_ext_fl = presetRuntime(DL_MODULE)->descriptor->parameter[DelayStage::Source].value;
 }
 
-void selectPreamp(unsigned mode)
-{
-	if(mode < 2) gpioc.pin2_set();
-	else
-	{
-		gpioc.pin2_reset();
-		if(mode == 2) gpioc.pin3_reset();
-		else gpioc.pin3_set();
-	}
-}
-
 }
 
 void activatePreset(const TPreset &preset)
@@ -37,7 +27,7 @@ void activatePreset(const TPreset &preset)
 	currentPreset = preset;
 	attachPreset(currentPreset);
 	syncEffects();
-	selectPreamp(presetRuntime(PR_MODULE)->descriptor->parameter[PreampStage::Mode].value);
+	AnalogPath::selectPreamp(presetRuntime(PR_MODULE)->descriptor->parameter[PreampStage::Mode].value);
 	dsp_service_task->preparePreset();
 }
 
@@ -142,7 +132,7 @@ ParamResult setParameter(ParamAddress a, int value, ParamSource source)
 	r.expressionMask &= ~bit;
 	p.value = value;
 	if(a.type == DL_MODULE && a.field == DelayStage::Source) syncEffects();
-	if(route) selectPreamp(value);
+	if(route) AnalogPath::selectPreamp(value);
 	dsp_service_task->request(r, 1u << a.field);
 	if(mute) m_vol_fl = 0;
 	reply.revision = r.requestedRevision;

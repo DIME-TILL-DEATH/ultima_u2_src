@@ -1,3 +1,6 @@
+#include "ports/indicators.h"
+#include "hardware/ultima_u2/exti.h"
+#include "hardware/ultima_u2/panel.h"
 #include "controls.h"
 #include "footswitch.h"
 #include <u2_system.h>
@@ -9,7 +12,6 @@
 #include "allFonts.h"
 #include "SN1106.h"
 #include "arm_math.h"
-#include "adc.h"
 
 #include "distor.h"
 
@@ -45,39 +47,6 @@ uint8_t ext_fsw_b1 = 0;
 uint8_t ext_fsw_b2 = 0;
 uint8_t start_fl = 0;
 
-void init_ext_fs(void)
-{
-	if(systemState.switchMode() < 2 || systemState.switchMode() > 2)
-	{
-		syscfg.exti12_pb();
-
-		gpiob.clock_enable();
-		gpiob.pin12_mode_input();
-		gpiob.pin12_pull_no();
-		exti.pin12_falling_trigger_enable();
-		exti.pin12_rising_trigger_enable();
-		exti.pin10_falling_trigger_enable();
-		exti.pin10_rising_trigger_enable();
-	}
-	else
-	{
-		exti.pin12_falling_trigger_disable();
-		exti.pin12_rising_trigger_disable();
-		exti.pin10_falling_trigger_disable();
-		exti.pin10_rising_trigger_disable();
-
-		gpiob.pin12_mode_alternate_function();
-		gpiob.pin12_output_type_pull_push();
-		gpiob.pin12_pull_no();
-		gpiob.pin12_output_speed_very_high();
-		gpiob.pin12_af_uart5_rx();
-		gpiob.pin13_mode_alternate_function();
-		gpiob.pin13_output_type_pull_push();
-		gpiob.pin13_pull_no();
-		gpiob.pin13_output_speed_very_high();
-		gpiob.pin13_af_uart5_tx();
-	}
-}
 const uint8_t exp_init[4] =
 { 100, 0, 5, 10 };
 void init(void)
@@ -115,30 +84,6 @@ void init(void)
 	gpioe.pin6_af_sai1_sd_a();
 //----------------------------------------------------LEDS-----------------------------------------
 	gpioa.clock_enable();
-	gpioa.pin0_set();
-	gpioa.pin0_mode_output();
-	gpioa.pin0_output_type_open_drain();
-	gpioa.pin0_pull_no();
-	gpioa.pin0_output_speed_very_high();
-
-	gpioa.pin1_set();
-	gpioa.pin1_mode_output();
-	gpioa.pin1_output_type_open_drain();
-	gpioa.pin1_pull_no();
-	gpioa.pin1_output_speed_very_high();
-
-	gpioe.pin0_set();
-	gpioe.pin0_mode_output();
-	gpioe.pin0_output_type_open_drain();
-	gpioe.pin0_pull_no();
-	gpioe.pin0_output_speed_very_high();
-
-	gpioe.pin1_set();
-	gpioe.pin1_mode_output();
-	gpioe.pin1_output_type_open_drain();
-	gpioe.pin1_pull_no();
-	gpioe.pin1_output_speed_very_high();
-
 	gpiob.clock_enable();
 //-------------------------------------------------conf pins codec SPI6--------------------------
 	gpiob.pin3_mode_alternate_function();
@@ -167,36 +112,19 @@ void init(void)
 	gpiod.pin7_output_speed_high();
 
 	gpioc.clock_enable();
-	gpioc.pin14_set();                 // Bypass L Mute
+	gpioc.pin14_set();                 // BYPASS_R_MUTE
 	gpioc.pin14_mode_output();
 	gpioc.pin14_output_type_open_drain();
 	gpioc.pin14_pull_up();
 	gpioc.pin14_output_speed_high();
 
 	gpioc.pin15_mode_output();
-	gpioc.pin15_set();                // Bypass R Mute
+	gpioc.pin15_set();                // BYPASS_L_MUTE
 	gpioc.pin15_output_type_open_drain();
 	gpioc.pin15_pull_up();
 	gpioc.pin15_output_speed_high();
 
-	gpioc.pin13_mode_output();
-	gpioc.pin13_set();                // eff swith
-	gpioc.pin13_output_type_open_drain();
-	gpioc.pin13_pull_no();
-	gpioc.pin13_output_speed_high();
-
-	gpioc.pin2_reset();                 // OwerDrive mute
-	gpioc.pin2_mode_output();
-	gpioc.pin2_output_type_pull_push();
-	gpioc.pin2_pull_no();
-	gpioc.pin2_output_speed_high();
-
-	gpioc.pin3_reset();                 // OwerDrive type
-	gpioc.pin3_mode_output();
-	gpioc.pin3_output_type_pull_push();
-	gpioc.pin3_pull_no();
-	gpioc.pin3_output_speed_high();
-
+	Board::initPreamp();
 	//------------------------------------------------------------display pins init----------------------------------
 	gpioc.pin10_mode_alternate_function();
 	gpioc.pin10_output_type_pull_push();
@@ -228,10 +156,7 @@ void init(void)
 	gpiod.pin6_output_speed_high();
 	gpiod.pin6_reset();                         // display DC
 
-	gpiod.pin13_mode_output();
-	gpiod.pin13_output_type_open_drain();
-	gpiod.pin13_pull_no();
-	gpiod.pin13_output_speed_high();            // TAP LED
+	Board::initIndicators();
 //-------------------------------------------------------------------SAI1 init----------------------------------
 
 	rcc.pll_sai_on();
@@ -345,14 +270,6 @@ void init(void)
 	tim6.update_interrupt_flag_clear();
 	tim6.enable();
 
-	tim2.clock_enable();
-	tim2.one_pulse_mode_enable();
-	tim2.auto_reload_preload_enable();
-	tim2.update_interrupt_enable();
-	tim2.auto_reload = 0xffff;
-	tim2.counter = 0xfffffff0;
-	tim2.prescaler = 0x200;
-
 	tim9.clock_enable();
 	tim9.one_pulse_mode_enable();
 	tim9.update_interrupt_enable();
@@ -364,34 +281,8 @@ void init(void)
 	tim9.enable();
 //------------------------------------------------------------contpol init-----------------------------------------
 	syscfg.clock_enable();
-	syscfg.exti8_pd();
-	syscfg.exti11_pd();
-	syscfg.exti10_pb();
-	syscfg.exti7_pa();
-
-	gpiod.clock_enable();
-	gpiod.pin11_mode_input();
-	gpiod.pin11_pull_up();
-	exti.pin11_falling_trigger_enable();
-
-	gpiod.clock_enable();
-	gpiod.pin8_mode_input();
-	gpiod.pin8_pull_up();
-	exti.pin8_falling_trigger_enable();
-
-	gpioa.clock_enable();
-	gpioa.pin7_mode_input();
-	gpioa.pin7_pull_up();
-	exti.pin7_falling_trigger_enable();
-
-	gpioa.pin3_mode_input();
-	gpioa.pin3_pull_no();
-
-	gpiob.clock_enable();
-	gpiob.pin10_mode_input();
-	gpiob.pin10_pull_no();
-	exti.pin10_falling_trigger_enable();
-
+	Board::initCableDetection();
+	Board::initPanel();
 	gpioc.clock_enable();
 	gpioc.pin6_mode_alternate_function();
 	gpioc.pin6_pull_up();
@@ -437,14 +328,6 @@ void init(void)
 	tim13.auto_reload = 0xffff;
 	tim13.prescaler = 0x7f;
 	tim13.enable();
-
-	tim14.clock_enable();
-	tim14.one_pulse_mode_enable();
-	tim14.auto_reload_preload_enable();
-	tim14.update_interrupt_enable();
-	tim14.auto_reload = 0xffff;
-	tim14.prescaler = 0x7f;
-	tim14.enable();
 
 	tim2.clock_enable();
 	tim2.one_pulse_mode_enable();
@@ -500,12 +383,9 @@ void start_irq(void)
 	nvic.tim3_priority(configMAX_SYSCALL_INTERRUPT_PRIORITY + 2);
 	nvic.tim3_enable();
 	exti.pin11_interrupt_unmasked();
-	exti.pin12_interrupt_unmasked();
-	exti.pin10_interrupt_unmasked();
-	exti.pin8_interrupt_unmasked();
 	exti.pin7_interrupt_unmasked();
-	exti.pin0_interrupt_unmasked();
-	exti.pin1_interrupt_unmasked();
+	nvic.exti9_5_priority(configMAX_SYSCALL_INTERRUPT_PRIORITY);
+	nvic.exti9_5_enable();
 	nvic.exti15_10_priority(configMAX_SYSCALL_INTERRUPT_PRIORITY);
 	nvic.exti15_10_enable();
 	nvic.uart5_priority(configMAX_SYSCALL_INTERRUPT_PRIORITY + 2);
@@ -534,7 +414,7 @@ IRQ_HANDLER(exti9_5)
 {
 	if(exti.pin7_pending())
 	{
-		exti.pin7_pending_clear();
+		Board::acknowledge<7>();
 		tim11.disable();
 		if(exti.pin7_falling_trigger())
 		{
@@ -573,7 +453,7 @@ IRQ_HANDLER(exti9_5)
 								int_fsw_a1 = 0;
 								controls.pending.position = 0;
 								controls.pending.selector = 1;
-								gpioc.pin13_set();
+								Indicators::set(Indicators::Led::Effect, false);
 								controls.pending.foot = 1;
 								gui_task->update();
 							}
@@ -582,7 +462,7 @@ IRQ_HANDLER(exti9_5)
 								int_fsw_a1 = 1;
 								controls.pending.position = 1;
 								controls.pending.selector = 1;
-								gpioc.pin13_reset();
+								Indicators::set(Indicators::Led::Effect, true);
 								controls.pending.foot = 1;
 								gui_task->update();
 							}
@@ -597,41 +477,12 @@ IRQ_HANDLER(exti9_5)
 		tim11.counter = 0;
 		tim11.enable();
 	}
-	if(exti.pin8_pending())
-	{
-		exti.pin8_pending_clear();
-		tim14.disable();
-		if(exti.pin8_falling_trigger())
-		{
-			if(tim14.update_interrupt_flag())
-			{
-				if(controls.pending.edit)
-					controls.pending.edit = 0;
-				else
-					controls.pending.edit = 1;
-				exti.pin8_falling_trigger_disable();
-				exti.pin8_rising_trigger_enable();
-				gui_task->update();
-			}
-		}
-		else
-		{
-			if(tim14.update_interrupt_flag())
-			{
-				exti.pin8_rising_trigger_disable();
-				exti.pin8_falling_trigger_enable();
-			}
-		}
-		tim14.update_interrupt_flag_clear();
-		tim14.counter = 0;
-		tim14.enable();
-	}
 }
 IRQ_HANDLER(exti15_10)
 {
 	if(exti.pin11_pending())
 	{
-		exti.pin11_pending_clear();
+		Board::acknowledge<11>();
 		tim13.disable();
 		if(exti.pin11_falling_trigger())
 		{
@@ -671,7 +522,7 @@ IRQ_HANDLER(exti15_10)
 	}
 	if(exti.pin10_pending())
 	{
-		exti.pin10_pending_clear();
+		Board::acknowledge<10>();
 		tim10.disable();
 		if(exti.pin10_falling_trigger())
 		{
@@ -737,14 +588,14 @@ IRQ_HANDLER(exti15_10)
 								if(ext_fsw_a2 == 1)
 								{
 									ext_fsw_a2 = 0;
-									gpioa.pin0_set();
+									Indicators::set(Indicators::Led::A2, false);
 									controls.pending.position = 0;
 									controls.pending.foot = 1;
 								}
 								else
 								{
 									ext_fsw_a2 = 1;
-									gpioa.pin0_reset();
+									Indicators::set(Indicators::Led::A2, true);
 									controls.pending.position = 1;
 									controls.pending.foot = 1;
 								}
@@ -763,7 +614,7 @@ IRQ_HANDLER(exti15_10)
 	}
 	if(exti.pin12_pending())
 	{
-		exti.pin12_pending_clear();
+		Board::acknowledge<12>();
 		tim10.disable();
 		if(exti.pin12_falling_trigger())
 		{
@@ -819,14 +670,14 @@ IRQ_HANDLER(exti15_10)
 								if(ext_fsw_a1)
 								{
 									ext_fsw_a1 = 0;
-									gpioa.pin1_set();
+									Indicators::set(Indicators::Led::A1, false);
 									controls.pending.position = 0;
 									controls.pending.foot = 1;
 								}
 								else
 								{
 									ext_fsw_a1 = 1;
-									gpioa.pin1_reset();
+									Indicators::set(Indicators::Led::A1, true);
 									controls.pending.position = 1;
 									controls.pending.foot = 1;
 								}

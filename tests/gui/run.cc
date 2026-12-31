@@ -1,3 +1,4 @@
+#include "controls.cc"
 #define FIRMWARE_VER "2.00.00"
 #include "gui.cc"
 #include "gui/startupmenu.cc"
@@ -163,7 +164,7 @@ void step()
 	case 'd':
 		gui_task->ind_exp_on(0);
 		break;
-	case 'z': adc.converter_1.regular_data = 3500; break;
+	case 'z': TestBoard::sample = 3500; break;
 	case 'v':
 		gui_task->ind_exp_on(1);
 		break;

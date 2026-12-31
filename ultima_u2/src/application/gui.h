@@ -1,3 +1,4 @@
+#include "ports/indicators.h"
 #ifndef __GUI_H__
 #define __GUI_H__
 
@@ -62,12 +63,12 @@ public:
 	inline void right_ind_cl(void)
 	{
 		right_ind_fl = 0;
-		gpioa.pin0_set();
+		Indicators::set(Indicators::Led::A2, false);
 	}
 	inline void left_ind_cl(void)
 	{
 		left_ind_fl = 0;
-		gpioa.pin1_set();
+		Indicators::set(Indicators::Led::A1, false);
 	}
 
 	inline void gu_del(uint16_t tim)

@@ -1,9 +1,10 @@
+#include "ports/indicators.h"
 #include "preset_v1.h"
 #include "preset_bytes.h"
 #include "tasks/dsp_service_task.h"
 #include "processing/effects.h"
 #include "processing/powerampstage.h"
-#include "adc.h"
+#include "ports/external_ports.h"
 #include "preset.h"
 
 //---------------
@@ -328,7 +329,7 @@ static void activate(Workspace &w)
 	while(m_vol_fl != 2);
 	proc_run = 0;
 	ind_clean = 1;
-	gpiod.pin13_set();
+	Indicators::set(Indicators::Led::Tap, false);
 	w.selectedSize = w.ir.size;
 	if(w.ir.size) memcpy(w.selected, w.ir.pcm, w.ir.size);
 	prepareIR({w.selected, w.selectedSize});
@@ -337,18 +338,18 @@ static void activate(Workspace &w)
 	activatePreset(w.candidate);
 	for(uint8_t i = 0;i < (AbstractStage::audioBlockSize * 2);i++)
 		adc_data[i].left = adc_data[i].right = dac_data[i].left = dac_data[i].right = 0;
-	gpioc.pin13_set();
-	gpioa.pin0_set();
-	gpioa.pin1_set();
-	gpioe.pin0_set();
-	gpioe.pin1_set();
+	Indicators::set(Indicators::Led::Effect, false);
+	Indicators::set(Indicators::Led::A2, false);
+	Indicators::set(Indicators::Led::A1, false);
+	Indicators::set(Indicators::Led::B2, false);
+	Indicators::set(Indicators::Led::B1, false);
 	ext_fsw_a1 = ext_fsw_a2 = ext_fsw_b1 = ext_fsw_b2 = int_fsw_a1 = 0;
 	m_vol_fl = 0;
 	proc_run = 1;
 	ind_clean = 0;
 	// Apply the five initial switch positions without triggering a tuner event.
 	for(uint8_t i = 1; i < 6; ++i) controll_run(i, 0);
-	applyExpression(systemState.pedalAvailable(), adc_get_val());
+	applyExpression(systemState.pedalAvailable(), ExpressionPort::position());
 }
 
 void load()

@@ -61,18 +61,9 @@ constexpr unsigned pre_size = 31488, rev_size = 65536;
 inline float ear_mem[pre_size], memrev[rev_size], rev_fb_val, rev_nopr;
 inline void rev_init(unsigned, unsigned) {}
 inline struct {
-	bool clean = true, lead = false;
-	void pin13_set() {}
-	void pin2_set() { clean = true; }
-	void pin2_reset() { clean = false; }
-	void pin3_set() { lead = true; }
-	void pin3_reset() { lead = false; }
-} gpioc;
-inline struct {
 	int state = 0;
 	operator int() const { return state; }
 	void operator=(int value) { state = value == 1 ? 2 : value; }
 } m_vol_fl;
 
 inline int proc_run = 1;
-inline uint16_t adc_get_val() { return 0; }

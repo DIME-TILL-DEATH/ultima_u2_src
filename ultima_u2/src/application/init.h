@@ -101,13 +101,10 @@ extern uint8_t start_fl;
 extern volatile uint8_t ind_flag;
 extern float pr_ga;
 
-void init_ext_fs(void);
 void start_irq(void);
 void rev_init(unsigned type, unsigned size);
 
 void para_com(uint8_t num, int8_t val);
-void adc_init(void);
-void adc_contr_init(void);
 void tap_temp_global(void);
 
 inline int16_t encoderStep(int16_t value, int16_t bound, int direction, int fastest, int step = 1)

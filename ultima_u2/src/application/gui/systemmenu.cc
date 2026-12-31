@@ -1,6 +1,6 @@
 #include "screens.h"
 #include "footswitch.h"
-#include "adc.h"
+#include "ports/external_ports.h"
 #include "paramlistmenu.h"
 #include "modulemenufactory.h"
 #include "preset_io.h"
@@ -38,7 +38,7 @@ public:
 	void encoderPressed() override
 	{
 		if(!standalone && !systemState.pedalAvailable()) return;
-		uint16_t sample = adc.converter_1.regular_data;
+		uint16_t sample = ExpressionPort::calibrationSample();
 		if(standalone)
 		{
 			display_task->line_12x13_clean(27, 4, 100);

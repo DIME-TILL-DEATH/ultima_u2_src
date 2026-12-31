@@ -27,21 +27,11 @@ int enc_speed_inc(int n, int l)
 	assert(n < l);
 	return n + 1;
 }
-void adc_init() {}
-void adc_contr_init() {}
-void init_ext_fs() {}
 void start_irq() {}
 void del_param(int) {}
 void rever_par(int) {}
 void revmem_clean() {}
 void early_par(float) {}
-struct
-{
-	struct
-	{
-		int regular_data = 50;
-	} converter_1;
-} adc;
 TPreset currentPreset;
 TModuleRuntime moduleRuntime[PRESET_RUNTIME_COUNT];
 
