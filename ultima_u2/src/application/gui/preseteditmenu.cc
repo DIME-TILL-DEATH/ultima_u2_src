@@ -1,5 +1,10 @@
+#include "footswitch.h"
+#include "processing/output_stages.h"
+#include "processing/powerampstage.h"
+#include "processing/effects.h"
+#include "preset_io.h"
 #include "screens.h"
-#include "panellistmenu.h"
+#include "paramlistmenu.h"
 #include "modulemenufactory.h"
 #include "presetnamemenu.h"
 #include "init.h"
@@ -7,31 +12,22 @@
 
 namespace
 {
-class PresetEditMenu final : public PanelListMenu
+class PresetEditMenu final : public ParamListMenu
 {
 public:
-	PresetEditMenu() : PanelListMenu(16) {}
+	static constexpr TModuleType types[] = {NG_MODULE, CM_MODULE, PH_MODULE, FL_MODULE, PR_MODULE, PA_MODULE, IR_MODULE, EQ_MODULE, FT_MODULE, FX_MODULE, PRESET_LEVEL_MODULE};
+	PresetEditMenu() : ParamListMenu(16) {}
 
 	void encoderPressed() override
 	{
 		switch(selected())
 		{
-			case 0:
-			case 1:
-			case 2:
-			case 3:
-			case 5:
-				showChild(ModuleMenuFactory::createModuleMenu(this, &moduleRuntime[selected()]));
+			case 0: case 1: case 2: case 3: case 4: case 5:
+			case 6: case 7: case 8: case 9: case 10:
+				showChild(ModuleMenuFactory::createModuleMenu(this, presetRuntime(types[selected()])));
 				break;
-			case 4: showChild(Screens::preamp()); break;
-			case 6: showChild(Screens::cab()); break;
-			case 7: showChild(Screens::equalizer()); break;
-			case 8: showChild(Screens::filters()); break;
-			case 9: showChild(Screens::effects()); break;
-			case 10: showChild(Screens::presetLevel()); break;
 			case 11:
-				prog_data[ifs_type] = (prog_data[ifs_type] + 1) & 1;
-				tap_fs_fl = prog_data[ifs_type];
+				setInternalSwitch((currentPreset.internalSwitch + 1) & 1);
 				drawValue(11, 3);
 				break;
 			case 12: showChild(Screens::footswitch(1)); break;
@@ -79,14 +75,24 @@ private:
 
 	void drawValue(uint8_t index, uint8_t row) override
 	{
-		static const uint8_t enabled[] = { ga_on, compr_on, phaz_on, flan_on, preamp_on, amp_on, cab_on, eq_on };
 		static const char* const switches[] = { "A1", "A2", "B1", "B2" };
-		if(index < 8)
-			display_task->QuadPrint(6, row, (index != 6 || impulse_flag) && prog_data[enabled[index]]);
-		else if(index == 8)
-			display_task->QuadPrint(6, row, prog_data[hip_on] || prog_data[lop_on] || prog_data[pr_on]);
-		else if(index == 9) display_task->QuadPrint(6, row, prog_data[er_on]);
-		else if(index == 11) display_task->line_5x7(59, row, prog_data[ifs_type] == 1 ? "CTRL/TAP " : "CTRL/PRST", 0);
+		if(index < 10)
+		{
+			auto *runtime = presetRuntime(types[index]);
+			if(!runtime) return;
+			const auto *p = runtime->descriptor->parameter;
+			bool on = p[0].value != 0;
+			if(types[index] == IR_MODULE) on &= impulse_flag != 0;
+			if(types[index] == FX_MODULE) on = EffectsStage::isEnabled(p[0].value);
+			if(types[index] == FT_MODULE)
+			{
+				auto *amp = presetRuntime(PA_MODULE);
+				on = p[FilterStage::LP_SLOPE].value || p[FilterStage::HP_SLOPE].value ||
+					(amp && amp->descriptor->parameter[PowerAmpStage::PRESENCE_ENABLED].value);
+			}
+			display_task->QuadPrint(6, row, on);
+		}
+		else if(index == 11) display_task->line_5x7(59, row, currentPreset.internalSwitch == 1 ? "CTRL/TAP " : "CTRL/PRST", 0);
 		else if(index == 13) display_task->line_5x7(91, row, switches[external], 0);
 	}
 

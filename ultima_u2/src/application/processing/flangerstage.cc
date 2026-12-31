@@ -81,22 +81,35 @@ void FlangerStage::process(float* sampleL, float* sampleR)
 	}
 }
 
-void FlangerStage::updateParams(const TModuleDescriptor* module)
+void FlangerStage::prepareParams(const TModuleDescriptor &module, uint32_t mask)
 {
-	if(module == nullptr) return;
+	if(mask & (1u << ENABLED)) pending.position = module.parameter[ENABLED].value;
+	if(mask & (1u << MIX)) pending.mix = module.parameter[MIX].value * (1.0f / 127.0f);
+	if(mask & (1u << TYPE)) pending.type = module.parameter[TYPE].value;
+	if(mask & (1u << RATE)) pending.rate = powf(module.parameter[RATE].value, 2.0f) * (0.0001f / powf(127.0f, 2.0f));
+	if(mask & (1u << WIDTH)) pending.width = powf(module.parameter[WIDTH].value, 2.0f) * (1023.0f / powf(127.0f, 2.0f));
+	if(mask & (1u << DELAY)) pending.delay = module.parameter[DELAY].value * (1024.0f / 127.0f);
+	if(mask & (1u << FEEDBACK)) pending.feedback = module.parameter[FEEDBACK].value * (0.9f / 127.0f);
+	if(mask & (1u << HPF)) pending.hpf = module.parameter[HPF].value * (980.0f / 127.0f) + 20.0f;
+}
 
-	m_enabled = module->parameter[ENABLED].value != 0;
-	m_mix = module->parameter[MIX].value * (1.0f / 127.0f);
-	m_type = module->parameter[TYPE].value;
-	m_rate = powf(module->parameter[RATE].value, 2.0f) * (0.0001f / powf(127.0f, 2.0f));
-	m_width = powf(module->parameter[WIDTH].value, 2.0f) * (1023.0f / powf(127.0f, 2.0f));
-	m_delay = module->parameter[DELAY].value * (1024.0f / 127.0f);
-	m_feedback = module->parameter[FEEDBACK].value * (0.9f / 127.0f);
-	m_hpf = module->parameter[HPF].value * (980.0f / 127.0f) + 20.0f;
-	m_phase = 0.0f;
-	m_accum = 0.0f;
-	m_pos = 0;
-	m_dry = 1.0f;
-	for(uint16_t i = 0; i < 2048; ++i)
-		s_buffer[i] = 0.0f;
+void FlangerStage::applyParams(uint32_t mask)
+{
+	position = pending.position;
+	m_enabled = position != 0;
+	m_mix = pending.mix;
+	m_type = pending.type;
+	m_rate = pending.rate;
+	m_width = pending.width;
+	m_delay = pending.delay;
+	m_feedback = pending.feedback;
+	m_hpf = pending.hpf;
+	// A knob edit must not erase the delay line or restart the LFO.
+	if(mask == fullRefresh)
+	{
+		m_phase = m_accum = 0.0f;
+		m_pos = 0;
+		m_dry = 1.0f;
+		memset(s_buffer, 0, sizeof(s_buffer));
+	}
 }

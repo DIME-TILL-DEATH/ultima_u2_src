@@ -1,90 +1,45 @@
 #include "realparam.h"
-
+#include "format.h"
 #include "tasks/display_task.h"
+#include <math.h>
+#include <string.h>
 
+RealParam::RealParam(TParamDescriptor *p) : BaseParam(GUI_PARAMETER_REAL, p) {}
 
-RealParam::RealParam(TParamDescriptor* paramDescriptor)
-	:BaseParam(BaseParam::GUI_PARAMETER_REAL, paramDescriptor)
+void RealParam::setDisplayPrecision(uint8_t digits)
 {
-	m_minDisplayValue = m_minValue;
-	m_maxDisplayValue = m_maxValue;
-
-	m_k2 = (m_minDisplayValue-m_maxDisplayValue)/(m_minValue-m_maxValue);
-	m_k1 = m_minDisplayValue-(m_minValue*m_k2);
-	calcDisplayValue();
+	precision = digits > 3 ? 3 : digits;
 }
 
-void RealParam::setDisplayPrecision(uint8_t precision)
+void RealParam::setDisplayBounds(float low, float high)
 {
-	m_precision = precision;
+	scale = m_maxValue == m_minValue ? 0.f : (high - low) / (m_maxValue - m_minValue);
+	origin = low - m_minValue * scale;
 }
 
-void RealParam::setDisplayBounds(float minDisplayValue, float maxDisplayValue)
+void RealParam::setUnits(const char *text, uint8_t size)
 {
-	m_minDisplayValue = minDisplayValue;
-	m_maxDisplayValue = maxDisplayValue;
-
-	m_k2 = (m_minDisplayValue-m_maxDisplayValue)/(m_minValue-m_maxValue);
-	m_k1 = m_minDisplayValue-(m_minValue*m_k2);
+	unsigned i = 0;
+	while(text && i < size && i + 1 < sizeof(units) && text[i])
+	{
+		units[i] = text[i];
+		++i;
+	}
+	units[i] = 0;
 }
 
-void RealParam::setUnits(const char* units, uint8_t strSize)
+void RealParam::printParam(uint8_t row)
 {
-	memcpy(m_unitsName, units, strSize);
-}
-
-
-void RealParam::printParam(uint8_t yDisplayPosition)
-{
-	char string[16];
-	memset(string, 0, 16);
-
-	calcDisplayValue();
-
-//	if(m_precision > 0) ksprintf(string, "%1f %s", m_displayValue, m_unitsName); //strcpy format string
-//	else
-//	{
-//		int32_t integer = round(m_displayValue);
-//		ksprintf(string, "%d %s", integer, m_unitsName);
-//	}
-//
-//
-//	switch(m_indicatorType)
-//	{
-//		case TIndicatorType::IndBarTransparent:
-//		{
-//			DisplayTask->ParamIndTransparent(m_xDisplayPosition, yDisplayPosition, ((m_displayValue+abs(m_minDisplayValue))*(127.0f/abs(m_maxDisplayValue-m_minDisplayValue))));
-//			DisplayTask->ClearString(m_xDisplayPosition + 40, yDisplayPosition, Font::fntSystem, 8);
-//			DisplayTask->StringOut(m_xDisplayPosition + 40, yDisplayPosition, Font::fntSystem , Font::fnsNormal, (uint8_t*)string);
-//			break;
-//		}
-//
-//		case TIndicatorType::IndNone:
-//		{
-//			DisplayTask->ClearString(m_xDisplayPosition, yDisplayPosition, Font::fntSystem, 8);
-//			DisplayTask->StringOut(m_xDisplayPosition, yDisplayPosition, Font::fntSystem , Font::fnsNormal, (uint8_t*)string);
-//			break;
-//		}
-//
-//		default: break;
-//	}
-
-}
-
-void RealParam::calcDisplayValue()
-{
-	if(!m_descriptor) return;
-
-	int32_t fullValue = 0;
-
-//	if(m_byteSize>1)
-//	{
-//		memcpy(&fullValue, m_descriptor->ptr, m_byteSize);
-//	}
-//	else
-//	{
-//		fullValue = (int8_t)(*(uint8_t*)(m_descriptor->ptr));
-//	}
-
-	m_displayValue = m_k1 + m_descriptor->value*m_k2;
+	if(!m_descriptor || disabled()) return BaseParam::printParam(row);
+	const float number = origin + m_descriptor->value * scale;
+	emb_string text;
+	if(!precision) emb_printf::sprintf(text, "%1", int32_t(roundf(number)));
+	else
+	{
+		const char *formats[] = {"", "%1.1", "%1.2", "%1.3"};
+		emb_printf::sprintf(text, formats[precision], number);
+	}
+	display_task->line_5x7_clean(m_xDisplayPosition, row, "       ");
+	display_task->line_5x7(m_xDisplayPosition, row, text.c_str(), 0);
+	if(units[0]) display_task->line_5x7(127 - 6 * strlen(units), row, units, 0);
 }

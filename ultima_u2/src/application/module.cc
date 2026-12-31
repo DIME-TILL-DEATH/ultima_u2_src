@@ -1,33 +1,9 @@
+#include "processing/tone_stages.h"
 #include "module.h"
 
-static void setParam(TModuleDescriptor &module, uint8_t index, const char *name, uint16_t min, uint16_t max)
+static constexpr void addParam(TModuleSchema &schema, const char *name, int16_t low = 0, int16_t high = 127)
 {
-	module.parameter[index].value = 0;
-	module.parameter[index].min = min;
-	module.parameter[index].max = max;
-	module.parameter[index].name = name;
-}
-
-static void addParam(TModuleDescriptor &module, const char *name, uint16_t min = 0, uint16_t max = 127)
-{
-	// module.parameter array was expanded to 32 entries in preset.h
-	if(module.parameterCount >= 32)
-	{
-		return;
-	}
-	setParam(module, module.parameterCount++, name, min, max);
-}
-
-static void initModuleParameters(TModuleDescriptor &module)
-{
-	module.parameterCount = 0;
-	for(uint8_t i = 0;i < MAX_MODULE_PARAMS; ++i)
-	{
-		module.parameter[i].value = 0;
-		module.parameter[i].min = 0;
-		module.parameter[i].max = 127;
-		module.parameter[i].name = 0;
-	}
+	schema.fields[schema.count++] = {name, low, high};
 }
 
 TModuleDescriptor makeEmptyModule(TModuleType type, TModuleChannel channel, uint8_t moduleId, uint8_t instanceId)
@@ -45,231 +21,287 @@ TModuleDescriptor makeEmptyModule(TModuleType type, TModuleChannel channel, uint
 TModuleDescriptor makeNoiseGateModule(uint8_t moduleId, uint8_t instanceId, TModuleChannel channel)
 {
 	TModuleDescriptor module = makeEmptyModule(NG_MODULE, channel, moduleId, instanceId);
-	initModuleParameters(module);
-	addParam(module, "Gate", 0, 1);
-	addParam(module, "Threshold", 0, 127);
-	addParam(module, "Attack", 0, 127);
-	addParam(module, "Decay", 0, 127);
+	static constexpr auto schema = [] {
+		TModuleSchema fields{};
+		addParam(fields, "Gate", 0, 1);
+		addParam(fields, "Threshold", 0, 127);
+		addParam(fields, "Attack", 0, 127);
+		addParam(fields, "Decay", 0, 127);
+		return fields;
+	}();
+	module.schema = &schema;
+	module.parameterCount = schema.count;
 	return module;
 }
 
 TModuleDescriptor makeCompressorModule(uint8_t moduleId, uint8_t instanceId, TModuleChannel channel)
 {
 	TModuleDescriptor module = makeEmptyModule(CM_MODULE, channel, moduleId, instanceId);
-	initModuleParameters(module);
-	addParam(module, "Compress.", 0, 1);
-	addParam(module, "Threshold", 0, 127);
-	addParam(module, "Ratio", 0, 127);
-	addParam(module, "Volume", 0, 127);
-	addParam(module, "Attack", 0, 127);
-	addParam(module, "Decay", 0, 127);
+	static constexpr auto schema = [] {
+		TModuleSchema fields{};
+		addParam(fields, "Compress.", 0, 1);
+		addParam(fields, "Threshold", 0, 127);
+		addParam(fields, "Ratio", 0, 127);
+		addParam(fields, "Volume", 0, 127);
+		addParam(fields, "Attack", 0, 127);
+		addParam(fields, "Decay", 0, 127);
+		return fields;
+	}();
+	module.schema = &schema;
+	module.parameterCount = schema.count;
 	return module;
 }
 
 TModuleDescriptor makePreampModule(uint8_t moduleId, uint8_t instanceId, TModuleChannel channel)
 {
 	TModuleDescriptor module = makeEmptyModule(PR_MODULE, channel, moduleId, instanceId);
-	initModuleParameters(module);
-	addParam(module, "gain", 0, 127);
-	addParam(module, "volume", 0, 127);
-
-	addParam(module, "low_clean", 0, 127);
-	addParam(module, "mid_clean", 0, 127);
-	addParam(module, "high_clean", 0, 127);
-	addParam(module, "low_crunch", 0, 127);
-	addParam(module, "mid_crunch", 0, 127);
-	addParam(module, "high_crunch", 0, 127);
-	addParam(module, "low_lead", 0, 127);
-	addParam(module, "mid_lead", 0, 127);
-	addParam(module, "high_lead", 0, 127);
+	static constexpr auto schema = [] {
+		TModuleSchema fields{};
+		static_assert(PreampStage::Count <= MAX_MODULE_PARAMS);
+		addParam(fields, "Preamp", 0, 3);
+		addParam(fields, "Position", 0, 1);
+		addParam(fields, "Volume");
+		addParam(fields, "Volume");
+		for(unsigned bank = 0; bank < 3; ++bank)
+		{
+			addParam(fields, "Model", 0, 2);
+			addParam(fields, "Gain");
+			addParam(fields, "Low", -64, 63);
+			addParam(fields, "Mid", -64, 63);
+			addParam(fields, "High", -64, 63);
+		}
+		return fields;
+	}();
+	module.schema = &schema;
+	module.parameterCount = schema.count;
 	return module;
 }
 
 TModuleDescriptor makeAmpModule(uint8_t moduleId, uint8_t instanceId, TModuleChannel channel)
 {
 	TModuleDescriptor module = makeEmptyModule(PA_MODULE, channel, moduleId, instanceId);
-	initModuleParameters(module);
-	addParam(module, "PwAmp", 0, 1);
-	addParam(module, "Master", 0, 127);
-	addParam(module, "Presenc", 0, 127);
-	addParam(module, "Level", 0, 127);
-	addParam(module, "Type", 0, 14);
+	static constexpr auto schema = [] {
+		TModuleSchema fields{};
+		addParam(fields, "PwAmp", 0, 1);
+		addParam(fields, "Master", 0, 127);
+		addParam(fields, "Presenc", 0, 127);
+		addParam(fields, "Level", 0, 127);
+		addParam(fields, "Type", 0, 14);
+		addParam(fields, "Presence", 0, 1);
+		return fields;
+	}();
+	module.schema = &schema;
+	module.parameterCount = schema.count;
+	return module;
+}
+
+TModuleDescriptor makeFilterModule(uint8_t moduleId)
+{
+	auto module = makeEmptyModule(FT_MODULE, MONO_CHANNEL, moduleId, 0);
+	static constexpr auto schema = [] {
+		TModuleSchema fields{};
+		addParam(fields, "LPF", 0, 3);
+		addParam(fields, "Frequency", 0, 195);
+		addParam(fields, "HPF", 0, 3);
+		addParam(fields, "Frequency", 0, 255);
+		return fields;
+	}();
+	module.schema = &schema;
+	module.parameterCount = schema.count;
+	return module;
+}
+
+TModuleDescriptor makeMasterLevelModule()
+{
+	auto module = makeEmptyModule(MASTER_LEVEL_MODULE, STEREO_CHANNEL, -4, 0);
+	static constexpr auto schema = [] {
+		TModuleSchema fields{};
+		addParam(fields, "Master vol", 0, 127);
+		return fields;
+	}();
+	module.schema = &schema;
+	module.parameterCount = schema.count;
+	module.parameter[0].value = 127;
+	return module;
+}
+
+TModuleDescriptor makePresetLevelModule(uint8_t moduleId)
+{
+	auto module = makeEmptyModule(PRESET_LEVEL_MODULE, STEREO_CHANNEL, moduleId, 0);
+	static constexpr auto schema = [] {
+		TModuleSchema fields{};
+		addParam(fields, "Preset Level", 0, 127);
+		return fields;
+	}();
+	module.schema = &schema;
+	module.parameterCount = schema.count;
 	return module;
 }
 
 TModuleDescriptor makeCabModule(uint8_t moduleId, uint8_t instanceId, TModuleChannel channel)
 {
 	TModuleDescriptor module = makeEmptyModule(IR_MODULE, channel, moduleId, instanceId);
-	initModuleParameters(module);
-	addParam(module, "on", 0, 1);
-	addParam(module, "ir", 0, 127);
-	addParam(module, "mix", 0, 127);
+	static constexpr auto schema = [] {
+		TModuleSchema fields{};
+		addParam(fields, "IR", 0, 1);
+		addParam(fields, "IR/Dry", 0, 126);
+		addParam(fields, "IR volume", 0, 127);
+		return fields;
+	}();
+	module.schema = &schema;
+	module.parameterCount = schema.count;
 	return module;
 }
 
 TModuleDescriptor makeEqModule(uint8_t moduleId, uint8_t instanceId, TModuleChannel channel)
 {
 	TModuleDescriptor module = makeEmptyModule(EQ_MODULE, channel, moduleId, instanceId);
-	initModuleParameters(module);
-	addParam(module, "on", 0, 1);
-	addParam(module, "gain", 0, 127);
-	addParam(module, "freq", 0, 127);
-	addParam(module, "q", 0, 127);
-	addParam(module, "lpf", 0, 127);
-	addParam(module, "hpf", 0, 127);
-	addParam(module, "presence", 0, 127);
-	addParam(module, "position", 0, 1);
+	static constexpr auto schema = [] {
+		TModuleSchema fields{};
+		static_assert(EqStage::Count <= MAX_MODULE_PARAMS);
+		addParam(fields, "Equalizer", 0, 1);
+		addParam(fields, "Position", 0, 1);
+		for(unsigned i = 0; i < 5; ++i) addParam(fields, "Gain", 0, 30);
+		for(unsigned i = 0; i < 5; ++i) addParam(fields, "Frequency", -100, 100);
+		for(unsigned i = 0; i < 5; ++i) addParam(fields, "Bandwidth(Q)", -100, 99);
+		return fields;
+	}();
+	module.schema = &schema;
+	module.parameterCount = schema.count;
 	return module;
 }
 
 TModuleDescriptor makePhaserModule(uint8_t moduleId, uint8_t instanceId, TModuleChannel channel)
 {
 	TModuleDescriptor module = makeEmptyModule(PH_MODULE, channel, moduleId, instanceId);
-	initModuleParameters(module);
-	addParam(module, "Phaser", 0, 1);
-	addParam(module, "Mix", 0, 127);
-	addParam(module, "Rate", 0, 127);
-	addParam(module, "Width", 0, 127);
-	addParam(module, "Center", 0, 127);
-	addParam(module, "FDBK", 0, 127);
-	addParam(module, "Stage", 0, 2);
-	addParam(module, "HPF", 0, 127);
+	static constexpr auto schema = [] {
+		TModuleSchema fields{};
+		addParam(fields, "Phaser", 0, 2);
+		addParam(fields, "Mix", 0, 127);
+		addParam(fields, "Rate", 0, 127);
+		addParam(fields, "Width", 0, 127);
+		addParam(fields, "Center", 0, 127);
+		addParam(fields, "FDBK", 0, 127);
+		addParam(fields, "Stage", 0, 2);
+		addParam(fields, "HPF", 0, 127);
+		return fields;
+	}();
+	module.schema = &schema;
+	module.parameterCount = schema.count;
 	return module;
 }
 
 TModuleDescriptor makeFlangerModule(uint8_t moduleId, uint8_t instanceId, TModuleChannel channel)
 {
 	TModuleDescriptor module = makeEmptyModule(FL_MODULE, channel, moduleId, instanceId);
-	initModuleParameters(module);
-	addParam(module, "Flanger", 0, 1);
-	addParam(module, "Mix", 0, 127);
-	addParam(module, "LFO", 0, 2);
-	addParam(module, "Rate", 0, 127);
-	addParam(module, "Width", 0, 127);
-	addParam(module, "Delay", 0, 127);
-	addParam(module, "FDBK", 0, 127);
-	addParam(module, "HPF", 0, 127);
+	static constexpr auto schema = [] {
+		TModuleSchema fields{};
+		addParam(fields, "Flanger", 0, 2);
+		addParam(fields, "Mix", 0, 127);
+		addParam(fields, "LFO", 0, 2);
+		addParam(fields, "Rate", 0, 127);
+		addParam(fields, "Width", 0, 127);
+		addParam(fields, "Delay", 0, 127);
+		addParam(fields, "FDBK", 0, 127);
+		addParam(fields, "HPF", 0, 127);
+		return fields;
+	}();
+	module.schema = &schema;
+	module.parameterCount = schema.count;
 	return module;
 }
 
 TModuleDescriptor makeReverbModule(uint8_t moduleId, uint8_t instanceId, TModuleChannel channel)
 {
 	TModuleDescriptor module = makeEmptyModule(RV_MODULE, channel, moduleId, instanceId);
-	initModuleParameters(module);
-	addParam(module, "on", 0, 1);
-	addParam(module, "mix", 0, 127);
-	addParam(module, "type", 0, 6);
-	addParam(module, "time", 0, 127);
-	addParam(module, "size", 0, 127);
-	addParam(module, "damping", 0, 127);
-	addParam(module, "hpf", 0, 127);
-	addParam(module, "lpf", 0, 127);
-	addParam(module, "detune", 0, 127);
-	addParam(module, "diffusion", 0, 127);
-	addParam(module, "predelay", 0, 127);
-	addParam(module, "tail", 0, 127);
+	static constexpr auto schema = [] {
+		TModuleSchema fields{};
+		addParam(fields, "Volume", 0, 127);
+		addParam(fields, "Type", 0, 6);
+		addParam(fields, "Time", 0, 127);
+		addParam(fields, "Size", 0, 127);
+		addParam(fields, "Damp", 0, 127);
+		addParam(fields, "LPF", 0, 127);
+		addParam(fields, "HPF", 0, 127);
+		addParam(fields, "Detune", 0, 127);
+		addParam(fields, "Diffus", 0, 127);
+		addParam(fields, "PreDL", 0, 127);
+		addParam(fields, "PreFDB", 0, 127);
+		addParam(fields, "NoPrDL", 0, 127);
+		addParam(fields, "Tail", 0, 1);
+		return fields;
+	}();
+	module.schema = &schema;
+	module.parameterCount = schema.count;
 	return module;
 }
 
 TModuleDescriptor makeDelayModule(uint8_t moduleId, uint8_t instanceId, TModuleChannel channel)
 {
 	TModuleDescriptor module = makeEmptyModule(DL_MODULE, channel, moduleId, instanceId);
-	initModuleParameters(module);
-	addParam(module, "on", 0, 1);
-	addParam(module, "mix", 0, 127);
-	addParam(module, "feedback", 0, 127);
-	addParam(module, "lpf", 0, 127);
-	addParam(module, "hpf", 0, 127);
-	addParam(module, "pan1", 0, 127);
-	addParam(module, "volume2", 0, 127);
-	addParam(module, "pan2", 0, 127);
-	addParam(module, "offset", 0, 127);
-	addParam(module, "modulation", 0, 127);
-	addParam(module, "rate", 0, 127);
-	addParam(module, "direction", 0, 1);
-	addParam(module, "tap", 0, 5);
-	addParam(module, "tail", 0, 127);
+	static constexpr auto schema = [] {
+		TModuleSchema fields{};
+		addParam(fields, "Volume", 0, 127);
+		addParam(fields, "Time", 10, 2730);
+		addParam(fields, "FDBK", 0, 127);
+		addParam(fields, "LPF", 0, 127);
+		addParam(fields, "HPF", 0, 127);
+		addParam(fields, "DL Pan", 0, 126);
+		addParam(fields, "DL2 Vol", 0, 127);
+		addParam(fields, "DL2 Pan", 0, 126);
+		addParam(fields, "DL>>DL2", 0, 127);
+		addParam(fields, "DL Mdl", 0, 127);
+		addParam(fields, "M Rate", 0, 127);
+		addParam(fields, "Direct", 0, 1);
+		addParam(fields, "TAP", 0, 5);
+		addParam(fields, "Tail", 0, 1);
+		addParam(fields, "Ext.F.SW TAP", 0, 4);
+		addParam(fields, "ER Vol.", 0, 127);
+		addParam(fields, "ER Size", 0, 127);
+		return fields;
+	}();
+	module.schema = &schema;
+	module.parameterCount = schema.count;
 	return module;
 }
 
-TPreampModule makePreampModuleState(void)
+TModuleDescriptor makeEffectsModule(uint8_t moduleId)
 {
-	TPreampModule state;
-	memset(&state, 0, sizeof(state));
-	state.gain_clean = 0;
-	state.gain_crunch = 0;
-	state.gain_lead = 0;
-	state.volume_clean = 0;
-	state.volume_crunch = 0;
-	state.volume_lead = 0;
-	state.low_clean = 0;
-	state.mid_clean = 0;
-	state.high_clean = 0;
-	state.low_crunch = 0;
-	state.mid_crunch = 0;
-	state.high_crunch = 0;
-	state.low_lead = 0;
-	state.mid_lead = 0;
-	state.high_lead = 0;
-	return state;
+	TModuleDescriptor module = makeEmptyModule(FX_MODULE, MONO_CHANNEL, moduleId, 0);
+	static constexpr auto schema = [] {
+		TModuleSchema fields{};
+		addParam(fields, "FX Type", 0, 3);
+		return fields;
+	}();
+	module.schema = &schema;
+	module.parameterCount = schema.count;
+	return module;
 }
 
-static uint16_t preamp_current_vals[5]; // gain, volume, low, mid, high
-
-void preampChangeType(TModuleDescriptor &module, const TPreampModule &state, uint8_t type)
+TPreampModule preampChangeType(unsigned mode)
 {
-	// Map type to values: 0/1 -> clean, 2 -> crunch(od), 3 -> lead
-	uint8_t gain = 0;
-	uint8_t volume = 0;
-	uint8_t low = 0, mid = 0, high = 0;
-
-	switch(type)
+	using P = PreampStage;
+	switch(mode)
 	{
-	case 2: // crunch/od
-		gain = state.gain_crunch;
-		volume = state.volume_crunch;
-		low = state.low_crunch;
-		mid = state.mid_crunch;
-		high = state.high_crunch;
-		break;
-	case 3: // lead
-		gain = state.gain_lead;
-		volume = state.volume_lead;
-		low = state.low_lead;
-		mid = state.mid_lead;
-		high = state.high_lead;
-		break;
-	case 0:
-	case 1:
-	default: // clean / default
-		gain = state.gain_clean;
-		volume = state.volume_clean;
-		low = state.low_clean;
-		mid = state.mid_clean;
-		high = state.high_clean;
-		break;
+		case 2: return {P::Crunch, P::DriveVolume};
+		case 3: return {P::Lead, P::DriveVolume};
+		default: return {P::Clean, P::CleanVolume};
 	}
-
-	preamp_current_vals[0] = gain;
-	preamp_current_vals[1] = volume;
-	preamp_current_vals[2] = low;
-	preamp_current_vals[3] = mid;
-	preamp_current_vals[4] = high;
-
-	// If module has parameters, point the first five (gain, volume, low, mid, high) to our current values
-//	if (module.parameterCount >= 1) module.parameter[0].ptr = &preamp_current_vals[0];
-//	if (module.parameterCount >= 2) module.parameter[1].ptr = &preamp_current_vals[1];
-//	if (module.parameterCount >= 3) module.parameter[2].ptr = &preamp_current_vals[2];
-//	if (module.parameterCount >= 4) module.parameter[3].ptr = &preamp_current_vals[3];
-//	if (module.parameterCount >= 5) module.parameter[4].ptr = &preamp_current_vals[4];
 }
 
 TModuleDescriptor makeMetronomeModule(uint8_t moduleId, uint8_t instanceId, TModuleChannel channel)
 {
 	TModuleDescriptor module = makeEmptyModule(METRONOME_MODULE, channel, moduleId, instanceId);
-	initModuleParameters(module);
-	addParam(module, "on", 0, 1);
-	addParam(module, "tempo", 20, 240);
-	addParam(module, "volume", 0, 127);
+	static constexpr auto schema = [] {
+		TModuleSchema fields{};
+		addParam(fields, "Metronome", 0, 1);
+		addParam(fields, "Tempo", 20, 240);
+		addParam(fields, "Volume", 0, 127);
+		return fields;
+	}();
+	module.schema = &schema;
+	module.parameterCount = schema.count;
+	module.parameter[1].value = 120;
+	module.parameter[2].value = 64;
 	return module;
 }

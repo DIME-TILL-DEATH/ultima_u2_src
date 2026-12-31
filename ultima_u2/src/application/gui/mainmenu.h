@@ -35,5 +35,4 @@ public:
 private:
 	void drawFooter() override;
 	bool showImpulse = false;
-	uint8_t masterVolume = 127;
 };

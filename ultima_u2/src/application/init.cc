@@ -1,3 +1,4 @@
+#include "footswitch.h"
 #include <u2_system.h>
 #include "init.h"
 
@@ -46,7 +47,7 @@ uint8_t start_fl = 0;
 
 void init_ext_fs(void)
 {
-	if(system_file.fs_inver < 2 || system_file.fs_inver > 2)
+	if(systemState.switchMode() < 2 || systemState.switchMode() > 2)
 	{
 		syscfg.exti12_pb();
 
@@ -460,9 +461,6 @@ void init(void)
 	uart5.enable();
 	uart5.rx_not_empty_interupt_enable();
 //------------------------------------------------------------init codec-------------------------------------------
-	prog_data[fx_type] = 1;
-	prog_data[er_on] = 1;
-	prog_data[od_on] = 1;
 
 	m_vol_fl = 1;
 	while(m_vol_fl != 2)
@@ -515,39 +513,12 @@ void start_irq(void)
 }
 
 
-uint8_t tap_temp_global(void)
+void tap_temp_global()
 {
-	uint8_t a = 0;
-	if(tap_temp < 8191)
-	{
-		tap_global = tap_temp * 16;
-		revmem_clean();
-		tap_global *= tap_tim_v[prog_data[d_tap_t]];
-		if(tap_global > 131071)
-			tap_global = 131071;
-		delay_time = tap_global / 48;
-//		if(condish == start_screen && !indic_impul)
-//		{
-//			if(tap_fs_fl)
-//			{
-//				display_task->line_12x13_clean(35, 4, 54);
-//				display_task->del_time_ind(35, 4, delay_time, 0);
-//			}
-//		}
-//		else
-//		{
-//			if(condish == del_menu && !del_men_fl)
-//				display_task->del_time_ind(60, 1, delay_time, 1);
-//			else if(condish == tap_del_menu)
-//				display_task->del_time_ind(60, 0, delay_time, 1);
-//		}
-		gui_task->notifyTap();
-		a = 1;
-	}
+	const auto ticks = tap_temp;
 	tap_temp = 0;
-	return a;
+	if(ticks && ticks < 8191) gui_task->notifyTap(ticks);
 }
-
 
 IRQ_HANDLER(tim3)
 {
@@ -597,17 +568,13 @@ IRQ_HANDLER(exti9_5)
 				}
 				else
 				{
-					if(tap_fs_fl && prog_data[ifs_type] == 1)
+					if(tap_fs_fl && currentPreset.internalSwitch == 1)
 					{
-						if(tap_temp_global())
-						{
-							del_p1 = tap_global;
-							del_param(8 | prog_data[dp_d] << 8);
-						}
+						tap_temp_global();
 					}
 					else
 					{
-						if(prog_data[ifs_type] != 3)
+						if(currentPreset.internalSwitch != 3)
 						{
 							if(int_fsw_a1)
 							{
@@ -718,16 +685,15 @@ IRQ_HANDLER(exti15_10)
 		{
 			if(tim10.update_interrupt_flag())
 			{
-				if(system_file.fs_inver == 3)
+				if(systemState.switchMode() == 3)
 				{
 //					if(condish == start_screen)
 //					{
 //						m_vol_fl = 1;
-//						prog1 = prog_old;
 //						encoder_but = 1;
 //						gui_task->update();
 //					}
-					if(gui_task->selectingPreset()) gui_task->requestPreset(prog_old);
+					if(gui_task->selectingPreset()) gui_task->requestPreset(systemState.previousPreset());
 				}
 				else
 				{
@@ -745,30 +711,26 @@ IRQ_HANDLER(exti15_10)
 			{
 				tim2.disable();
 				tim2.update_interrupt_flag_clear();
-				if(tap_ext_fl && prog_data[del_ex_tap] == 2)
+				if(tap_ext_fl == 2)
 				{
-					if(tap_temp_global())
-					{
-						del_p1 = tap_global;
-						del_param(8 | prog_data[dp_d] << 8);
-					}
+					tap_temp_global();
 				}
 				else
 				{
-					if(system_file.fs_inver != 3)
+					if(systemState.switchMode() != 3)
 					{
 						fs_but_fl = 0;
 						if(fs_but_fl1)
 							fs_but_fl1 = 0;
 						else
 						{
-							if(system_file.fs_inver != 4)
+							if(systemState.switchMode() != 4)
 							{
 //								if(condish == start_screen)
 								if(gui_task->selectingPreset())
 								{
 									encoder_fl1 = 1;
-									if(!system_file.fs_inver)
+									if(!systemState.switchMode())
 										encoder_fl = 2;
 									else
 										encoder_fl = 1;
@@ -815,7 +777,7 @@ IRQ_HANDLER(exti15_10)
 		{
 			if(tim10.update_interrupt_flag())
 			{
-				if(system_file.fs_inver != 3)
+				if(systemState.switchMode() != 3)
 				{
 					fs_but_fl = 1;
 					tim2.counter = 0;
@@ -831,30 +793,26 @@ IRQ_HANDLER(exti15_10)
 			{
 				tim2.disable();
 				tim2.update_interrupt_flag_clear();
-				if(tap_ext_fl && prog_data[del_ex_tap] == 1)
+				if(tap_ext_fl == 1)
 				{
-					if(tap_temp_global())
-					{
-						del_p1 = tap_global;
-						del_param(8 | prog_data[dp_d] << 8);
-					}
+					tap_temp_global();
 				}
 				else
 				{
-					if(system_file.fs_inver != 3)
+					if(systemState.switchMode() != 3)
 					{
 						fs_but_fl = 0;
 						if(fs_but_fl1)
 							fs_but_fl1 = 0;
 						else
 						{
-							if(system_file.fs_inver != 4)
+							if(systemState.switchMode() != 4)
 							{
 //								if(condish == start_screen)
 								if(gui_task->selectingPreset())
 								{
 									encoder_fl1 = 1;
-									if(!system_file.fs_inver)
+									if(!systemState.switchMode())
 										encoder_fl = 1;
 									else
 										encoder_fl = 2;
@@ -912,8 +870,7 @@ IRQ_HANDLER(tim2)
 		{
 			fs_but_fl = 0;
 			fs_but_fl1 = 1;
-//			if(condish == start_screen && system_file.fs_inver != 4)
-			if(gui_task->selectingPreset() && system_file.fs_inver != 4)
+			if(gui_task->selectingPreset() && systemState.switchMode() != 4)
 			{
 				ext_but_long_fl = 1;
 				gui_task->left_ind_cl();

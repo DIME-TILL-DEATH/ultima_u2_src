@@ -1,5 +1,7 @@
 #include "screens.h"
-#include "panellistmenu.h"
+#include "footswitch.h"
+#include "adc.h"
+#include "paramlistmenu.h"
 #include "modulemenufactory.h"
 #include "preset_io.h"
 #include "init.h"
@@ -8,11 +10,6 @@
 
 namespace
 {
-bool pedalAvailable()
-{
-	return system_file.exp_On_Off && !system_file.f_sw_exp;
-}
-
 class CalibrationMenu final : public AbstractMenu
 {
 public:
@@ -40,7 +37,7 @@ public:
 
 	void encoderPressed() override
 	{
-		if(!standalone && !pedalAvailable()) return;
+		if(!standalone && !systemState.pedalAvailable()) return;
 		uint16_t sample = adc.converter_1.regular_data;
 		if(standalone)
 		{
@@ -55,17 +52,19 @@ public:
 			refresh();
 			return;
 		}
-		system_file.exp_calib_lo = minimum;
-		system_file.exp_calib_hi = sample;
-		if(standalone) fs_browser_task->write("/system.ult", 0, sizeof(system_file_t), &system_file);
-		applyCalibration();
+		if(!systemState.setCalibration(minimum, sample) || (standalone && !systemState.save()))
+		{
+			display_task->line_5x7(0, 0, "Calibration failed", 0);
+			maximum = false;
+			return;
+		}
 		returnToParent();
 	}
 
 	void keyEditEsc() override {}
 	void expressionChanged() override
 	{
-		if(!pedalAvailable()) returnToParent();
+		if(!systemState.pedalAvailable()) returnToParent();
 	}
 
 private:
@@ -74,46 +73,40 @@ private:
 	bool maximum = false;
 };
 
-class SystemMenu final : public PanelListMenu
+class SystemMenu final : public ParamListMenu
 {
 public:
-	SystemMenu() : PanelListMenu(7, 0, 1) {}
+	SystemMenu() : ParamListMenu(7, 0, 1) {}
 
 	void encoderPressed() override
 	{
 		switch(selected())
 		{
 			case 0:
-				system_file.fs_inver = (system_file.fs_inver + 1) % 5;
-				init_ext_fs();
+				systemState.nextSwitchMode();
 				break;
 			case 1:
-				system_file.f_sw_exp ^= 1;
-				if(system_file.f_sw_exp)
-				{
-					adc_contr_init();
-					gpioe.pin0_set();
-					gpioe.pin1_set();
-				}
-				else adc_init();
+				systemState.toggleExpressionPort();
 				expressionChanged();
 				break;
 			case 2:
-				if(pedalAvailable()) showChild(new CalibrationMenu);
+				if(systemState.pedalAvailable()) showChild(new CalibrationMenu);
 				return;
-			case 3: return PanelListMenu::encoderPressed();
-			case 4: return showChild(ModuleMenuFactory::createModuleMenu(this, &globalGateRuntime));
-			case 5: system_file.glob_cab ^= 1; break;
-			case 6: return showChild(ModuleMenuFactory::createModuleMenu(this, &metronomeRuntime));
+			case 3: return ParamListMenu::encoderPressed();
+			case 4: return showChild(ModuleMenuFactory::createModuleMenu(this, &systemState.gate()));
+			case 5: systemState.toggleGlobalCab(); break;
+			case 6: return showChild(ModuleMenuFactory::createModuleMenu(this, &systemState.metronome()));
 		}
-		drawValue(selected(), rowOf(selected()));
+		drawValue(selected(), displayRow(selected()));
 	}
 
 	void keyEditEsc() override
 	{
-		fs_browser_task->priority(1);
-		fs_browser_task->write("/system.ult", 0, sizeof(system_file_t), &system_file);
-		fs_browser_task->priority(1);
+		if(!systemState.save())
+		{
+			display_task->line_5x7(0, 0, "System save failed", 0);
+			return;
+		}
 		gui_task->reloadPreset();
 	}
 
@@ -128,7 +121,7 @@ private:
 		{
 			"Ext F.SW A", "Ext F.SW B/Exp", "", "MIDI Channel", "Global N.Gate", "Global IR", "Metronome"
 		};
-		if(index == 2) return pedalAvailable() ? "Exp.Calibrate" : "Exp. OFF     ";
+		if(index == 2) return systemState.pedalAvailable() ? "Exp.Calibrate" : "Exp. OFF     ";
 		return names[index];
 	}
 
@@ -137,20 +130,19 @@ private:
 		static const char* const modes[] = { "Direct   ", "Inverse  ", "MIDI     ", "2-Preamps", "CTR. A   " };
 		switch(index)
 		{
-			case 0: display_task->line_5x7(68, row, modes[system_file.fs_inver % 5], 0); break;
-			case 1: display_task->line_5x7(90, row, system_file.f_sw_exp ? "CTR.B" : "EXP. ", 0); break;
+			case 0: display_task->line_5x7(68, row, modes[systemState.switchMode() % 5], 0); break;
+			case 1: display_task->line_5x7(90, row, systemState.controllerPort() ? "CTR.B" : "EXP. ", 0); break;
 			case 3:
-				display_task->num_5x7(72, row, system_file.midi_ch + 1, 0);
+				display_task->num_5x7(72, row, systemState.midiChannel() + 1, 0);
 				display_task->line_5x7(72, row, " ", 0);
 				break;
-			case 5: display_task->line_5x7(68, row, system_file.glob_cab ? "Off" : "On ", 0); break;
+			case 5: display_task->line_5x7(68, row, systemState.cabBypassed() ? "Off" : "On ", 0); break;
 		}
 	}
 
 	void adjust(bool increase) override
 	{
-		if(increase && system_file.midi_ch < 15) ++system_file.midi_ch;
-		if(!increase && system_file.midi_ch) --system_file.midi_ch;
+		systemState.adjustMidiChannel(increase);
 		drawValue(3, 4);
 	}
 };

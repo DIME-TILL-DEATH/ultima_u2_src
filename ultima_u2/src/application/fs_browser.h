@@ -81,90 +81,6 @@ public:
 	{
 		return (browser.fno.fattrib & AM_DIR);
 	}
-	inline void erase_cur_preset(char *path_source, char *data, const char *init, const char *name0, const char *name1)
-	{
-		FILINFO fno;
-		fres = f_findfirst(&dir, &fno, path_source, "*.wav");
-		if(fres == FR_OK && fno.fname[0])
-		{
-			str = (char*) path_source;
-			str.append("/");
-			str.append(fno.fname);
-			f_unlink(str.c_str());
-		}
-		str = (char*) path_source;
-		str.append("/");
-		str.append("preset_cab.ult");
-		for(uint8_t j = 0;j < 15;j++)
-		{
-			data[j] = name0[j];
-			data[j + 15] = name1[j];
-		}
-		for(uint8_t j = 0;j < (256 - 30);j++)
-			data[j + 30] = init[j];
-		write(str.c_str(), 0, 256, (char*) data);
-	}
-	inline void write_impulse(char *path_source, char *path_dest, uint8_t *buf, uint8_t fl)
-	{
-		FILINFO fno;
-		FILINFO fno1;
-		size_t bytes_readed;
-		size_t bytes_write;
-		FSIZE_t file_size;
-		if(!fl)
-		{
-			fres = f_findfirst(&dir, &fno, path_source, "*.wav");
-			if(fres == FR_OK && fno.fname[0])
-			{
-				str = (char*) path_source;
-				str.append("/");
-				str.append(fno.fname);
-				fres = f_open(&file0, str.c_str(), FA_READ);
-				file_size = f_size(&file0);
-				fres = f_read(&file0, buf, file_size, &bytes_readed);
-				f_close(&file0);
-				fres = f_findfirst(&dir, &fno1, path_dest, "*.wav");
-				if(fres == FR_OK && fno1.fname[0])
-				{
-					str1 = (char*) path_dest;
-					str1.append("/");
-					str1.append(fno1.fname);
-					f_unlink(str1.c_str());
-				}
-				str = (char*) path_dest;
-				str.append("/");
-				str.append(fno.fname);
-				fres = f_open(&file0, str.c_str(), FA_CREATE_ALWAYS | FA_WRITE);
-				f_write(&file0, buf, bytes_readed, &bytes_write);
-				f_close(&file0);
-			}
-		}
-		else
-		{
-			fres = f_findfirst(&dir, &fno1, path_dest, "*.wav");
-			if(fres == FR_OK && fno1.fname[0])
-			{
-				str1 = (char*) path_dest;
-				str1.append("/");
-				str1.append(fno1.fname);
-				f_unlink(str1.c_str());
-			}
-			str = (char*) browser.buf;
-			str.append("/");
-			str.append(browser.fno.fname);
-			fres = f_open(&file0, str.c_str(), FA_READ);
-			file_size = f_size(&file0);
-			fres = f_read(&file0, buf, file_size, &bytes_readed);
-			f_close(&file0);
-			str = (char*) path_dest;
-			str.append("/");
-			str.append(browser.fno.fname);
-			fres = f_open(&file0, str.c_str(), FA_CREATE_ALWAYS | FA_WRITE);
-			f_write(&file0, buf, bytes_readed, &bytes_write);
-			f_close(&file0);
-		}
-	}
-
 	inline fs_browser_task_t(const char *name, const int stack_size, const int priority, bool suspend) :
 			task_t(name, stack_size, priority, suspend)
 	{
@@ -179,16 +95,12 @@ public:
 	void stop();
 
 	size_t read(const char *path, const size_t offset, const size_t size, void *buf);
-	size_t write(const char *path, const size_t offset, const size_t size, const void *buf);
+	// Exact file reads distinguish absence from I/O failure and unexpected size.
+	enum { Absent = -1, Failed = -2, TooLarge = -3 };
+	int readImage(const char *path, uint8_t *out, unsigned capacity);
+	bool replaceImage(const char *path, const uint8_t *data, unsigned length);
+	int check_wave(char *path, size_t capacity);
 
-	// провека на наличие wave файла и
-	size_t wave_find(char *path);
-	size_t check_wave(char *path0);
-	void truncate_wave(const char *path, const size_t offset, const size_t len, char *buf);
-
-	void check_preset(const size_t preset_count, char *data, const char *init, const char *name0, const char *name1);
-
-	//-------------------------------------------------------------------
 	void action(action_param_t val, uint8_t play_index, uint8_t play_next);
 	void curr();
 	void next();

@@ -3,34 +3,12 @@
 #include "init.h"
 
 Metronome metronome;
-TModuleDescriptor metronomeModuleDescriptor;
 
 Metronome::Metronome()
 {
 	metronom_start = 0;
 	metronom_fl = 0;
 	metronom_vol = 64;
-
-	metronomeModuleDescriptor.type = METRONOME_MODULE;
-	metronomeModuleDescriptor.channel = STEREO_CHANNEL;
-	metronomeModuleDescriptor.parameterCount = 3;
-	metronomeModuleDescriptor.instaceId = 0;
-	metronomeModuleDescriptor.moduleId = -2;
-
-	metronomeModuleDescriptor.parameter[0].name = "Metronome";
-	metronomeModuleDescriptor.parameter[0].value = 0;
-	metronomeModuleDescriptor.parameter[0].min = 0;
-	metronomeModuleDescriptor.parameter[0].max = 1;
-
-	metronomeModuleDescriptor.parameter[1].name = "Tempo";
-	metronomeModuleDescriptor.parameter[1].value = 120;
-	metronomeModuleDescriptor.parameter[1].min = 20;
-	metronomeModuleDescriptor.parameter[1].max = 240;
-
-	metronomeModuleDescriptor.parameter[2].name = "Volume";
-	metronomeModuleDescriptor.parameter[2].value = metronom_vol;
-	metronomeModuleDescriptor.parameter[2].min = 0;
-	metronomeModuleDescriptor.parameter[2].max = 127;
 
 }
 
@@ -60,18 +38,26 @@ void Metronome::process(float* sampleL, float* sampleR)
 				metronom_fl = 1;
 			else
 			{
-				if(temp_counter == metronom_int)
+				if(temp_counter >= metronom_int)
 					temp_counter = 0;
 			}
 		}
 	}
 }
 
-void Metronome::updateParams(const TModuleDescriptor* module)
+void Metronome::prepareParams(const TModuleDescriptor &module, uint32_t mask)
 {
-	metronom_start = module->parameter[0].value;
-	metronom_int = 48000.0f / (module->parameter[1].value / 60.0f) + 0.5f;
-	metronom_vol = module->parameter[2].value;
+	pending.enabled = module.parameter[0].value;
+	int tempo = module.parameter[1].value;
+	if(mask & 2u) pending.interval = fs / ((tempo < 20 ? 20 : tempo) / 60.0f) + 0.5f;
+	pending.volume = module.parameter[2].value;
+}
+
+void Metronome::applyParams(uint32_t)
+{
+	metronom_start = pending.enabled;
+	metronom_int = pending.interval;
+	metronom_vol = pending.volume;
 }
 
 const uint16_t metronom_cod[3935] =

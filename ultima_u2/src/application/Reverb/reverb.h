@@ -37,7 +37,6 @@ extern uint32_t reverb_point;
 extern float rev_diff;
 extern uint8_t rev_typ;
 extern float rv_wet;
-extern uint8_t prog_data[];
 extern float kapi;
 extern float kap;
 extern float krt;
@@ -55,7 +54,8 @@ void room();
 void plate();
 void spring();
 void reve();
-void early_par(float val);
+void prepareEarly(float val, uint32_t *out);
+void applyEarly(const uint32_t *values);
 void early_refl(void);
 void early1 (void);
 void early_init(float val);
@@ -63,7 +63,8 @@ void rev_adr_init_hall(float val);
 void rev_adr_init_room(float val);
 void rev_adr_init_plate(float val);
 void rev_adr_init_reve(float val);
-void spring_tim(int i);
+void prepareSpring(int i, float *out);
+void applySpring(const float *values);
 void hall_1(void);
 
 inline void reverb(void)

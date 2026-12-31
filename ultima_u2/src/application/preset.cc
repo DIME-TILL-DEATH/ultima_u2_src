@@ -1,5 +1,4 @@
 #include "preset.h"
 
-//__attribute__((section(".dtcm_data"))) TPreset currentPreset;
-TPreset currentPreset;
-
+// Keep the decoded preset out of the main stack region.
+__attribute__((section(".itcm_data.preset"))) TPreset currentPreset;

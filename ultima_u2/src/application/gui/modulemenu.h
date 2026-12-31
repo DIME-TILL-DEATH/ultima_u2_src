@@ -10,10 +10,8 @@ class ModuleMenu : public ParamListMenu
 public:
 	ModuleMenu(AbstractMenu* parent, gui_menu_type menuType, TModuleRuntime* module);
 
-	void encoderPressed() override;
-	void encoderClockwise() override;
-	void encoderCounterClockwise() override;
-private:
+	void setParams(BaseParam **rows, uint8_t count);
+protected:
 
 	TModuleRuntime* m_module;
 };

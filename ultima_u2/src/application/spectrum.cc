@@ -4,6 +4,7 @@
 // https://code.google.com/p/ctuner/source/browse/trunk/windows/Tuner.c
 
 #include "spectrum.h"
+#include "u2_system.h"
 #include "int2str.h"
 #include "filt.h"
 
@@ -160,8 +161,7 @@ void SpectrumBuffsUpdate(float u)
 		index++;
 		if(index == N + n)
 		{
-			extern uint8_t tuner_use;
-			if(tuner_use)
+			if(systemState.tunerActive())
 				spectrum_task->resume();
 			index = 0;
 		}

@@ -15,17 +15,6 @@ float eq_5_buf[5];
 float eq_5_coef[5];
 float pres_buf[5];
 
-float filt_cos[5];
-float filt_sin[5];
-float filt_alpha[5];
-
-const float freq[5] =
-{ 120.0f, 360.0f, 800.0f, 2000.0f, 6000.0f };
-float freq1[5];
-volatile float filt_q;
-float w0 = 2.0f * FILT_PI / 48000.0f;
-
-
 void set_shelf(float gain, float* coeffs)
 {
 	float A = sound_amp(10.0f, gain / 40.0f);

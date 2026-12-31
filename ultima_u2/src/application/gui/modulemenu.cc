@@ -2,33 +2,23 @@
 #include "modulemenu.h"
 
 #include "listmenuparams/baseparam.h"
-#include "listmenuparams/stringlistparam.h"
+
 
 ModuleMenu::ModuleMenu(AbstractMenu* parent, gui_menu_type menuType, TModuleRuntime* module)
-	: ParamListMenu(parent, menuType){
-	m_module = module;}
-
-void ModuleMenu::encoderPressed()
+	: ParamListMenu(parent, menuType)
 {
-	ParamListMenu::encoderPressed();
-//	m_module->dirty = true;
-	publishModule(*m_module, m_currentParamNum);
-
-	// TODO consoleEvent for expression, fsw and gui: console_task_>write("event fxset m%d p%d v%d", m_module->moduleId,
-	//m_currentParamNum, m_module->parameter[m_currentParamNum].value);
-	//console_task->paramChanged(moduleId, paramId);
+	m_module = module;
 }
 
-void ModuleMenu::encoderClockwise()
+void ModuleMenu::setParams(BaseParam **rows, uint8_t count)
 {
-	ParamListMenu::encoderClockwise();
-//	m_module->dirty = true;
-	if(m_encoderKnobSelected) publishModule(*m_module, m_currentParamNum);
-}
-
-void ModuleMenu::encoderCounterClockwise()
-{
-	ParamListMenu::encoderCounterClockwise();
-//	m_module->dirty = true;
-	if(m_encoderKnobSelected) publishModule(*m_module, m_currentParamNum);
+	const auto &module = *m_module->descriptor;
+	for(unsigned row = 0; row < count; ++row)
+		for(unsigned i = 0; i < module.parameterCount; ++i)
+			if(rows[row]->descriptor() == &module.parameter[i])
+			{
+				rows[row]->bind(*m_module, i);
+				break;
+			}
+	ParamListMenu::setParams(rows, count);
 }

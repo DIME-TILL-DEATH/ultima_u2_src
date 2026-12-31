@@ -1,3 +1,8 @@
+#include "footswitch.h"
+#include "processing/effects.h"
+#include "processing/output_stages.h"
+#include "processing/volumestage.h"
+#include "tone_stages.h"
 #include <u2_system.h>
 #include "audio_process.h"
 
@@ -21,6 +26,7 @@
 
 #include "tasks/display_task.h"
 #include "tasks/dsp_task.h"
+#include "tasks/dsp_service_task.h"
 
 #define DSP_DTCM static __attribute__((section(".dtcm_data"), aligned(32)))
 
@@ -33,16 +39,14 @@ DSP_DTCM float inp_sampleR[AbstractStage::audioBlockSize];
 float c3[AbstractStage::audioBlockSize];
 
 
-TModuleRuntime moduleRuntime[MAX_PRESET_MODULES];
+TModuleRuntime moduleRuntime[PRESET_RUNTIME_COUNT] __attribute__((section(".itcm_data.runtime")));
 
 GateStage gate_pres;
 GateStage gate_glob;
 CompressorStage compr;
 Expander expan;
 Distor dist;
-PowerAmpStage amp_stage;
-PassFilter hpFilt;
-PassFilter lpFilt;
+PowerAmpStage amp_stage __attribute__((section(".itcm_data.amp"), aligned(8)));
 PhaserStage phaser_stage;
 FlangerStage flanger_stage;
 
@@ -66,9 +70,7 @@ uint8_t down_fl = 0;
 volatile uint8_t sai_start = 0;
 float pream_vol;
 volatile uint8_t m_vol_fl = 0;
-float p_vol = 1.0;
 float mute_mas = 1.0f;
-float cab_volume = 0.0f;
 float od_volume;
 uint16_t clip_ind = 22000;
 float del_outL;
@@ -76,7 +78,6 @@ float del_outR;
 float od_cross = 0.0f;
 float rev_vo;
 float rev_vol;
-float mas_v = 0.0f;
 float rev_fb;
 float rev_fb_val;
 float rev_nopr;
@@ -96,13 +97,13 @@ uint32_t tap_temp1;
 uint32_t tap_temp2;
 uint32_t del_tim_ind;
 
-uint8_t tuner_use = 0;
+
 uint8_t gate_fl = 0;
 
 arm_fir_instance_f32 cab_inst;
 arm_biquad_casd_df1_inst_f32 eq_instance;
 arm_biquad_casd_df1_inst_f32 preamp_instance;
-float coef_cab[num_tab_cab];
+__attribute__((section(".dtcm_data"))) float coef_cab[num_tab_cab];
 float state_cab[num_tab_cab + AbstractStage::audioBlockSize  - 1];
 float coeff_eq[eq_stage * 5];
 float stage_eq[eq_stage * 4];
@@ -118,7 +119,7 @@ void audioProcessInit()
 
 IRQ_HANDLER(dma2_stream5)
 {
-	if(ind_flag && !system_file.f_sw_exp)
+	if(ind_flag && !systemState.controllerPort())
 	{
 		light_per++;
 		light_per &= 0x3f;
@@ -144,7 +145,7 @@ IRQ_HANDLER(dma2_stream5)
 	if(tap_temp < 8191)
 		tap_temp += 1;
 
-	if(tap_fs_fl || tap_ext_fl || (prog_data[FX] && prog_data[FX_typ]))
+	if(tap_fs_fl || tap_ext_fl || effectsTapIndicator())
 	{
 		uint32_t temp = del_p1 * 0.0625f;
 		if(del_tim_ind)
@@ -169,7 +170,7 @@ IRQ_HANDLER(dma2_stream5)
 	}
 	else
 	{
-		if(!m_vol_fl)
+		if(!m_vol_fl && !dsp_service_task->routePending())
 		{
 			if(mute_mas < 1.0f)
 				mute_mas += 0.05f;
@@ -237,6 +238,8 @@ void audioCaptureBlock()
 //------------------------------------------------------------------------------
 void audioProcessBlock()
 {
+	const float p_vol = presetLevel.blockGain(systemState.tunerActive());
+	const float mas_v = masterOutput.blockGain(false);
 	if(proc_run)
 	{
 		gate_pres.sense(inp_sampleL);
@@ -247,92 +250,73 @@ void audioProcessBlock()
 		for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
 		{
 			c3[i] = inp_sampleL[i];
-			if(tuner_use)
+			if(systemState.tunerActive())
 			{
 				if(fabsf(c3[i]) < 0.0005f)
 					c3[i] = 0.0f;
 				SpectrumBuffsUpdate(c3[i]);
 			}
 
-			//  Pre positioning of the phaser and flanger effects, if they are enabled in the program data.
-//			if(prog_data[phaz_on] == 1)
-//				inp_sampleL[i] = phaser.phaser(inp_sampleL[i]);
-//
-//			if(prog_data[flan_on] == 1)
-//				flanger.flanger(inp_sampleL + i);
 		}
+		if(phaser_stage.position == 1) phaser_stage.process(inp_sampleL, nullptr);
+		if(flanger_stage.position == 1) flanger_stage.process(inp_sampleL, nullptr);
 
-		if(prog_data[od_on])
+		if(preampStage.mode >= 2)
 		{
 			for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
-				AbstractStage::dsp_scratch[i] = dist.soft_clip(inp_sampleL[i] * pr_ga * expan.expander(inp_sampleR[i]), prog_data[pr_over_cl + prog_data[preamp_on] - 1])
+				AbstractStage::dsp_scratch[i] = dist.soft_clip(inp_sampleL[i] * pr_ga * expan.expander(inp_sampleR[i]), preampStage.model)
 					* od_volume;
 			arm_biquad_cascade_df1_f32(&preamp_instance, AbstractStage::dsp_scratch, inp_sampleL, AbstractStage::audioBlockSize );
 		}
 
-		if(!prog_data[eq_po])
+		if(!eqStage.post)
 		{
 			arm_biquad_cascade_df1_f32(&eq_instance, inp_sampleL, AbstractStage::dsp_scratch, AbstractStage::audioBlockSize );
-			if(prog_data[eq_on])
+			if(eqStage.enabled)
 				arm_copy_f32(AbstractStage::dsp_scratch, inp_sampleL, AbstractStage::audioBlockSize );
 		}
 
-		if(prog_data[preamp_on] && !prog_data[od_on])
+		if(preampStage.mode == 1)
 		{
 			for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
-				AbstractStage::dsp_scratch[i] = dist.soft_clip(inp_sampleL[i] * pr_ga * expan.expander(inp_sampleR[i]), prog_data[pr_over_cl]) * pream_vol;
+				AbstractStage::dsp_scratch[i] = dist.soft_clip(inp_sampleL[i] * pr_ga * expan.expander(inp_sampleR[i]), preampStage.model) * pream_vol;
 			arm_biquad_cascade_df1_f32(&preamp_instance, AbstractStage::dsp_scratch, inp_sampleL, AbstractStage::audioBlockSize );
 		}
 
 
 		amp_stage.process(inp_sampleL, nullptr);
 
-		if(prog_data[hip_on])
-			for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
-				inp_sampleL[i] = hpFilt.filter(inp_sampleL[i], prog_data[hip_on]);
+		filters.highPass(inp_sampleL);
 
-		if(prog_data[eq_po])
+		if(eqStage.post)
 		{
 			arm_biquad_cascade_df1_f32(&eq_instance, inp_sampleL, AbstractStage::dsp_scratch, AbstractStage::audioBlockSize );
-			if(prog_data[eq_on])
+			if(eqStage.enabled)
 				arm_copy_f32(AbstractStage::dsp_scratch, inp_sampleL, AbstractStage::audioBlockSize );
 		}
-		if(prog_data[lop_on])
-			for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
-				inp_sampleL[i] = lpFilt.filter(inp_sampleL[i], prog_data[lop_on]);
+		filters.lowPass(inp_sampleL);
 
-		flanger_stage.process(inp_sampleL, nullptr);
-		phaser_stage.process(inp_sampleL, nullptr);
+		if(flanger_stage.position == 2) flanger_stage.process(inp_sampleL, nullptr);
+		if(phaser_stage.position == 2) phaser_stage.process(inp_sampleL, nullptr);
 
-//		if(prog_data[phaz_on] == 2)
-//			for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
-//				inp_sampleL[i] = phaser.phaser(inp_sampleL[i]);
-//
-//		if(prog_data[flan_on] == 2)
-//			for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
-//				flanger.flanger(inp_sampleL + i);
-
-		if(prog_data[cab_on] && impulse_flag && !system_file.glob_cab)
-		{
-			inp_sampleR[0] = prog_data[ir_mix] * 0.0079365079365079f;
-			arm_fir_f32(&cab_inst, inp_sampleL, AbstractStage::dsp_scratch, AbstractStage::audioBlockSize );
-			for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
-				inp_sampleL[i] = inp_sampleL[i] * inp_sampleR[0] + AbstractStage::dsp_scratch[i] * 0.3f * cab_volume * (1.0f - inp_sampleR[0]);
-		}
+		if(impulse_flag && !systemState.cabBypassed()) cabinet.process(inp_sampleL, nullptr);
 
 		gate_pres.process(inp_sampleL, nullptr);
 		gate_glob.process(inp_sampleL, nullptr);
+		const bool runFx = !ind_clean && EffectsStage::ready();
 
 		for(uint8_t i = 0;i < AbstractStage::audioBlockSize ;i++)
 		{
-			if(!ind_clean)
+			if(runFx)
 			{
-				if(prog_data[fx_type])
+				if(effectsStage.reverb())
 				{
-					if(prog_data[er_on])
+					del_outL = del_outR = 0;
+					if(effectsStage.enabled())
 					{
 						if(rev_vo < 1.0f)
 							rev_vo += 0.001f;
+						if(rev_vo > 1.f) rev_vo = 1.f;
 						tail_vol = 1.0f;
 					}
 					else
@@ -342,10 +326,8 @@ void audioProcessBlock()
 						if(rev_vo < 0.0f)
 						{
 							rev_vo = 0.0f;
-							if(!prog_data[rev_tail])
-								revmem_clean();
 						}
-						if(!prog_data[rev_tail])
+						if(!reverbStage.tail)
 						{
 							if(tail_vol > 0.0f)
 								tail_vol -= 0.01f;
@@ -353,10 +335,7 @@ void audioProcessBlock()
 								tail_vol = 0.0f;
 						}
 					}
-					if(!ind_clean)
-						rev_pre_buf[rev_pre_po] = rev_lp.filter(rev_hp.filter(inp_sampleL[i])) + rev_fb * rev_fb_val;
-					else
-						rev_pre_buf[rev_pre_po] = 0.0f;
+					rev_pre_buf[rev_pre_po] = rev_lp.filter(rev_hp.filter(inp_sampleL[i] * rev_vo)) + rev_fb * rev_fb_val;
 					rev_fb = rev_pre_buf[(rev_pre_po + rev_pre) % pre_size];
 					accumul = (rev_pre_buf[rev_pre_po] * rev_nopr + rev_fb) * 0.3f;
 					if(!rev_pre_po)
@@ -368,7 +347,7 @@ void audioProcessBlock()
 				}
 				else
 				{
-					if(prog_data[er_on])
+					if(effectsStage.enabled())
 						accumul = inp_sampleL[i] * ear_vol;
 					else
 						accumul = 0.0f;
@@ -380,7 +359,10 @@ void audioProcessBlock()
 				}
 			}
 			else
-				ind_clean1 = 1;
+			{
+				if(ind_clean) ind_clean1 = 1;
+				rev_outL = rev_outR = del_outL = del_outR = 0;
+			}
 
 			inp_sampleR[i] = inp_sampleL[i] + rev_outR + del_outR;
 			inp_sampleL[i] += rev_outL + del_outL;
@@ -392,8 +374,8 @@ void audioProcessBlock()
 				ind_out_l[1] = ind_out_l[0];
 			if(ind_out_r[0] > ind_out_r[1])
 				ind_out_r[1] = ind_out_r[0];
-//			if((condish == volum || condish == cab_vol_ind) && ind_poin++ == 2000 && !tuner_use)
-			if(gui_task && gui_task->metersEnabled() && ind_poin++ == 2000 && !tuner_use)
+//			if((condish == volum || condish == cab_vol_ind) && ind_poin++ == 2000 && !systemState.tunerActive())
+			if(gui_task && gui_task->metersEnabled() && ind_poin++ == 2000 && !systemState.tunerActive())
 			{
 				ind_poin = 0;
 				display_task->VolInd();

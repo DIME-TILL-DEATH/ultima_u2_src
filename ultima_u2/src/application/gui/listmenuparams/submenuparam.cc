@@ -23,59 +23,20 @@ void SubmenuParam::printParam(uint8_t yDisplayPosition)
 {
 	if(m_disabled) return;
 
-//	switch(m_type)
-//	{
-//		case BaseParam::GUI_PARAMETER_PAN:
-//			DisplayTask->ParamIndPan(m_xDisplayPosition, yDisplayPosition, *(uint8_t*)(m_descriptor->ptr) + m_offset);
-//			break;
-//		case BaseParam::GUI_PARAMETER_SUBMENU:
-//			break;
-//		case BaseParam::GUI_PARAMETER_SUBMENU_DELAY_TIME:
-//		{
-//			// переделать в CustomParam?
-//			if(!sys_para[System::TIME_FORMAT])
-//			{
-//				DisplayTask->DelayTimeInd(m_xDisplayPosition, yDisplayPosition, currentPreset.delayTime);
-//				DisplayTask->StringOut(m_xDisplayPosition + 35, yDisplayPosition, Font::fntSystem , Font::fnsNormal , (uint8_t*)" >");
-//			}
-//			else
-//			{
-//				DisplayTask->ParamIndNum(m_xDisplayPosition, yDisplayPosition, 60000/currentPreset.delayTime);
-//				DisplayTask->StringOut(m_xDisplayPosition + Font::symbolWidth(Font::fntSystem) * 4,
-//										yDisplayPosition, Font::fntSystem, Font::fnsNormal, (uint8_t*)"BPM>");
-//			}
-//			break;
-//		}
-//		default: break;
-//	}
 }
 
 const char* SubmenuParam::name()
 {
-	if(!m_descriptor) return m_menuName;
-
-	if(m_disabled) return " -- ";
-	else
-	{
-		if(!m_descriptor) return "";
-		else return m_descriptor->name;
-	}
+	return m_descriptor ? BaseParam::name() : m_menuName;
 }
 
 void SubmenuParam::showSubmenu()
 {
-//	if(m_menu) m_menu->show();
 	showSubmenu(m_parentMenu);
 }
 
 void SubmenuParam::select(bool& encoderSelected)
 {
-//	if(m_submenuCreationFunction)
-//	{
-//		AbstractMenu* newSubMenu = m_submenuCreationFunction(m_parentMenu);
-//		currentMenu = newSubMenu;
-//		newSubMenu->show();
-//	}
 	showSubmenu(m_parentMenu);
 }
 
@@ -84,8 +45,6 @@ void SubmenuParam::showSubmenu(AbstractMenu* parent)
 	if(m_submenuCreationFunction)
 	{
 		AbstractMenu* newSubMenu = m_submenuCreationFunction(parent);
-//		currentMenu = newSubMenu;
-//		newSubMenu->show();
 		parent->showChild(newSubMenu);
 	}
 }

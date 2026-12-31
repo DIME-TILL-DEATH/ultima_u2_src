@@ -2,6 +2,7 @@
 #define BASEPARAM_H_
 
 #include "appdefs.h"
+#include "preset_io.h"
 
 #include "processing/param_descriptor.h"
 //#include "modules.h"
@@ -38,13 +39,13 @@ public:
 	};
 
 	BaseParam(gui_param_type paramType, TParamDescriptor* paramDescriptor);
+	void bind(TModuleRuntime &runtime, unsigned field);
 	virtual ~BaseParam() {};
 
 	gui_param_type type() const {return m_type;};
+	const TParamDescriptor* descriptor() const { return m_descriptor; }
 	virtual const char* name();
 
-//	void setValuePtr(uint16_t* valuePtr) {m_descriptor->ptr = valuePtr;};
-//	void* valuePtr() const {return m_descriptor->ptr;};
 
 	virtual uint32_t value() const;
 	virtual void increaseParam();
@@ -54,7 +55,6 @@ public:
 
 	virtual void printParam(uint8_t yPos);
 
-	virtual void setData();
 
 	virtual void select(bool& encoderPressed);
 
@@ -82,10 +82,9 @@ public:
 
 	void setIndicatorType(TIndicatorType indicatorType);
 
-	static int16_t encSpeedInc(int16_t data, int16_t max, uint8_t stepSize = 1);
-	static int16_t encSpeedDec(int16_t data, int16_t min, uint8_t stepSize = 1);
-
 protected:
+	ParamAddress m_address{};
+	void writeValue(int value);
 	TIndicatorType m_indicatorType{IndNone};
 
 	bool m_disabled{false};
@@ -106,8 +105,7 @@ protected:
 
 	bool m_isUpdatingByClick{false};
 
-	void encoderSpeedIncrease();
-	void encoderSpeedDecrease();
+
 };
 
 

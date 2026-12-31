@@ -1,45 +1,14 @@
+#include "u2_system.h"
+#include "processing/effects.h"
 #include "mainmenu.h"
-#include "panellistmenu.h"
+#include "modulemenufactory.h"
 #include "screens.h"
 #include "init.h"
 #include "preset.h"
 #include "preset_io.h"
-#include "processing/compressorstage.h"
-
-extern CompressorStage compr;
 
 namespace
 {
-class MasterVolumeMenu final : public PanelListMenu
-{
-public:
-	explicit MasterVolumeMenu(uint8_t& value) : PanelListMenu(2), volume(value) {}
-
-	void encoderPressed() override
-	{
-		if(selected()) showChild(Screens::tuner(false));
-		else PanelListMenu::encoderPressed();
-	}
-
-private:
-	const char* label(uint8_t index) const override { return index ? "Tuner" : "Master vol"; }
-
-	void drawValue(uint8_t index, uint8_t row) override
-	{
-		if(!index) display_task->par_indic(72, row, volume);
-	}
-
-	void adjust(bool increase) override
-	{
-		if(increase && volume < 127) volume = enc_speed_inc(volume, 127);
-		if(!increase && volume) volume = enc_speed_dec(volume, 0);
-		mas_v = powf(volume, 2.0f) * (1.0f / powf(127.0f, 2.0f));
-		drawValue(0, 0);
-	}
-
-	uint8_t& volume;
-};
-
 class TunerMenu final : public AbstractMenu
 {
 public:
@@ -47,23 +16,7 @@ public:
 
 	void show(TShowMode mode) override
 	{
-		m_vol_fl = 1;
-		while(m_vol_fl != 2);
-		ind_clean = 1;
-		while(!ind_clean1);
-		proc_run = 0;
-		display_task->TunInit();
-		prog_data[compr_on] = 1;
-		if(!fromSwitch)
-		{
-			compr.comp_par(1 | 50 << 8);
-			compr.comp_par(2 | 30 << 8);
-		}
-		p_vol = 0.0f;
-		tuner_use = 1;
-		// SpectrumBuffsUpdate is inside the proc_run guard. Keep output muted.
-		proc_run = 1;
-		m_vol_fl = 0;
+		systemState.enterTuner(fromSwitch);
 	}
 
 	void keyEditEsc() override { gui_task->reloadPreset(); }
@@ -90,13 +43,13 @@ class SaveDestinationMenu final : public PresetSelectionMenu
 public:
 	void show(TShowMode mode) override
 	{
-		number = prog;
+		number = systemState.preset();
 		drawPreset(true);
 	}
 
 	void encoderPressed() override
 	{
-		PresetIO::save(number);
+		if(!PresetIO::save(number)) return display_task->line_5x7(0, 7, "Save failed", 0);
 		gui_task->reloadPreset();
 	}
 
@@ -162,7 +115,7 @@ public:
 	void encoderCounterClockwise() override { select(false); }
 	void encoderPressed() override
 	{
-		if(confirm) PresetIO::erase();
+		if(confirm && !PresetIO::erase()) return display_task->line_5x7(0, 7, "Clear failed", 0);
 		gui_task->reloadPreset();
 	}
 	void keyEditEsc() override { gui_task->reloadPreset(); }
@@ -211,8 +164,8 @@ void PresetSelectionMenu::drawPreset(bool preview)
 	missingImpulse = preview ? !PresetIO::preview(number) : !impulse_flag;
 	display_task->clear();
 	char name[16] = {}, author[16] = {};
-	memcpy(name, preview ? (char*)prog_data_t : currentPreset.name, 15);
-	memcpy(author, preview ? (char*)prog_data_t + 15 : currentPreset.author, 15);
+	memcpy(name, preview ? PresetIO::previewInfo().name : currentPreset.name, 15);
+	memcpy(author, preview ? PresetIO::previewInfo().author : currentPreset.author, 15);
 	display_task->line_5x7(2, 0, name, 0);
 	display_task->line_5x7(2, 1, author, 0);
 	display_task->prog_indic(number, 1, missingImpulse);
@@ -233,26 +186,27 @@ void PresetSelectionMenu::task()
 
 void MainMenu::show(TShowMode mode)
 {
-	number = prog;
+	number = systemState.preset();
 	showImpulse = false;
 	drawPreset(false);
+	if(auto *message = PresetIO::loadWarning()) display_task->line_5x7(0, 7, message, 0);
 }
 
 void MainMenu::drawFooter()
 {
 	showImpulse = false;
-	if(number == prog && previewActive) tap_fs_fl = 0;
+	if(number == systemState.preset() && previewActive) tap_fs_fl = 0;
 	PresetSelectionMenu::drawFooter();
 }
 
 void MainMenu::refresh()
 {
-	if(number == prog && !showImpulse && !tap_fs_fl) display_task->icon_eff(0);
+	if(number == systemState.preset() && !showImpulse && !tap_fs_fl) display_task->icon_eff(0);
 }
 
 void MainMenu::task()
 {
-	if(number == prog) return;
+	if(number == systemState.preset()) return;
 	PresetSelectionMenu::task();
 	gui_task->blinkIndicators(blinkFlag);
 }
@@ -261,12 +215,12 @@ void MainMenu::tapChanged()
 {
 	if(!tap_fs_fl || showImpulse) return;
 	display_task->line_12x13_clean(35, 4, 54);
-	display_task->del_time_ind(35, 4, delay_time, 0);
+	display_task->del_time_ind(35, 4, presetRuntime(DL_MODULE)->descriptor->parameter[DelayStage::Time].value, 0);
 }
 
 void MainMenu::encoderPressed()
 {
-	if(number != prog)
+	if(number != systemState.preset())
 	{
 		gui_task->requestPreset(number);
 		return;
@@ -278,7 +232,7 @@ void MainMenu::encoderPressed()
 	tim9.enable();
 	if(quick)
 	{
-		showChild(new MasterVolumeMenu(masterVolume));
+		showChild(ModuleMenuFactory::createModuleMenu(this, &systemState.master()));
 		return;
 	}
 
@@ -288,7 +242,7 @@ void MainMenu::encoderPressed()
 	display_task->line_12x13_clean(0, 6, 127);
 	if(showImpulse)
 	{
-		if(impulse_flag) display_task->line_5x7(1, 4, PresetIO::impulsePath() + 4, 0);
+		if(impulse_flag) display_task->line_5x7(1, 4, PresetIO::impulsePath(), 0);
 		else display_task->line_5x7(0, 4, "No impulse", 0);
 		return;
 	}
@@ -303,28 +257,25 @@ void MainMenu::encoderPressed()
 
 void MainMenu::encoderLongPressed()
 {
-	if(number == prog) showChild(Screens::system());
+	if(number == systemState.preset()) showChild(Screens::system());
 }
 
 void MainMenu::keyEditEsc()
 {
-	if(number == prog) showChild(Screens::editPreset());
+	if(number == systemState.preset()) showChild(Screens::editPreset());
 	else
 	{
-		number = prog;
+		number = systemState.preset();
 		drawPreset(true);
 	}
 }
 
 void MainMenu::footswitchLongPressed()
 {
-	switch(prog_data[ifs_type])
+	switch(currentPreset.internalSwitch)
 	{
 		case 0:
-			number = prog_old;
-			prog_old = prog;
-			prog = number;
-			gui_task->reloadPreset();
+			gui_task->requestPreset(systemState.previousPreset());
 			break;
 		case 1:
 			showImpulse = false;
@@ -336,7 +287,7 @@ void MainMenu::footswitchLongPressed()
 				tap_fs_fl = 0;
 				refresh();
 			}
-			else if(prog_data[er_on] && !prog_data[fx_type])
+			else if(presetRuntime(FX_MODULE)->descriptor->parameter[0].value == EffectsStage::Delay)
 			{
 				tap_fs_fl = 1;
 				display_task->line_12x13(45, 2, "TAP", 0);

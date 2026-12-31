@@ -121,6 +121,7 @@ __data_load_start__ = __code_end__ ;
 	        {
 		       . = ALIGN(4) ;
 		       __itcm_data_start__ = . ;
+		       LONG(0) /* Keep C++ objects away from the null address. */
 		       *(.itcm_data*) 						/* all .itcm_data sections  */
 		       . = ALIGN(4);
 		       __itcm_data_end__ = .;							/* define a global symbol marking the end of the .data section  */

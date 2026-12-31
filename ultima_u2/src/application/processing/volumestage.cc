@@ -1,17 +1,14 @@
 #include "volumestage.h"
+#include "audio_process.h"
 
-#include "processing/audio_process.h"
-
-void VolumeStage::process(float* sampleL, float* sampleR)
+VolumeStage presetLevel, masterOutput;
+void VolumeStage::prepareParams(const TModuleDescriptor &module, uint32_t)
 {
-	for(uint8_t i = 0; i < audioBlockSize; i++)
-	{
-		sampleL[i] *= m_volumeLevel;
-		sampleR[i] *= m_volumeLevel;
-	}
+	const float value = module.parameter[LEVEL].value;
+	pending = scale(value);
 }
 
-void VolumeStage::updateParams(const TModuleDescriptor* module)
+void VolumeStage::applyParams(uint32_t)
 {
-
+	active = pending;
 }

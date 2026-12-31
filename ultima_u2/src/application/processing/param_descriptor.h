@@ -3,15 +3,13 @@
 
 #include "appdefs.h"
 
-typedef void (*setter_handler_t)(uint32_t value);
-
-typedef struct
+struct TParamSpec
 {
-	int16_t value;
-	int16_t min;
-	int16_t max;
-	const char* name;
-}TParamDescriptor;
+	const char *name;
+	int16_t min, max;
+};
 
+// One editable value. Names and bounds belong to the immutable schema.
+struct TParamDescriptor { int16_t value; };
 
 #endif /* _PROCESSING_PARAM_DSCRIPTOR_H_ */

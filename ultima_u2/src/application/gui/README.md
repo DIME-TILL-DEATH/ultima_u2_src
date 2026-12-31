@@ -1,30 +1,44 @@
-# Menu API migration
+# GUI Ultima U2
 
-## IR browser
+Описание ветки `feature/module-menu-unification`. Ход работ см. в [ROADMAP](../../../../ROADMAP.md).
 
-`IrBrowserMenu` implements the former `browser_menu` state through
-`AbstractMenu`. The legacy entry in CabSim opens it with `showChild()`.
-The parent is still the legacy Cab screen; the GUI dispatcher redraws it
-at item 2 after the child returns and consumes that event before processing
-the legacy switch. The old browser initialization and event handler are
-retained as comments in `gui.cc` for comparison.
+## Как определяется активный экран
 
-- Rotation uses the existing filesystem browser notifications and auditions the
-  selected file via `wav_read()`. The initial file and files reached after
-  entering a directory are also auditioned before they can be selected.
-- Click enters a directory or confirms a valid file (`load_i = 1`). Invalid
-  files stay in the browser and display the existing WAV error.
-- Edit/Esc restores the saved preset impulse (`load_imp()`, `load_i = 0`).
-- The existing filesystem API, WAV format requirements, preset save logic,
-  and folded path presentation remain unchanged. The audio mute/processing
-  handshake protects preview and restore. The root parent entry is skipped.
+В [gui_task_t::code()](../gui.cc#L1292) объект `MainMenu root` создаётся один раз до цикла задачи. У каждого [AbstractMenu](abstractmenu.cc) есть не более одного открытого дочернего меню. Родитель владеет им через `shownChildMenu`. Обратная ссылка `topLevelMenu` не владеет родителем.
 
-Hardware regression checklist: open CabSim > browser, move both directions,
-enter/leave directories (including an empty directory), preview a supported
-48 kHz/24-bit mono WAV, reject an invalid WAV, confirm and save/reload the
-preset, cancel a preview, and verify that the closing click/Edit event does
-not affect the Cab screen. Check the footswitch tuner transition while the
-browser is open.
+При открытом браузере цепочка выглядит так.
 
-The next migration step is to make the Cab screen itself an AbstractMenu
-descendant, removing the remaining legacy return bridge.
+```text
+MainMenu → PresetEditMenu → CabMenu → IrBrowserMenu
+```
+
+1. `showChild()` устанавливает связь и вызывает `show()` дочернего экрана. Родитель остаётся жив со своей страницей, курсором и режимом.
+2. `root.activeMenu()` идёт по `shownChildMenu` до последнего объекта. Если цепочка пуста, возвращается сам корень. Обход занимает O(глубина) времени и O(1) дополнительной памяти. Отдельного стека и глобального `currentMenu` нет.
+3. Диспетчер берёт ссылку на активный экран для текущей обработки. `transitionPending()` останавливает передачу оставшихся событий после открытия ребёнка или запроса возврата. Запрос перезагрузки или выбора пресета также прерывает передачу.
+4. `returnToParent()` просит родителя закрыть ребёнка. `returnToRoot()` ставит такой запрос корню. После выхода из обработчика `root.finishEvent()` удаляет закрываемую ветвь и вызывает `show(ReturnShow)` у оставшегося родителя. Отложено именно удаление при возврате. Ссылку на экран нельзя сохранять между событиями.
+5. При принудительной смене пресета, входе в тюнер по назначенному футсвитчу или подключении USB задача сама закрывает ветвь через `closeChildren()`. Внешние подсистемы передают запросы и читают нужные признаки, например `metersEnabled()`. Им не нужно знать класс открытого меню.
+
+[IrBrowserMenu](irbrowsermenu.cc) передаёт путь в [PresetIO](../preset_io.cc). При подтверждении сохраняются выбранные PCM и путь в ОЗУ. Edit/Esc восстанавливает предыдущие коэффициенты из ОЗУ. Оба пути возвращают в существующий CabMenu на пункт WAV Browser. Запись [V1](../../../../docs/preset-v1.md) происходит при Save или Clear. Ошибка записи оставляет экран открытым. Настройки разъёмов, калибровку и переход в тюнер обслуживает System.
+
+Меню читает значения модели при обработке событий GuiTask. Момент применения коэффициентов остаётся внутри DSP. [SystemState](../../../../docs/system-state.md) предоставляет системные настройки и экземпляры модулей. Для проверки навигации и сохранения запустить `bash tests/gui/run.sh` из корня проекта.
+
+## Создание и привязка
+
+[ModuleMenuFactory](modulemenufactory.cc) выбирает редактор по типу runtime. Порядок пунктов Preset Edit не определяет номер слота DSP. Общая реализация страниц, курсора, входа в редактирование и первой фазы подсветки находится в [ParamListMenu](paramlistmenu.cc). Для системного экрана и списка навигации разрешены собственные подписи и отрисовка. Дочерние меню параметров используют те же привязки, что и родитель.
+
+- В CabSim доступны IR, Vol/Mix и WAV Browser. Экран уровня и Vol/Mix разделяют вывод индикаторов. Master и уровень пресета используют разные экземпляры VolumeStage.
+- В FX выбор Off сохраняет последний тип для хвоста. Строка Edit открывает выбранный эффект. Строка Time и экран Tap читают одно поле Delay. Reverb ограничивает набор строк по типу и включает PreFDB и NoPrDL только при PreDL > 20.
+- Для графика EQ и матрицы назначений сохранены специальные жесты. Частота и Q используют RealParam. Общая таблица [assignments](../footswitch.cc) задаёт имена, владельцев, варианты и поля назначения. Неиспользовавшийся DriveFilterMenu удалён, входа в него на панели не было.
+
+## Проверка на приборе
+
+- Вращать энкодер в обе стороны, включая границу страниц. Новый пункт подсвечен весь первый интервал TIM4. В режиме редактирования подсветка постоянна.
+- Открыть браузер, проверить пустую и вложенную папки, неверный WAV и моно PCM 48 кГц / 24 бит. Проверить прослушивание, подтверждение, отмену и повторную загрузку после сохранения.
+- Убедиться, что закрывающее нажатие не открывает браузер снова. Из вложенного меню проверить футсвитч тюнера, MIDI Program Change и подключение USB. Проверить возврат, звук и отсутствие зависания.
+
+
+## Редактирование параметров модулей
+
+`PresetEditMenu` ищет подключённый экземпляр через `presetRuntime()` и передаёт его в `ModuleMenuFactory`. В обычном списке `ModuleMenu::setParams()` связывает объект строки с адресом его дескриптора. `BaseParam` и `StringListParam` предлагают значение через `setParameter()`. Перемещение курсора и перерисовка не публикуют изменений.
+
+В Preamp набор строк общий для трёх режимов. При смене режима `rebind()` меняет привязки и доступность, сохраняя экран. Графический EQ сохраняет собственную отрисовку, жесты и дочерний редактор частоты и Q. Библиотека дисплея рисует рамку EQ, значения поступают из дескриптора через редактор. Для Presence экран Filters обращается к тому же экземпляру PowerAmp.

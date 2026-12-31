@@ -4,36 +4,33 @@
 #include "init.h"
 #include <vdt/vdt.h>
 
-void CompressorStage::comp_par(uint32_t val)
+void CompressorStage::prepareParams(const TModuleDescriptor &module, uint32_t mask)
 {
-	uint8_t va = val >> 8;
-	val &= 0xff;
-
-	switch(val & 0xff)
+	const auto *p = module.parameter;
+	if(mask & (1u << ENABLED)) pending.enabled = p[ENABLED].value;
+	if(mask & ((1u << THRESHOLD) | (1u << RATIO) | (1u << VOLUME)))
 	{
-		case 1:
-			m_thres_db = -(sqrt_f32_main(va) * (36.0f/sqrt_f32_main(127.0f)) + 24.0f); //implicit type cast int to float
-			break;
-		case 2:
-			m_ratio_lin = va * (120.0f/127.0f) + 7.0f;
-			m_ratio = (127 - va) * (1.0f/127.0f);
-			break;
-		case 3:
-			m_toutput = va * (20.0f/127.0f);
-			break;
-		case 4:
-			m_coef_at = fast_exp(-1000.0f / ((va * (17.0f/127.0f) + 0.5f) * 48000.0f));
-			break;
-		case 5:
-			m_coef_rel = fast_exp(-1000.0f / ((va * (1000.0f/127.0f) + 100.0f) * 48000.0f));
-			break;
+		pending.threshold = -(sqrt_f32_main(p[THRESHOLD].value) * (36.0f / sqrt_f32_main(127.0f)) + 24.0f);
+		float ratio = p[RATIO].value * (120.0f / 127.0f) + 7.0f;
+		pending.ratio = (127 - p[RATIO].value) * (1.0f / 127.0f);
+		int output = p[VOLUME].value * (20.0f / 127.0f);
+		float makeup = -pending.threshold + pending.threshold / ratio;
+		pending.output = (dB2rap(float(output)) * dB2rap(makeup)) * 0.01f;
 	}
+	if(mask & (1u << ATTACK))
+		pending.attack = fast_exp(-1000.0f / ((p[ATTACK].value * (17.0f / 127.0f) + 0.5f) * fs));
+	if(mask & (1u << DECAY))
+		pending.release = fast_exp(-1000.0f / ((p[DECAY].value * (1000.0f / 127.0f) + 100.0f) * fs));
+}
 
-	float thres_mx = m_thres_db;  //This is the value of the input when the output is at t+k
-	makeup = -m_thres_db + thres_mx/m_ratio_lin;
-	float makeuplin = dB2rap(makeup);
-
-	m_outlevel = (dB2rap((float)m_toutput) * makeuplin) * 0.01f;
+void CompressorStage::applyParams(uint32_t)
+{
+	m_enabled = pending.enabled;
+	m_thres_db = pending.threshold;
+	m_ratio = pending.ratio;
+	m_outlevel = pending.output;
+	m_coef_at = pending.attack;
+	m_coef_rel = pending.release;
 }
 
 void CompressorStage::process(float* sampleL, float* sampleR)
@@ -57,14 +54,4 @@ void CompressorStage::process(float* sampleL, float* sampleR)
 
 		if(sampleR != nullptr) sampleR[i] *= gr;
 	}
-}
-
-void CompressorStage::updateParams(const TModuleDescriptor* module)
-{
-	if(module == nullptr) return;
-
-	m_enabled = module->parameter[CompressorStage::ENABLED].value;
-
-	for(uint8_t i = 1; i < 6; i++)
-		comp_par(i | (module->parameter[i].value << 8));
 }

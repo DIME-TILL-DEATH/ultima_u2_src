@@ -1,29 +1,59 @@
-#ifndef U2_SYSTEM_H_
-#define U2_SYSTEM_H_
+#pragma once
 
-#include "appdefs.h"
+#include "processing/audio_process.h"
 
-struct system_file_t
+// One editor (GuiTask). IRQs only sample the relevant scalars.
+class SystemState final
 {
-	uint8_t preset_num;
-	uint16_t exp_calib_lo;
-	uint16_t exp_calib_hi;
-	uint8_t exp_On_Off;
-	uint8_t fs_inver = 4;
-	uint8_t fs_singl_duble;
-	uint8_t extFS_type;
-	uint8_t preset_old;
-	uint8_t midi_ch;
-	uint8_t gat_on = 0;
-	uint8_t gat_thresh = 0;
-	uint8_t gat_att = 0;
-	uint8_t gat_dec = 10;
-	uint8_t glob_cab = 0;
-	uint8_t f_sw_exp = 1;
-	// сюда дописывать чего угодно и сколько угодно
+public:
+	SystemState() = default;
+	SystemState(const SystemState&) = delete;
+	SystemState& operator=(const SystemState&) = delete;
+
+	void connect(AbstractStage &gate, AbstractStage &metro, AbstractStage &master);
+	bool initialize();
+	bool save() const;
+	bool selectPreset(uint8_t number);
+	uint8_t preset() const { return current; }
+	uint8_t previousPreset() const { return previous; }
+
+	TModuleRuntime &gate() { return gateSlot; }
+	TModuleRuntime &metronome() { return metroSlot; }
+	TModuleRuntime &master() { return masterSlot; }
+	bool owns(const TModuleRuntime *slot) const
+	{
+		return slot == &gateSlot || slot == &metroSlot || slot == &masterSlot;
+	}
+
+	void enterTuner(bool fromSwitch);
+	void leaveTuner() { tuner = false; }
+	bool tunerActive() const { return tuner; }
+	void nextSwitchMode();
+	void toggleExpressionPort();
+	bool setCalibration(uint16_t heel, uint16_t toe);
+	void toggleGlobalCab();
+	void adjustMidiChannel(bool increase);
+	void pedalConnected(bool connected) { detected = connected; }
+
+	uint8_t switchMode() const { return mode; }
+	uint8_t midiChannel() const { return channel; }
+	bool controllerPort() const { return controller; }
+	bool pedalAvailable() const { return detected && !controller; }
+	bool cabBypassed() const { return bypass; }
+	uint8_t pedalPosition(uint16_t sample) const;
+
+private:
+	TModuleDescriptor gateData = makeNoiseGateModule(-3, 0);
+	TModuleDescriptor metroData = makeMetronomeModule(-2, 0, STEREO_CHANNEL);
+	TModuleDescriptor masterData = makeMasterLevelModule();
+	TModuleRuntime gateSlot{&gateData, nullptr}, metroSlot{&metroData, nullptr}, masterSlot{&masterData, nullptr};
+
+	// Both ordered endpoints are published together to the ADC interrupt.
+	uint32_t calibration = 0;
+	uint8_t current = 1, previous = 1, channel = 0, mode = 4;
+	uint8_t legacySwitch = 0, legacyType = 0, reserved = 0;
+	bool controller = true, bypass = false, detected = false;
+	bool writable = true, tuner = false;
 };
 
-extern system_file_t system_file;
-
-
-#endif /* U2_SYSTEM_H_ */
+extern SystemState systemState;
