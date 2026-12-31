@@ -26,11 +26,11 @@
 | G05 | Compressor placement (исторический PRE/POST) | отдельный переключатель исключён | Закрыто как самостоятельная функция по решению владельца: фиксированная позиция или доступный слот. Исторические доказательства L:bass audio_process.cc:192,227; [BASSMIX](BASSMIX.md) |
 | G06 | L/R Input Mix + FS зеркальный баланс | не найден | L:bass audio_process.cc:178–184, gui.cc:835–847; [BASSMIX](BASSMIX.md), новый routing |
 | G07 | DI/Dry IN L+R на R | не найден | L:bass audio_process.cc:184,315–316, gui.cc:126,1631–1647; [BASSMIX](BASSMIX.md), out_r_DI / outR_sel |
-| G08 | True Stereo CabSim: два IR, два уровня, linked EQ/filters с независимым состоянием, 1-WAV fallback | один IR | [STEREO_CABSIM](STEREO_CABSIM.md); L:stereocab audio_process.cc:125–177, init.cc:36–46,85–90, gui.cc:327–437 |
-| G09 | True Stereo Delay + ER | mono→stereo | L:delay audio_process.cc:104–127; delay.cc, early.cc |
-| G10 | True Stereo Reverb | mono→stereo | L:reverb audio_process.cc:109–116; Reverb/reverb.cc:238+ |
-| G11 | Gold Verb | эквивалентность не установлена | L:reverb gui.cc:67; Reverb/reverb.cc; сравнить DSP |
-| G12 | Freeze latching/momentary | не найден | L:reverb gui.cc:64–66; Reverb/reverb.cc:213,277–333 |
+| G08 | True Stereo CabSim: два IR, два уровня, linked EQ/filters с независимым состоянием, явные имена и legacy fallback | один IR; WAV Browser уже есть | [STEREO_CABSIM](STEREO_CABSIM.md); L:stereocab audio_process.cc:125–177, init.cc:36–46,85–90, gui.cc:327–437 |
+| G09 | True Stereo Delay + ER | mono→stereo | [STEREO_DELAY](STEREO_DELAY.md), полные DSP-оригиналы сохранены |
+| G10 | True Stereo Reverb | mono→stereo | [STEREO_REVERB](STEREO_REVERB.md), полные DSP-оригиналы сохранены |
+| G11 | Gold Verb | не равен Early Reflections из snapshot | 8 comb + 4 allpass на канал, L:reverb Reverb/reverb.cc:9–10,122–229,250–274; [STEREO_REVERB](STEREO_REVERB.md) |
+| G12 | Freeze latching/momentary | не найден | [STEREO_REVERB](STEREO_REVERB.md): Gold unity-magnitude feedback, Hall/Room/Plate max time; validate hold, Spring/Gate/Reverse excluded historically |
 | G13 | Stereo Wah/Phaser/Flanger/Chorus | mono Phaser/Flanger | L:modulation audio_process.cc:129–158 |
 | G14 | Pitch Shift / Glissando / Direct / EXP / FS | не найден | L:pitch1 audio_process.cc:116–171; smbPitchShift.cc; gui.cc:70–75,344–431; прототип |
 | G15 | Mixer1 | исключён владельцем | никаких задач переноса |
@@ -38,17 +38,17 @@
 | G17 | Octaver | новая разработка | L:oct1 audio_process.cc:112–135 — отрицательное свидетельство готовности; собственный DSP |
 | G18 | Дополнительные режимы FS, mappings, независимые pre/post levels | подтверждено историческим кодом; сравнить с финальной базой позднее | L:pre_post gui.cc:127,133,4270–4343; modulation gui.cc:89–93,113,2580–2733 |
 | G19 | Insert — внешняя петля PRE/POST для совместимых моно-профилей | не найдено в snapshot IR CabSim/FX | L:pre_post audio_process.cc:185–243,288–332; официальное Pre/Post manual pp.1–2; [INSERT](INSERT.md); НЕ отдельный профиль |
-| G20 | TAP для Tremolo, общий tempo с Delay; BYPSS/TAP | не найдено в snapshot | L:modulation gui.cc:113,603–675,2751–2775; tremolo.cc:99–100; уточнить аппаратный bypass |
+| G20 | TAP для Tremolo, общий tempo с Delay; BYPSS/TAP | не найдено в snapshot | L:modulation gui.cc:113,603–675,2751–2775; tremolo.cc:99–100; GPIO bypass M/gui.cc:2577–2597, [STEREO_DELAY](STEREO_DELAY.md) |
 | G21 | BassMix: назначаемый FS выбор Off/Phaser/Chorus и маппинги Mix/Rate/FX; mono Chorus x1/x3 | частично | L:bass gui.cc:95–99,155–160,943–948; adc.cc:129–149; использовать общие модули Modulation и новую интеграцию |
 
 
 ## Этапы
 1. [x] Инвентаризация исторических проектов и предварительная матрица.
 2. [x] Снимок текущих возможностей для сравнения достаточен. Дальнейший аудит текущих багов, рефакторинга, параметров и приложения вне scope по уточнению владельца.
-3. [ ] Modulation/Pre-Post: G01–G04, G13, G18–G20. Первый подробный проход: [MODULATION_PRE_POST.md](MODULATION_PRE_POST.md), [DSP_REFERENCE.md](DSP_REFERENCE.md). Основные эффекты, параметры/defaults/формулы и физическая маршрутизация описаны; [полные исходники DSP](reference/modulation/README.md) сохранены. Insert — модуль, не профиль; осталось уточнить controller/bypass state machine и Delay cross-reference на этапе Stereo Delay.
-4. [x] BassMix: G05–G07, G21, контроллеры/маршрутизация — [BASSMIX.md](BASSMIX.md); требования Delay/Reverb и отличия экспериментального DSP уточнить на этапе 6.
-5. [x] Stereo CabSim: G08 — [STEREO_CABSIM.md](STEREO_CABSIM.md), два IR и уровни, общие параметры EQ/filters, независимые состояния, загрузка и хранение; проверки на железе в будущем.
-6. [ ] Stereo Delay/Reverb: G09–G12, варианты алгоритмов, хвосты, freeze, ресурсы отдельного профиля.
+3. [x] Modulation/Pre-Post: G01–G04, G13, G18–G20. Первый подробный проход: [MODULATION_PRE_POST.md](MODULATION_PRE_POST.md), [DSP_REFERENCE.md](DSP_REFERENCE.md). Основные эффекты, параметры/defaults/формулы и физическая маршрутизация описаны; [полные исходники DSP](reference/modulation/README.md) сохранены. Insert — модуль, не профиль; cross-reference Delay/TAP/bypass уточнены в [STEREO_DELAY](STEREO_DELAY.md); аппаратные проверки будущие.
+4. [x] BassMix: G05–G07, G21, контроллеры/маршрутизация — [BASSMIX.md](BASSMIX.md); требования Delay/Reverb сверены на этапе 6; использовать специализированные алгоритмы вместо неактивной ветки BassMix.
+5. [x] Stereo CabSim: G08 — [STEREO_CABSIM.md](STEREO_CABSIM.md), [IR_BROWSER.md](IR_BROWSER.md), два IR и уровни, общие параметры EQ/filters, независимые состояния, явные имена и legacy fallback; проверки на железе в будущем.
+6. [x] Stereo Delay/Reverb: G09–G12, G20 — [STEREO_DELAY.md](STEREO_DELAY.md), [STEREO_REVERB.md](STEREO_REVERB.md), [reference/spatial](reference/spatial/README.md); статическое исследование, аппаратная верификация и окончательная политика mix/freeze позднее.
 7. [ ] Pitch1: G14; Octaver: G17. Независимые спецификации и будущие тесты DSP.
 8. [ ] Итоговые профили, формат, совместимость PangaeaApps, ресурсы каждого профиля, критерии тестов и порядок будущей реализации.
 

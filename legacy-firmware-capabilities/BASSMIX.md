@@ -74,3 +74,6 @@ G06/G07/G21 — mostly own implementation integrating shared DSP. Add reusable i
 - Compressor работает в выбранной допустимой позиции/слоте; отдельного PRE/POST параметра нет. PH/CH FS pair permutations and separate parameters, EXP endpoints and disabled mapping; test channel isolation.
 - Compare public DL/RV behavior with dedicated sources on next relevant stage; no expectation that unreachable archive code works.
 No firmware code changed, no build/audio tests. Historical source observations are functional evidence, not work items for refactoring current firmware.
+
+## Дополнение: выбор пространственного DSP
+G09–G12 описаны в [STEREO_DELAY.md](STEREO_DELAY.md) и [STEREO_REVERB.md](STEREO_REVERB.md). Mono→stereo режим BassMix использует общую архитектуру, не копировать неактивную ветку архива. Исторический EXP DL/RV Time в BassMix фактически меняет feedback/rv time; новая схема должна назначать явные параметры, не сохранять двусмысленную метку. Функции исторически существовавшего браузера см. IR_BROWSER.md.

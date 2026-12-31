@@ -132,3 +132,6 @@ M/gui.cc:89–93,113–122,2580–2733 and adc.cc:128–145.
 - G19: independent PRE and POST routing, external loop, output level/polarity, IR bypass, controller/preset change with Bricks. Do not mix the two paths unintentionally.
 - G20: tap division and synchronization, BYPSS/TAP transitions; full confirmation later.
 - Module sources and exact fragments: [DSP_REFERENCE.md](DSP_REFERENCE.md). No source files added to build, no hardware or compile tests. Remaining: detailed controller/bypass state machine, P extra position semantics, shared Delay comparison, ambiguity between public description and actual M global gate/2-Preamps. Then BassMix.
+
+## Дополнение: сверка G09/G20 со специализированной Stereo Delay
+См. [STEREO_DELAY.md](STEREO_DELAY.md) — подтверждены общий TAP Delay/Tremolo, short/long FS режимы, GPIO bypass в Modulation и различия dry/wet. Полный специализированный DSP сохранён в reference/spatial. Не переносить исторические коды позиций PRE/POST; использовать фиксированные модули/слоты. Аппаратное поведение bypass и качество звука в будущем проверить.
