@@ -136,3 +136,6 @@ Original modules include appdefs.h, init.h, math.h, vdt/vdt.h; Chorus/Flanger/Tr
 
 ## Spatial effects (G09–G12)
 Полные неизменённые DSP-оригиналы специализированных Stereo Delay и Stereo Reverb сохранены в [reference/spatial](reference/spatial/README.md) с контрольными суммами. Спецификации [STEREO_DELAY](STEREO_DELAY.md), [STEREO_REVERB](STEREO_REVERB.md). Общий Delay можно адаптировать к mono→stereo/true stereo; Gold Verb — отдельный алгоритм. Не подключать архивы к сборке. Не считать wet-only поведение и старые масштабы PCM обязательными для новой интеграции.
+
+## Pitch1 prototype (G14)
+[reference/pitch](reference/pitch/README.md) содержит неизменённый smbPitchShift.cc.gz. Это phase-vocoder reference, не проверенный пригодный production-код. Спектральный remap без проверки index<=N/2 — критический блокер исторического прототипа при повышении тона; права/лицензия не подтверждены. Сначала подобрать/проверить алгоритм и устранить ограничения; спецификация [PITCH_AND_OCTAVE](PITCH_AND_OCTAVE.md). Oct1 не архивируется как рабочий DSP.

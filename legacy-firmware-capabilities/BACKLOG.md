@@ -32,10 +32,10 @@
 | G11 | Gold Verb | не равен Early Reflections из snapshot | 8 comb + 4 allpass на канал, L:reverb Reverb/reverb.cc:9–10,122–229,250–274; [STEREO_REVERB](STEREO_REVERB.md) |
 | G12 | Freeze latching/momentary | не найден | [STEREO_REVERB](STEREO_REVERB.md): Gold unity-magnitude feedback, Hall/Room/Plate max time; validate hold, Spring/Gate/Reverse excluded historically |
 | G13 | Stereo Wah/Phaser/Flanger/Chorus | mono Phaser/Flanger | L:modulation audio_process.cc:129–158 |
-| G14 | Pitch Shift / Glissando / Direct / EXP / FS | не найден | L:pitch1 audio_process.cc:116–171; smbPitchShift.cc; gui.cc:70–75,344–431; прототип |
+| G14 | Pitch Shift / Glissando / Direct / EXP / FS | не найден | [PITCH_AND_OCTAVE](PITCH_AND_OCTAVE.md), 15 интервалов, phase vocoder prototype, оригинал сохранён; до использования исправить bounds и проверить лицензию/задержку |
 | G15 | Mixer1 | исключён владельцем | никаких задач переноса |
 | G16 | Conv1 | исключён владельцем | никаких задач переноса |
-| G17 | Octaver | новая разработка | L:oct1 audio_process.cc:112–135 — отрицательное свидетельство готовности; собственный DSP |
+| G17 | Octaver | новая разработка | [PITCH_AND_OCTAVE](PITCH_AND_OCTAVE.md), oct1 не содержит подтверждённого алгоритма; собственный DSP, режимы/целевые требования открыты |
 | G18 | Дополнительные режимы FS, mappings, независимые pre/post levels | подтверждено историческим кодом; сравнить с финальной базой позднее | L:pre_post gui.cc:127,133,4270–4343; modulation gui.cc:89–93,113,2580–2733 |
 | G19 | Insert — внешняя петля PRE/POST для совместимых моно-профилей | не найдено в snapshot IR CabSim/FX | L:pre_post audio_process.cc:185–243,288–332; официальное Pre/Post manual pp.1–2; [INSERT](INSERT.md); НЕ отдельный профиль |
 | G20 | TAP для Tremolo, общий tempo с Delay; BYPSS/TAP | не найдено в snapshot | L:modulation gui.cc:113,603–675,2751–2775; tremolo.cc:99–100; GPIO bypass M/gui.cc:2577–2597, [STEREO_DELAY](STEREO_DELAY.md) |
@@ -49,7 +49,8 @@
 4. [x] BassMix: G05–G07, G21, контроллеры/маршрутизация — [BASSMIX.md](BASSMIX.md); требования Delay/Reverb сверены на этапе 6; использовать специализированные алгоритмы вместо неактивной ветки BassMix.
 5. [x] Stereo CabSim: G08 — [STEREO_CABSIM.md](STEREO_CABSIM.md), [IR_BROWSER.md](IR_BROWSER.md), два IR и уровни, общие параметры EQ/filters, независимые состояния, явные имена и legacy fallback; проверки на железе в будущем.
 6. [x] Stereo Delay/Reverb: G09–G12, G20 — [STEREO_DELAY.md](STEREO_DELAY.md), [STEREO_REVERB.md](STEREO_REVERB.md), [reference/spatial](reference/spatial/README.md); статическое исследование, аппаратная верификация и окончательная политика mix/freeze позднее.
-7. [ ] Pitch1: G14; Octaver: G17. Независимые спецификации и будущие тесты DSP.
+7. [x] Pitch1: G14; Octaver: G17 — [PITCH_AND_OCTAVE.md](PITCH_AND_OCTAVE.md), [reference/pitch](reference/pitch/README.md); статический аудит, новая разработка и тестирование в будущем.
+   - [x] Поперечный аудит хранения пресетов всех архивных проектов (Mixer1/Conv1 только имена/формат, без возврата функций): [LEGACY_PRESET_STORAGE.md](LEGACY_PRESET_STORAGE.md).
 8. [ ] Итоговые профили, формат, совместимость PangaeaApps, ресурсы каждого профиля, критерии тестов и порядок будущей реализации.
 
 ## Шаблон спецификации
